@@ -47,6 +47,10 @@ def expect_check(sym: str, agent: str, val) -> list[str]:
         if k == "nganh_chua":
             if rule.lower() not in str((val or {}).get("nganh", "")).lower():
                 lech.append(f"nganh nên chứa '{rule}'")
+        elif k == "co_do_chua_mot":
+            txt = " ".join(map(str, (val or {}).get("co_do") or [])).lower()
+            if not any(w.lower() in txt for w in rule):
+                lech.append(f"co_do nên nhắc một trong {rule}")
         elif k == "khong_chua":
             lines = str(val or "").strip().splitlines()
             line = next((l for l in lines if "KHUYẾN NGHỊ" in l.upper()), lines[0] if lines else "")

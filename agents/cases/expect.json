@@ -1,5 +1,5 @@
 {
-  "_ghi_chu": "Kỳ vọng suy ra từ dữ liệu ngày 07/12/2026 theo đúng luật trong prompt. Lệch không phải lỗi code, là tín hiệu để xem lại prompt. CIO: kiểm tra dòng KHUYẾN NGHỊ.",
+  "_ghi_chu": "Kỳ vọng suy ra từ dữ liệu ngày 07/12/2026 (đã có CFO, đỉnh/đáy 20, 60 phiên) theo đúng luật trong prompt. Lệch không phải lỗi code, là tín hiệu để xem lại prompt. CIO: kiểm tra dòng KHUYẾN NGHỊ.",
   "FPT": {
     "ta": {
       "xu_huong": [
@@ -10,6 +10,10 @@
       "dinh_gia": [
         "Rẻ",
         "Hợp lý"
+      ],
+      "co_do_chua_mot": [
+        "CFO",
+        "dòng tiền"
       ]
     }
   },

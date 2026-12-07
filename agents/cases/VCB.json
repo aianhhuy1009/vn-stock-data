@@ -40,6 +40,7 @@
     "npat": 9033.0,
     "provision": -6184.0,
     "nii": 20386.0,
+    "cfo": -49548.0,
     "rev_yoy": 40.9,
     "npat_yoy": 0.1,
     "assets": 2682409.0,
@@ -51,6 +52,7 @@
     "npat": 14542.0,
     "provision": -503.0,
     "nii": 19142.0,
+    "cfo": 95598.0,
     "rev_yoy": 47.6,
     "npat_yoy": 64.7
    },
@@ -60,6 +62,7 @@
     "npat": 9457.0,
     "provision": -2493.0,
     "nii": 17651.0,
+    "cfo": 35398.0,
     "rev_yoy": 22.7,
     "npat_yoy": 8.7
    },
@@ -69,6 +72,7 @@
     "npat": 8663.0,
     "provision": -859.0,
     "nii": 16273.0,
+    "cfo": 9947.0,
     "rev_yoy": 9.1,
     "npat_yoy": 1.1
    },
@@ -78,6 +82,7 @@
     "npat": 9020.0,
     "provision": -776.0,
     "nii": 14657.0,
+    "cfo": 81547.0,
     "rev_yoy": 7.2,
     "npat_yoy": 5.3
    },
@@ -87,11 +92,14 @@
     "npat": 8832.0,
     "provision": -810.0,
     "nii": 14160.0,
+    "cfo": 37917.0,
     "rev_yoy": 6.7,
     "npat_yoy": 8.8
    }
   ],
-  "npat_ttm": 41695.0
+  "npat_ttm": 41695.0,
+  "cfo_ttm": 91395.0,
+  "cfo_to_npat": 2.19
  },
  "ta": {
   "date": "2026-12-07",
@@ -106,6 +114,10 @@
   "vol": 3345600,
   "vol_ma20": 3757010,
   "vol_ratio": 0.89,
+  "high_20d": 54.7,
+  "low_20d": 48.95,
+  "high_60d": 61.0,
+  "low_60d": 48.95,
   "high_52w": 78.15,
   "low_52w": 48.95,
   "support": [
@@ -121,6 +133,6 @@
   "src": "VCI",
   "api": "vci",
   "price_unit": "nghin_dong",
-  "ms": 1703
+  "ms": 1767
  }
 }

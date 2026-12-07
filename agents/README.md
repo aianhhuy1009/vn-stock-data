@@ -46,7 +46,7 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 
 ## Ca thử
 
-`cases/FPT.json`, `VCB.json`, `HPG.json`: dữ liệu thật chụp ngày 07/12/2026. `cases/expect.json`: kết quả nên ra theo đúng luật trong prompt (VD VCB và HPG đang giảm nên Kỹ thuật phải ra "Giảm", entry null, CIO không được khuyến nghị MUA).
+`cases/FPT.json`, `VCB.json`, `HPG.json`: dữ liệu thật chụp ngày 07/12/2026. `cases/expect.json`: kết quả nên ra theo đúng luật trong prompt (VD VCB và HPG đang giảm nên Kỹ thuật phải ra "Giảm", entry null, CIO không được khuyến nghị MUA; FPT có CFO/LNST 0,49 nên FA phải nêu cờ đỏ dòng tiền).
 
 Chạy thử:
 - Trên điện thoại: Actions > "Chạy thử agent" > Run workflow, chọn agent và mã. Mỗi PR sửa `agents/` cũng tự chạy. Kết quả ở trang Summary. Cần thêm secret `GEMINI_API_KEY` một lần.

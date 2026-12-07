@@ -12,10 +12,11 @@ jobs:
         run: |
           git clone -q --filter=blob:none https://github.com/thinh-vu/vnstock /tmp/v
           cd /tmp/v
-          C=$(git log --all --format=%H -1 -- vnstock/explorer/vci/const.py)
+          D=$(git log --all --format=%H -1 -- vnstock/explorer/vci/const.py)
+          C=$(git rev-parse "$D^")
           echo "commit: $C  $(git log -1 --format=%cd $C)"
           git ls-tree -r --name-only $C | grep -i "vci" | head -20
           for f in const.py quote.py financial.py company.py listing.py; do
             echo "################ $f"
-            git show "$C:vnstock/explorer/vci/$f" 2>/dev/null | grep -vE "^\s*#|^\s*$" | head -260
+            git show "$C:vnstock/explorer/vci/$f" 2>/dev/null | grep -vE "^\s*#|^\s*$" | head -400
           done

@@ -1,0 +1,7 @@
+# Đã chọn (07/12/2026): cài vnstock 4.x từ GitHub vì gói trên PyPI đang bị cách ly.
+# Sau lần deploy chạy ổn đầu tiên, ghim theo commit để tránh bản mới làm hỏng:
+#   vnstock @ git+https://github.com/thinh-vu/vnstock@<SHA_COMMIT>
+# (Render ghi SHA trong log build: dòng "Resolved https://github.com/thinh-vu/vnstock to commit ...")
+vnstock @ git+https://github.com/thinh-vu/vnstock
+pandas>=2.0
+numpy>=1.24

@@ -1,0 +1,62 @@
+name: Chạy thử dữ liệu thật
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Danh sách mã, cách nhau bằng dấu cách"
+        default: "FPT VCB HPG"
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cài thư viện
+        run: |
+          pip install -r requirements.txt 2>&1 | tail -5
+          pip show vnstock | head -3
+          pip freeze | grep -i vnstock
+      - name: Test offline
+        run: CACHE_OFF=1 python test_offline.py | tail -1
+      - name: Lấy dữ liệu thật
+        env:
+          SYMBOLS: ${{ github.event.inputs.symbols || 'FPT VCB HPG' }}
+        run: |
+          mkdir -p out
+          for s in $SYMBOLS; do
+            echo "===== $s (lần 1, không cache) ====="
+            start=$(date +%s%N)
+            python fetch_data.py "$s" --pretty | tee "out/$s.json"
+            echo "Thời gian: $(( ($(date +%s%N) - start) / 1000000 )) ms"
+          done
+          echo "===== FPT lần 2 (có cache) ====="
+          start=$(date +%s%N); python fetch_data.py FPT > /dev/null
+          echo "Thời gian: $(( ($(date +%s%N) - start) / 1000000 )) ms"
+      - name: Dò tên cột thô (để chỉnh bộ dò cột)
+        run: |
+          python - <<'PY'
+          import fetch_data as fd, pandas as pd
+          be = fd.Backend("FPT")
+          print("API mode:", be.mode)
+          for name in ("profile", "income", "balance", "ratio"):
+              try:
+                  df = getattr(be, name)()
+                  cols = list(df.columns)
+                  print(f"--- {name}: {df.shape} ---")
+                  print(cols[:80])
+                  print(df.head(2).T.head(40).to_string()[:3000])
+              except Exception as e:
+                  print(f"--- {name}: LỖI {type(e).__name__}: {e}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ket-qua-json
+          path: out/

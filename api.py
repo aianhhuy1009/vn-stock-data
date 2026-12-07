@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""
+API dữ liệu cho n8n, đúng hợp đồng trong /n8n/HUONG_DAN.md:
+
+    GET /analyze?symbol=FPT     header X-API-Key: <DATA_API_KEY>
+    GET /health                 (không cần khóa, dùng để ping giữ Render không ngủ)
+
+Chạy:   DATA_API_KEY=xxx python api.py         (PORT mặc định 8000, Render tự đặt PORT)
+Chỉ dùng thư viện chuẩn của Python, khởi động nhanh, không cần FastAPI.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import fetch_data as fd
+
+API_KEY = os.getenv("DATA_API_KEY", "")
+CACHE_TTL = int(os.getenv("RESULT_CACHE_TTL", "600"))   # 10 phút
+SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,4}$")
+
+_cache: dict[str, tuple[float, int, dict]] = {}
+_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def to_contract(s: dict) -> tuple[int, dict]:
+    """Đổi output của fetch_data sang đúng hợp đồng n8n."""
+    ta, fin, val = s.get("ta", {}), s.get("fin", {}), s.get("valuation", {})
+    has_price = "close" in ta
+    if not has_price and not fin.get("quarters"):
+        errs = s.get("meta", {}).get("errors", {})
+        # Không có giá lẫn BCTC: nếu các nguồn đều trả rỗng (không lỗi mạng) thì coi là mã không tồn tại
+        net_err = any(re.search(r"timeout|connection|http|ssl|max retries", str(e), re.I)
+                      for e in errs.values())
+        if net_err:
+            return 502, {"ok": False, "error": "SOURCE_ERROR",
+                         "message": "Nguồn dữ liệu không phản hồi", "detail": errs}
+        return 404, {"ok": False, "error": "SYMBOL_NOT_FOUND",
+                     "message": f"Không tìm thấy mã {s.get('symbol')}"}
+
+    icb = s.get("icb", {})
+    levels = [icb[k] for k in ("l2", "l3", "l4") if k in icb]
+    quarters = [{"q": q.pop("p"), "revenue": q.pop("rev", None), "net_profit": q.pop("npat", None), **q}
+                for q in (dict(x) for x in fin.get("quarters", []))]
+    ratio_keys = ("pe", "pb", "ps", "ev_ebitda", "roe_pct", "roa_pct", "eps", "bvps", "mcap_bn",
+                  "de", "net_margin_pct", "current_ratio", "nim_pct", "casa_pct", "npl_pct",
+                  "llr_pct", "car_pct", "period")
+    ratios = {("roe" if k == "roe_pct" else "roa" if k == "roa_pct" else k): val[k]
+              for k in ratio_keys if k in val}
+    body = {
+        "ok": True,
+        "symbol": s["symbol"],
+        "exchange": s.get("company", {}).get("exchange"),
+        "name": s.get("company", {}).get("name"),
+        "sector_type": s.get("sector_type"),
+        "icb": {"level1": levels[0] if levels else None,
+                "level2": levels[1] if len(levels) > 1 else None},
+        "price": {"close": ta.get("close"), "change_pct": ta.get("chg_1d_pct"),
+                  "date": ta.get("date")} if has_price else None,
+        "fa": {"unit": "ty_dong", "quarters": quarters, "npat_ttm": fin.get("npat_ttm"),
+               "ratios": ratios},
+        "valuation": {
+            "pe_5y_avg": val.get("pe_5y_avg"), "pb_5y_avg": val.get("pb_5y_avg"),
+            "pe_industry": None,  # [GĐ] chưa có nguồn P/E ngành, để null
+        },
+        "ta": ({"close": ta["close"], "ema9": ta["ema9"], "wma45": ta["wma45"],
+                "rsi14": ta["rsi14"], "volume": ta["vol"], "vol_avg20": ta["vol_ma20"],
+                "vol_ratio": ta["vol_ratio"], "support": ta["support"],
+                "resistance": ta["resistance"], "trend": ta["trend"], "cross_5d": ta["cross_5d"],
+                "chg_20d_pct": ta["chg_20d_pct"], "high_52w": ta["high_52w"],
+                "low_52w": ta["low_52w"]} if has_price else {"loi": ta.get("error")}),
+        "meta": s.get("meta", {}),
+    }
+    return 200, body
+
+
+def analyze(symbol: str) -> tuple[int, dict]:
+    now = time.time()
+    hit = _cache.get(symbol)
+    if hit and now - hit[0] < CACHE_TTL:
+        return hit[1], {**hit[2], "cached": True}
+    with _locks_guard:
+        lock = _locks.setdefault(symbol, threading.Lock())
+    with lock:  # 2 người hỏi cùng mã cùng lúc chỉ gọi nguồn 1 lần
+        hit = _cache.get(symbol)
+        if hit and time.time() - hit[0] < CACHE_TTL:
+            return hit[1], {**hit[2], "cached": True}
+        code, body = to_contract(fd.get_snapshot(symbol))
+        if code in (200, 404):
+            _cache[symbol] = (time.time(), code, body)
+        return code, body
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code: int, body: dict):
+        raw = json.dumps(body, ensure_ascii=False, separators=(",", ":"), default=str).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):  # noqa: N802
+        u = urlparse(self.path)
+        if u.path in ("/", "/health"):
+            return self._send(200, {"ok": True})
+        if u.path != "/analyze":
+            return self._send(404, {"ok": False, "error": "NOT_FOUND"})
+        if not API_KEY or not hmac.compare_digest(self.headers.get("X-API-Key", ""), API_KEY):
+            return self._send(401, {"ok": False, "error": "UNAUTHORIZED"})
+        sym = (parse_qs(u.query).get("symbol", [""])[0]).strip().upper()
+        if not SYMBOL_RE.match(sym):
+            return self._send(400, {"ok": False, "error": "INVALID_SYMBOL",
+                                    "message": "Mã phải gồm 3-4 ký tự"})
+        try:
+            code, body = analyze(sym)
+        except Exception as e:  # noqa: BLE001
+            code, body = 500, {"ok": False, "error": "INTERNAL", "message": str(e)[:150]}
+        self._send(code, body)
+
+    def log_message(self, fmt, *args):
+        print(f"{self.address_string()} {fmt % args}", flush=True)
+
+
+if __name__ == "__main__":
+    if not API_KEY:
+        print("CẢNH BÁO: chưa đặt DATA_API_KEY, mọi lệnh /analyze sẽ bị từ chối (401).")
+    port = int(os.getenv("PORT", "8000"))
+    print(f"Data API chạy ở cổng {port}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

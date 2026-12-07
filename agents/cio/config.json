@@ -9,6 +9,9 @@
   "google_search": false,
   "json_output": false,
   "gioi_han_tu": 220,
+  "claude_model": "claude-sonnet-5-5",
+  "claude_effort": "low",
+  "claude_max_tokens": 4000,
   "env": {
     "model": "GEMINI_MODEL_CIO",
     "timeout_s": "CIO_TIMEOUT",

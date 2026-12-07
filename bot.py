@@ -2,12 +2,15 @@
 Bot Telegram phân tích cổ phiếu VN, chạy ngay trong dịch vụ api.py (không cần n8n).
 
 Luồng: Telegram webhook -> kiểm tra mã -> lấy dữ liệu (fetch_data, cùng tiến trình)
-       -> 3 agent Gemini song song (FA, Vĩ mô + Google Search, Kỹ thuật)
-       -> agent CIO (Gemini) -> gửi báo cáo <= 220 từ về Telegram.
+       -> 3 agent song song (FA, Vĩ mô + tìm tin, Kỹ thuật): Claude Haiku nếu có ANTHROPIC_API_KEY,
+          lỗi thì lùi về Gemini (llm_claude.py)
+       -> agent CIO (Claude Sonnet, dự phòng Gemini) -> gửi báo cáo <= 220 từ về Telegram.
 
 Biến môi trường bắt buộc:
   TELEGRAM_BOT_TOKEN   token lấy từ @BotFather
-  GEMINI_API_KEY       khóa lấy ở aistudio.google.com/apikey
+  ANTHROPIC_API_KEY    khóa Claude lấy ở platform.claude.com (có thì dùng Claude trước)
+  GEMINI_API_KEY       khóa lấy ở aistudio.google.com/apikey (dự phòng; cần ít nhất 1 trong 2 khóa)
+  LLM_PROVIDER         auto (mặc định) | claude | gemini
   ALLOWED_CHAT_IDS     chat id được dùng bot, cách nhau bằng dấu phẩy.
                        Để trống: bot chỉ trả lời "chat id của bạn là ..." để bạn điền vào.
 Prompt và thông số từng agent (model, thinking, số token, timeout, Search) nằm trong agents/<ten>/.
@@ -31,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import agents
+import llm_claude
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -44,6 +48,8 @@ FALLBACK_MODELS = [m.strip() for m in os.getenv(
     "GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash").split(",") if m.strip()]
 RETRY_CODES = (404, 429, 500, 502, 503, 504)
 SEARCH = os.getenv("GEMINI_SEARCH", "true").lower() != "false"
+# auto: dùng Claude khi có ANTHROPIC_API_KEY, lỗi thì lùi về Gemini. claude | gemini: ép một bên.
+PROVIDER = os.getenv("LLM_PROVIDER", "auto").strip().lower()
 MAX_WORDS = int(os.getenv("MAX_WORDS", "220"))
 SHOW_TIMING = os.getenv("SHOW_TIMING", "true").lower() != "false"
 
@@ -55,7 +61,7 @@ WEBHOOK_SECRET = _h[24:56]
 VN_TZ = timezone(timedelta(hours=7))
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{2}$")
 HELP = ("Gửi mã cổ phiếu 3 ký tự (VD: FPT, VCB, HPG) để nhận báo cáo phân tích trong khoảng 15 giây.\n"
-        "/kiemtra: kiểm tra khóa Gemini và model nào dùng được.")
+        "/kiemtra: kiểm tra khóa Claude/Gemini và model nào dùng được.")
 
 _search_off_until = 0.0              # tạm tắt Google Search sau khi bị 429
 _seen: dict[int, float] = {}          # chống xử lý trùng khi Telegram gửi lại
@@ -242,9 +248,44 @@ def gemini(agent: str, payload: dict, *, search: bool | None = None, want_json: 
     return {"ok": True, "json": j, "ms": ms}
 
 
+def use_claude() -> bool:
+    return PROVIDER != "gemini" and llm_claude.enabled()
+
+
+def run_agent(agent: str, payload: dict, *, timeout: float | None = None) -> dict:
+    """Gọi 1 agent: Claude trước (nếu có khóa), lỗi thì lùi về Gemini. Không ném lỗi."""
+    cfg = AGENTS[agent]
+    if use_claude():
+        t = float(os.getenv("CLAUDE_TIMEOUT_" + agent.upper(), "") or cfg.get("claude_timeout_s") or timeout
+                  or cfg["timeout_s"])
+        r = llm_claude.call(agent, cfg, PROMPTS[agent], payload, search=bool(cfg["google_search"]),
+                            want_json=bool(cfg["json_output"]), timeout=t, parse_json=parse_json)
+        if r["ok"] or PROVIDER == "claude" or not GEMINI_KEY:
+            return r
+        print(f"Bot: {agent} Claude lỗi ({r['error']}), chuyển sang Gemini", flush=True)
+        g = gemini(agent, payload, timeout=timeout)
+        g["ms"] = g.get("ms", 0) + r["ms"]
+        if not g["ok"]:
+            g["error"] = f"Claude {r['error']}; Gemini {g['error']}"
+            g["quota"] = bool(r.get("quota") or g.get("quota"))
+        return g
+    return gemini(agent, payload, timeout=timeout)
+
+
 def diagnose() -> str:
     """Lệnh /kiemtra: gọi thử từng model với 1 câu ngắn, báo model nào dùng được."""
-    lines = ["🔧 Kiểm tra khóa Gemini:"]
+    lines = []
+    if llm_claude.enabled():
+        lines.append("🔧 Kiểm tra khóa Claude:")
+        ct = [(llm_claude.model_for(k, AGENTS[k]), False) for k in AGENTS]
+        ct = list(dict.fromkeys(ct)) + [(llm_claude.model_for("macro", AGENTS["macro"]), True)]
+        lines += [html.escape(x, quote=False) for x in _pool.map(lambda t: llm_claude.ping(*t), ct)]
+    elif llm_claude.API_KEY:
+        lines.append("⚠️ Có ANTHROPIC_API_KEY nhưng chưa cài thư viện anthropic (requirements.txt).")
+    if not GEMINI_KEY:
+        lines.append("Gemini dự phòng: chưa đặt GEMINI_API_KEY.")
+        return "\n".join(lines)
+    lines.append("🔧 Kiểm tra khóa Gemini" + (" (dự phòng):" if llm_claude.enabled() else ":"))
     tests = [(m, False) for m in dict.fromkeys([*MODEL.values(), *FALLBACK_MODELS])] + \
             ([(MODEL["macro"], True)] if SEARCH else [])
     def one(model, search):
@@ -324,7 +365,7 @@ def analyze_symbol(sym: str, data_fn) -> str:
 
     today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
     inputs = agents.build_inputs(sym, d, today)
-    futs = {k: _pool.submit(gemini, k, inputs[k]) for k in ("fa", "macro", "ta")}
+    futs = {k: _pool.submit(run_agent, k, inputs[k]) for k in ("fa", "macro", "ta")}
     res = {k: f.result() for k, f in futs.items()}
     out = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
     fa, mac, ta = out["fa"], out["macro"], out["ta"]
@@ -334,13 +375,13 @@ def analyze_symbol(sym: str, data_fn) -> str:
     if not any(r["ok"] for r in res.values()):
         if any(r.get("quota") for r in res.values()):
             why = "; ".join(dict.fromkeys(r["error"] for r in res.values()))
-            return ("⚠️ Gemini báo vượt hạn mức: " + html.escape(why, quote=False) +
+            return ("⚠️ AI báo vượt hạn mức hoặc hết credit: " + html.escape(why, quote=False) +
                     "\nGõ /kiemtra để xem model nào dùng được. Hạn mức ngày reset khoảng 15h giờ VN.")
         return f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
 
     ta, chk, qd = agents.tong_hop(d, fa, mac, ta)  # TP, R:R, hành động: tính bằng code
     payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd)
-    cio = gemini("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
+    cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     if cio["ok"]:
         text = clip(safe_html(agents.rules.ep_khuyen_nghi(cio["text"], qd)))
     else:
@@ -370,12 +411,13 @@ def handle_update(update: dict, data_fn) -> None:
         return
     if not ALLOWED:
         send(chat_id, f"Chat id của bạn là <code>{chat_id}</code>.\nĐặt nó vào biến ALLOWED_CHAT_IDS "
-                      "trên Render để bật bot (bot đang tắt với mọi người để giữ hạn mức Gemini).")
+                      "trên Render để bật bot (bot đang tắt với mọi người để giữ hạn mức AI).")
         return
     if str(chat_id) not in ALLOWED:
         return
     if re.match(r"^/\s*kiemtra\b", raw, re.I):
-        send(chat_id, diagnose() if GEMINI_KEY else "⚠️ Chưa đặt GEMINI_API_KEY trên Render.")
+        send(chat_id, diagnose() if (GEMINI_KEY or llm_claude.API_KEY)
+             else "⚠️ Chưa đặt ANTHROPIC_API_KEY hoặc GEMINI_API_KEY trên Render.")
         return
     if not raw or re.match(r"^/(start|help)\b", raw, re.I):
         send(chat_id, HELP)
@@ -384,8 +426,8 @@ def handle_update(update: dict, data_fn) -> None:
     if not sym:
         send(chat_id, f"❌ \"{html.escape(raw[:20], quote=False)}\" không phải mã cổ phiếu hợp lệ.\n{HELP}")
         return
-    if not GEMINI_KEY:
-        send(chat_id, "⚠️ Chưa đặt GEMINI_API_KEY trên Render.")
+    if not GEMINI_KEY and not use_claude():
+        send(chat_id, "⚠️ Chưa đặt ANTHROPIC_API_KEY hoặc GEMINI_API_KEY trên Render.")
         return
     tg("sendChatAction", chat_id=chat_id, action="typing")
     try:

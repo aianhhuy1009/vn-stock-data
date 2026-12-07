@@ -9,6 +9,9 @@
   "google_search": false,
   "json_output": true,
   "gioi_han_tu": 100,
+  "claude_model": "claude-haiku-5-5",
+  "claude_effort": "low",
+  "claude_max_tokens": 4000,
   "env": {
     "model": "GEMINI_MODEL_TA",
     "timeout_s": "AGENT_TIMEOUT",

@@ -6,7 +6,7 @@ Chạy thử từng agent với dữ liệu thật để tinh chỉnh prompt/c�
   python -m agents.run_case ta HPG --live       # lấy dữ liệu mới từ VCI thay cho bản chụp
   python -m agents.run_case all FPT --dry       # chỉ in đầu vào, không gọi Gemini (không cần khóa)
 
-Cần GEMINI_API_KEY (trừ --dry). Mỗi lần in: đầu vào, đầu ra, thời gian, lỗi schema và độ lệch so với
+Cần ANTHROPIC_API_KEY hoặc GEMINI_API_KEY (trừ --dry). Mỗi lần in: đầu vào, đầu ra, thời gian, lỗi schema và độ lệch so với
 agents/cases/expect.json. Trên GitHub Actions kết quả hiện ở trang Summary của lần chạy.
 """
 from __future__ import annotations
@@ -93,8 +93,8 @@ def main(argv: list[str]) -> int:
     dry, live = "--dry" in flags, "--live" in flags
     if which == "cio":
         which = "all"  # CIO cần đầu ra của 3 agent kia
-    if not dry and not os.getenv("GEMINI_API_KEY"):
-        print("Chưa có GEMINI_API_KEY: chạy chế độ --dry (chỉ in đầu vào).")
+    if not dry and not (os.getenv("GEMINI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")):
+        print("Chưa có ANTHROPIC_API_KEY/GEMINI_API_KEY: chạy chế độ --dry (chỉ in đầu vào).")
         dry = True
     os.environ.setdefault("TELEGRAM_BOT_TOKEN", "")
     import api
@@ -114,7 +114,7 @@ def main(argv: list[str]) -> int:
                 report(sym, n, inputs[n], None, bot.AGENTS[n])
             continue
         with ThreadPoolExecutor(3) as ex:
-            res = dict(zip(names, ex.map(lambda n: bot.gemini(n, inputs[n]), names)))
+            res = dict(zip(names, ex.map(lambda n: bot.run_agent(n, inputs[n]), names)))
         for n in names:
             report(sym, n, inputs[n], res[n], bot.AGENTS[n])
         if which == "all":
@@ -123,7 +123,7 @@ def main(argv: list[str]) -> int:
             say(f"Code: TP {ta.get('tp')} · kiểm tra {chk} · quyết định {qd['hanh_dong']} ({qd['ty_trong']}): "
                 + "; ".join(qd["ly_do"]))
             payload = agents.cio_input(sym, d, o["fa"], o["macro"], ta, chk, qd)
-            cio = bot.gemini("cio", payload, timeout=max(5.0, bot.AGENTS["cio"]["timeout_s"]))
+            cio = bot.run_agent("cio", payload, timeout=max(5.0, bot.AGENTS["cio"]["timeout_s"]))
             report(sym, "cio", payload, cio, bot.AGENTS["cio"])
     summary = os.getenv("GITHUB_STEP_SUMMARY")
     if summary:

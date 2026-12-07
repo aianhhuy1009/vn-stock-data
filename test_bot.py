@@ -1,6 +1,8 @@
 """Chạy thử bot.py offline: giả lập Telegram, Gemini và dữ liệu. python test_bot.py"""
 import json, os, sys, threading, time, urllib.request
 os.environ.update(TELEGRAM_BOT_TOKEN="123:abc", GEMINI_API_KEY="k", ALLOWED_CHAT_IDS="42", SHOW_TIMING="true")
+for _k in ("ANTHROPIC_API_KEY", "CLAUDE_EFFORT", "LLM_PROVIDER", "CLAUDE_SEARCH_MAX_USES"):
+    os.environ.pop(_k, None)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bot  # noqa: E402
 
@@ -97,6 +99,62 @@ check("chưa đặt ALLOWED_CHAT_IDS -> báo chat id", "<code>99</code>" in run(
 bot.ALLOWED.add("42")
 check("ta_check SL quá 7%", bot.ta_check({"entry": [100, 102], "sl": 90, "tp": [110]})["dat_sl"] is False)
 check("ta_check entry null", bot.ta_check({"entry": None, "sl": 90, "tp": 110}) is None)
+
+# ---- Claude: có ANTHROPIC_API_KEY thì dùng Claude trước, lỗi thì lùi về Gemini
+import types  # noqa: E402
+import llm_claude  # noqa: E402
+CL = {"mode": "ok", "kw": []}
+class _Blk:
+    def __init__(self, t): self.type, self.text = "text", t
+class _Resp:
+    def __init__(self, t, stop="end_turn"):
+        self.content, self.stop_reason, self.model = [_Blk(t)], stop, "m"
+        self.usage = types.SimpleNamespace(input_tokens=10, output_tokens=5, server_tool_use=None)
+class _Err(Exception):
+    def __init__(self, m, code): super().__init__(m); self.message, self.status_code = m, code
+class _Msgs:
+    def create(self, **kw):
+        CL["kw"].append(kw)
+        agent = next((k for k, v in bot.PROMPTS.items() if v == kw.get("system")), "ping")
+        if CL["mode"] == "credit":
+            raise _Err("Your credit balance is too low to access the Anthropic API.", 400)
+        if CL["mode"] == "refuse" and agent == "cio":
+            return _Resp("", "refusal")
+        txt = {"fa": '{"diem_bctc":7,"dinh_gia":"Rẻ","co_do":["x"]}',
+               "macro": 'Tôi đã tìm tin.\n{"tac_dong":"Trung tính","yeu_to":["tỷ giá"]}',
+               "ta": '{"xu_huong":"Tăng","dong_tien":"Vào","entry":[100,102],"sl":96,"tp":[115,120]}',
+               "cio": "<b>📊 FPT – CLAUDE</b>\nok", "ping": "OK"}[agent]
+        return _Resp(txt)
+class _Client:
+    def __init__(self, **kw): self.messages = _Msgs(); self.beta = types.SimpleNamespace(messages=_Msgs())
+    def with_options(self, **kw): return self
+llm_claude.anthropic = types.SimpleNamespace(Anthropic=_Client, APITimeoutError=TimeoutError,
+                                             APIConnectionError=ConnectionError)
+llm_claude.API_KEY, llm_claude._client = "sk-test", None
+calls.clear()
+r = run("FPT")
+check("Claude: báo cáo do Claude viết", r and r.startswith("<b>📊 FPT – CLAUDE"), r)
+check("Claude: không gọi Gemini", not any("generativelanguage" in c for c in calls), calls)
+kw = {next((k for k, v in bot.PROMPTS.items() if v == x.get("system")), "?"): x for x in CL["kw"]}
+check("Claude: Haiku cho 3 agent, Sonnet cho CIO",
+      [kw[k]["model"] for k in ("fa", "macro", "ta", "cio")] == ["claude-haiku-5-5"] * 3 + ["claude-sonnet-5-5"])
+check("Claude: chỉ Vĩ mô có web search", [k for k in kw if kw[k].get("tools")] == ["macro"]
+      and kw["macro"]["tools"][0]["type"] == "web_search_20260318")
+check("Claude: effort low, không gửi temperature", all(x["output_config"] == {"effort": "low"} and "temperature" not in x
+                                                       for x in kw.values()), {k: x.get("output_config") for k, x in kw.items()})
+CL["mode"], CL["kw"] = "credit", []; calls.clear()
+r = run("FPT")
+check("Claude hết credit -> lùi về Gemini", r and r.startswith("<b>📊 FPT – MUA") and any("generativelanguage" in c for c in calls), r)
+CL["mode"] = "refuse"
+r = run("FPT")
+check("Claude từ chối CIO -> Gemini viết", r and r.startswith("<b>📊 FPT – MUA"), r)
+CL["mode"] = "credit"; bot.PROVIDER = "claude"
+r = run("FPT")
+check("LLM_PROVIDER=claude: báo hết credit", r and "hết credit Claude" in r, r)
+bot.PROVIDER = "auto"; CL["mode"] = "ok"
+r = run("/kiemtra")
+check("/kiemtra có phần Claude", r and "Kiểm tra khóa Claude" in r and "✅ claude-haiku-5-5" in r, r)
+llm_claude.API_KEY, llm_claude._client = "", None
 
 # Webhook qua HTTP thật của api.py
 import api  # noqa: E402

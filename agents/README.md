@@ -21,12 +21,14 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 
 **FA & Định giá** (`fa/`)
 - Vào: thông tin mã, BCTC 6 quý, P/E, P/B, ROE, chỉ số ngân hàng (NIM, NPL, CASA, CIR, LLR), P/E và P/B trung bình 5 năm.
+- Chấm điểm: bắt đầu 5, cộng/trừ theo tiêu chí ngành; cờ đỏ nặng thì tối đa 6. Định giá so với trung bình 5 năm (Rẻ: thấp hơn ≥15% và LNST còn tăng; Đắt: cao hơn >20%).
 - Ra: `nganh`, `diem_bctc` 1-10, `dinh_gia` Rẻ/Hợp lý/Đắt, `diem_manh` (≤2), `co_do` (≤3), `tom_tat`.
 - Biến ghi đè: `GEMINI_MODEL_FA`, `AGENT_TIMEOUT`, `GEMINI_THINKING`.
 
 **Vĩ mô & Tin tức** (`macro/`)
 - Vào: thông tin mã, ngày hôm nay. Tự tìm tin 30 ngày bằng Google Search (bị 429 thì chạy lại không tìm kiếm).
-- Ra: `tac_dong` Tích cực/Trung tính/Tiêu cực, `yeu_to` (≤2), `tin_chinh` (≤3, dạng "dd/mm: ..."), `rui_ro`.
+- Chấm 3 lớp: vĩ mô chung 30%, chu kỳ ngành 50%, sự kiện doanh nghiệp 20%.
+- Ra: `tac_dong` Thuận lợi/Trung tính/Bất lợi, `yeu_to` (≤2), `tin_chinh` (≤2, dạng "dd/mm: ..."), `rui_ro`.
 - Biến ghi đè: `GEMINI_MODEL_MACRO`, `AGENT_TIMEOUT`, `GEMINI_THINKING`, `GEMINI_SEARCH`.
 
 **Kỹ thuật** (`ta/`)
@@ -37,15 +39,16 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 
 **CIO** (`cio/`)
 - Vào: 3 gói JSON trên và `kiem_tra_ta`.
-- Ra: báo cáo 7 dòng 📊 🏢 🌏 📈 🎯 ⚖️ ⚠️, tối đa 200 từ theo prompt, code cắt cứng ở 220 từ.
-- Ma trận: FA (Tốt ≥7, TB 5-6, Yếu ≤4) × xu hướng TA, rồi 5 luật hạ bậc (định giá Đắt, vĩ mô Tiêu cực, cờ đỏ nặng, RSI>75, R:R hoặc SL không đạt).
+- Ra: bản tin 📊 🕒 🎯 1⃣ 2⃣ 3⃣ ⚠ (thẻ <b>, <i>), tối đa 200 từ theo prompt, code cắt cứng ở 220 từ.
+- Ma trận 7 ô theo điểm FA (≥7, 6-6,9, dưới 6) × vĩ mô × xu hướng TA. Hành động và tỷ trọng: MUA CHUẨN VỊ THẾ 20-30%, MUA THĂM DÒ 10-20%, LƯỚT SÓNG NGẮN 5-10% (SL ≤5%), QUAN SÁT 0%, ĐỨNG NGOÀI/BÁN 0%.
+- Luật hạ bậc: định giá Đắt, SL/R:R không đạt (code kiểm tra), RSI trên 70, cờ đỏ nặng.
 - Biến ghi đè: `GEMINI_MODEL_CIO`, `CIO_TIMEOUT`, `GEMINI_THINKING`.
 
 ## Ca thử
 
-`cases/FPT.json`, `VCB.json`, `HPG.json`: dữ liệu thật chụp ngày 07/12/2026. `cases/expect.json`: kết quả nên ra theo đúng luật trong prompt (VD VCB và HPG đang giảm nên Kỹ thuật phải ra "Giảm", entry null, CIO không được MUA).
+`cases/FPT.json`, `VCB.json`, `HPG.json`: dữ liệu thật chụp ngày 07/12/2026. `cases/expect.json`: kết quả nên ra theo đúng luật trong prompt (VD VCB và HPG đang giảm nên Kỹ thuật phải ra "Giảm", entry null, CIO không được khuyến nghị MUA).
 
 Chạy thử:
-- Trên điện thoại: Actions > "Chạy thử agent" > Run workflow, chọn agent và mã. Kết quả ở trang Summary. Cần thêm secret `GEMINI_API_KEY` một lần.
+- Trên điện thoại: Actions > "Chạy thử agent" > Run workflow, chọn agent và mã. Mỗi PR sửa `agents/` cũng tự chạy. Kết quả ở trang Summary. Cần thêm secret `GEMINI_API_KEY` một lần.
 - Trên máy: `python -m agents.run_case all FPT VCB HPG` (thêm `--live` để lấy dữ liệu mới, `--dry` để chỉ xem đầu vào).
 - Test offline: `python test_agents.py` kiểm tra cấu hình, schema, và việc prompt có nhắc đủ các khóa đầu ra.

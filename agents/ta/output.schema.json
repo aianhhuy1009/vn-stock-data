@@ -68,7 +68,7 @@
     },
     "tin_hieu": {
       "type": "string",
-      "maxWords": 20
+      "maxWords": 25
     }
   }
 }

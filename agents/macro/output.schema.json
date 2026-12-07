@@ -6,14 +6,14 @@
     "tin_chinh",
     "rui_ro"
   ],
-  "maxWords": 120,
+  "maxWords": 100,
   "properties": {
     "tac_dong": {
       "type": "string",
       "enum": [
-        "Tích cực",
+        "Thuận lợi",
         "Trung tính",
-        "Tiêu cực"
+        "Bất lợi"
       ]
     },
     "yeu_to": {
@@ -21,12 +21,12 @@
       "maxItems": 2,
       "items": {
         "type": "string",
-        "maxWords": 12
+        "maxWords": 20
       }
     },
     "tin_chinh": {
       "type": "array",
-      "maxItems": 3,
+      "maxItems": 2,
       "items": {
         "type": "string",
         "pattern": "^\\d{1,2}/\\d{1,2}"
@@ -34,7 +34,7 @@
     },
     "rui_ro": {
       "type": "string",
-      "maxWords": 15
+      "maxWords": 20
     }
   }
 }

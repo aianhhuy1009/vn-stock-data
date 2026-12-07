@@ -31,7 +31,7 @@
       "maxItems": 2,
       "items": {
         "type": "string",
-        "maxWords": 10
+        "maxWords": 25
       }
     },
     "co_do": {
@@ -39,12 +39,12 @@
       "maxItems": 3,
       "items": {
         "type": "string",
-        "maxWords": 10
+        "maxWords": 25
       }
     },
     "tom_tat": {
       "type": "string",
-      "maxWords": 20
+      "maxWords": 25
     }
   }
 }

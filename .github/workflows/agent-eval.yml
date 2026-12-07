@@ -2,8 +2,10 @@ name: Chạy thử agent
 
 # Tinh chỉnh trên điện thoại: sửa agents/<ten>/prompt.txt hoặc config.json trên GitHub,
 # rồi Actions > "Chạy thử agent" > Run workflow. Kết quả xem ở trang Summary của lần chạy.
-# Cần secret GEMINI_API_KEY (Settings > Secrets and variables > Actions). Không có thì chỉ in đầu vào.
+# Mỗi PR sửa agents/ cũng tự chạy. Cần secret GEMINI_API_KEY (Settings > Secrets and variables > Actions). Không có thì chỉ in đầu vào.
 on:
+  pull_request:
+    paths: ["agents/**", "bot.py"]   # PR sửa agent: tự chạy cả chuỗi với 3 mã mẫu (12 lượt gọi Gemini)
   workflow_dispatch:
     inputs:
       agent:
@@ -32,7 +34,7 @@ jobs:
       - name: Chạy agent
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          AGENT: ${{ github.event.inputs.agent }}
-          SYMBOLS: ${{ github.event.inputs.symbols }}
+          AGENT: ${{ github.event.inputs.agent || 'all' }}
+          SYMBOLS: ${{ github.event.inputs.symbols || 'FPT VCB HPG' }}
           LIVE: ${{ github.event.inputs.live == 'true' && '--live' || '' }}
         run: python -m agents.run_case "$AGENT" $SYMBOLS $LIVE

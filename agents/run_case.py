@@ -48,9 +48,11 @@ def expect_check(sym: str, agent: str, val) -> list[str]:
             if rule.lower() not in str((val or {}).get("nganh", "")).lower():
                 lech.append(f"nganh nên chứa '{rule}'")
         elif k == "khong_chua":
-            first = str(val).strip().splitlines()[0] if val else ""
-            if rule in first.upper():
-                lech.append(f"dòng đầu không nên có '{rule}': {first[:60]}")
+            lines = str(val or "").strip().splitlines()
+            line = next((l for l in lines if "KHUYẾN NGHỊ" in l.upper()), lines[0] if lines else "")
+            act = line.upper().split("KHUYẾN NGHỊ", 1)[-1]
+            if rule in act:
+                lech.append(f"khuyến nghị không nên có '{rule}': {line[:70]}")
         elif isinstance(val, dict) and val.get(k) not in rule:
             lech.append(f"{k}={val.get(k)!r}, kỳ vọng {rule}")
     return lech

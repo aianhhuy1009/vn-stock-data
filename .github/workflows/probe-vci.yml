@@ -1,22 +1,12 @@
 name: Dò API VCI
 on:
   push:
-    paths: [".github/workflows/probe-vci.yml"]
+    paths: [".github/workflows/probe-vci.yml", "tools/probe_vci.py"]
   workflow_dispatch:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
-      - name: Đọc mã nguồn VCI cũ trong lịch sử vnstock (chỉ đọc)
-        run: |
-          git clone -q --filter=blob:none https://github.com/thinh-vu/vnstock /tmp/v
-          cd /tmp/v
-          D=$(git log --all --format=%H -1 -- vnstock/explorer/vci/const.py)
-          C=$(git rev-parse "$D^")
-          echo "commit: $C  $(git log -1 --format=%cd $C)"
-          git ls-tree -r --name-only $C | grep -i "vci" | head -20
-          for f in const.py quote.py financial.py company.py listing.py; do
-            echo "################ $f"
-            git show "$C:vnstock/explorer/vci/$f" 2>/dev/null | grep -vE "^\s*#|^\s*$" | head -400
-          done
+      - uses: actions/checkout@v4
+      - run: python3 tools/probe_vci.py FPT VCB HPG

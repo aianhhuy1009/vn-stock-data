@@ -3,7 +3,7 @@ name: Chạy thử dữ liệu thật
 on:
   push:
     branches: [main]
-    paths-ignore: [".github/workflows/probe-ssi-mcp.yml"]
+    paths-ignore: [".github/workflows/probe-*.yml", "tools/**"]
   workflow_dispatch:
     inputs:
       symbols:
@@ -21,9 +21,7 @@ jobs:
           python-version: "3.12"
       - name: Cài thư viện
         run: |
-          pip install -r requirements.txt 2>&1 | tail -5
-          pip show vnstock | head -3
-          pip freeze | grep -i vnstock
+          pip install -q -r requirements.txt
       - name: Test offline
         run: CACHE_OFF=1 python test_offline.py | tail -1
       - name: Lấy dữ liệu thật
@@ -40,22 +38,25 @@ jobs:
           echo "===== FPT lần 2 (có cache) ====="
           start=$(date +%s%N); python fetch_data.py FPT > /dev/null
           echo "Thời gian: $(( ($(date +%s%N) - start) / 1000000 )) ms"
-      - name: Dò tên cột thô (để chỉnh bộ dò cột)
+      - name: Nhãn cột BCTC sau khi đổi tên (để kiểm tra bộ dò cột)
         run: |
           python - <<'PY'
-          import fetch_data as fd, pandas as pd
-          be = fd.Backend("FPT")
-          print("API mode:", be.mode)
-          for name in ("profile", "income", "balance", "ratio"):
-              try:
-                  df = getattr(be, name)()
-                  cols = list(df.columns)
-                  print(f"--- {name}: {df.shape} ---")
-                  print(cols[:80])
-                  print(df.head(2).T.head(40).to_string()[:3000])
-              except Exception as e:
-                  print(f"--- {name}: LỖI {type(e).__name__}: {e}")
+          import fetch_data as fd
+          from vci_client import VCIBackend, apply_labels
+          for sym in ("FPT", "VCB"):
+              be = VCIBackend(sym); lab = be.labels()
+              for name in ("income", "balance"):
+                  df = apply_labels(getattr(be, name)(), lab)
+                  print(f"--- {sym} {name}: {df.shape}"); print(list(df.columns))
           PY
+      - name: Thử API HTTP như n8n gọi
+        run: |
+          DATA_API_KEY=test PORT=8000 python api.py & sleep 2
+          for s in FPT VCB ZZZZ; do
+            curl -s -o /tmp/r.json -w "$s HTTP %{http_code} %{time_total}s\n" -H "X-API-Key: test" "http://127.0.0.1:8000/analyze?symbol=$s"
+            head -c 400 /tmp/r.json; echo
+          done
+          curl -s -o /dev/null -w "FPT lần 2 (cache) %{time_total}s\n" -H "X-API-Key: test" "http://127.0.0.1:8000/analyze?symbol=FPT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

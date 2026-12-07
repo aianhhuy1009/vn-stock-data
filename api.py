@@ -69,6 +69,7 @@ def to_contract(s: dict) -> tuple[int, dict]:
         "valuation": {
             "pe_5y_avg": val.get("pe_5y_avg"), "pb_5y_avg": val.get("pb_5y_avg"),
             "pe_industry": None,  # [GĐ] chưa có nguồn P/E ngành, để null
+            "vci_view": s.get("vci_view") or None,  # khuyến nghị + giá mục tiêu của VCI
         },
         "ta": ({"close": ta["close"], "ema9": ta["ema9"], "wma45": ta["wma45"],
                 "rsi14": ta["rsi14"], "volume": ta["vol"], "vol_avg20": ta["vol_ma20"],

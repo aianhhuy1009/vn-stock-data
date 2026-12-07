@@ -11,12 +11,12 @@ Output: một dict/JSON gọn gồm ngành ICB, BCTC 4-8 quý, định giá (P/E
 và chỉ báo kỹ thuật tính sẵn (EMA9, WMA45, RSI14, Vol TB20, hỗ trợ/kháng cự).
 
 GIẢ ĐỊNH (đánh dấu [GĐ] trong code):
-  [GĐ1] vnstock có 2 kiểu API: Unified UI (v4+: Market/Fundamental/Reference) và
-        kiểu cũ v3 (Vnstock().stock(...)). Script thử v4 trước, lỗi thì lùi về v3.
-  [GĐ2] Nguồn mặc định VCI (đủ BCTC + ratio theo quý). Đổi bằng env VNSTOCK_SOURCE.
+  [GĐ1] Gọi thẳng API công khai của VCI (vci_client.py), không dùng vnstock vì gói
+        vnstock đang bị PyPI cách ly (12/2026). API không chính thức, có thể đổi.
+  [GĐ2] P/E, P/B, ROE... lấy từ statistics-financial của VCI, là chỉ số TTM theo quý.
   [GĐ3] Tên cột BCTC/ratio thay đổi theo phiên bản/ngôn ngữ, nên dò cột bằng từ khóa
         (không dấu) thay vì tên cứng. Thiếu cột nào thì trả null, không làm hỏng JSON.
-  [GĐ4] Giá VCI tính theo nghìn đồng (VD 125.3 = 125.300đ). Giữ nguyên đơn vị đó.
+  [GĐ4] VCI trả giá theo đồng; script chia 1000 để ra nghìn đồng (47.25 = 47.250đ).
   [GĐ5] Số tiền BCTC quy về tỷ đồng: nếu số liệu thô có độ lớn > 1e7 thì chia 1e9.
   [GĐ6] ROE/biên LN: nếu |giá trị| <= 1.5 coi là dạng thập phân và nhân 100 ra %.
   [GĐ7] Hỗ trợ/kháng cự = đáy/đỉnh swing (fractal 5 nến) trong 120 phiên gần nhất,
@@ -35,7 +35,7 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-SOURCE = os.getenv("VNSTOCK_SOURCE", "VCI")
+SOURCE = "VCI"
 N_QUARTERS = int(os.getenv("N_QUARTERS", "6"))       # 4-8 quý, mặc định 6
 PRICE_DAYS = int(os.getenv("PRICE_DAYS", "400"))      # ngày lịch, ~270 phiên: đủ cho WMA45 + 52 tuần
 CALL_TIMEOUT = float(os.getenv("CALL_TIMEOUT", "8"))  # giây cho mỗi lệnh gọi dữ liệu
@@ -118,79 +118,9 @@ def _cache_put(key, df):
 
 
 # ----------------------------------------------------------------------------
-# Backend vnstock [GĐ1]
+# Nguồn dữ liệu: gọi thẳng API VCI (xem vci_client.py)
 # ----------------------------------------------------------------------------
-class Backend:
-    """Bọc vnstock để phần còn lại không phụ thuộc phiên bản."""
-
-    def __init__(self, symbol: str, source: str = SOURCE):
-        self.symbol, self.source = symbol, source
-        self.mode = None
-        try:
-            from vnstock import Market, Fundamental, Reference  # v4+ Unified UI
-            self._m, self._f, self._r = Market(), Fundamental(), Reference()
-            self.mode = "v4"
-        except Exception:
-            from vnstock import Vnstock  # v3
-            self._s = Vnstock().stock(symbol=symbol, source=source)
-            self.mode = "v3"
-
-    def _v3stock(self):
-        if not hasattr(self, "_s"):
-            from vnstock import Vnstock
-            self._s = Vnstock().stock(symbol=self.symbol, source=self.source)
-        return self._s
-
-    def ohlcv(self, start: str, end: str) -> pd.DataFrame:
-        if self.mode == "v4":
-            try:
-                return self._m.equity.ohlcv(symbol=self.symbol, start=start, end=end)
-            except Exception:
-                pass
-        return self._v3stock().quote.history(start=start, end=end, interval="1D")
-
-    def _fin_v4(self, name):
-        fn = getattr(self._f.equity, name)
-        for kw in ({"period": "quarter", "lang": "vi"}, {"period": "quarter"}):
-            try:
-                return fn(symbol=self.symbol, **kw)
-            except TypeError:
-                continue
-        raise RuntimeError(name)
-
-    def income(self) -> pd.DataFrame:
-        if self.mode == "v4":
-            try:
-                return self._fin_v4("income_statement")
-            except Exception:
-                pass
-        return self._v3stock().finance.income_statement(period="quarter", lang="vi", dropna=True)
-
-    def balance(self) -> pd.DataFrame:
-        if self.mode == "v4":
-            try:
-                return self._fin_v4("balance_sheet")
-            except Exception:
-                pass
-        return self._v3stock().finance.balance_sheet(period="quarter", lang="vi", dropna=True)
-
-    def ratio(self) -> pd.DataFrame:
-        if self.mode == "v4":
-            try:
-                return self._fin_v4("ratio")
-            except Exception:
-                pass
-        return self._v3stock().finance.ratio(period="quarter", lang="vi", dropna=True)
-
-    def profile(self) -> pd.DataFrame:
-        if self.mode == "v4":
-            for fn in ("info", "overview"):
-                try:
-                    return getattr(self._r.company, fn)(symbol=self.symbol)
-                except Exception:
-                    continue
-        return self._v3stock().company.overview()
-
+from vci_client import VCIBackend as Backend, apply_labels  # noqa: E402
 
 # ----------------------------------------------------------------------------
 # Chỉ báo kỹ thuật (tự tính, không phụ thuộc thư viện TA)
@@ -296,8 +226,9 @@ def technicals(px: pd.DataFrame) -> dict:
 # BCTC & định giá [GĐ3]
 # ----------------------------------------------------------------------------
 def _period_labels(df: pd.DataFrame) -> pd.Series:
-    yc = _find_col(df, "nam", "year", "yearreport")
-    qc = _find_col(df, "ky", "quarter", "lengthreport", exclude=("ky han",))
+    exact = {_norm(c): c for c in df.columns}
+    yc = next((exact[k] for k in ("nam", "year", "yearreport") if k in exact), None)
+    qc = next((exact[k] for k in ("ky", "quarter", "lengthreport") if k in exact), None)
     if yc is not None and qc is not None:
         y = pd.to_numeric(df[yc], errors="coerce").fillna(0).astype(int)
         q = pd.to_numeric(df[qc], errors="coerce").fillna(0).astype(int)
@@ -329,17 +260,20 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
     inc = _prep_fin(inc)
 
     if bank:
-        rev_c = _find_col(inc, ("thu nhap lai thuan",), ("net interest income",),
-                          ("tong thu nhap hoat dong",))
+        rev_c = _find_col(inc, ("tong thu nhap hoat dong",), ("thu nhap lai thuan",),
+                          ("net interest income",))
+        nii_c = _find_col(inc, ("thu nhap lai thuan",))
     else:
         rev_c = _find_col(inc, ("doanh thu thuan",), ("doanh thu", "ty"), ("doanh thu",),
                           ("net revenue",), ("revenue",), exclude=("tang truong", "growth", "%"))
     np_c = _find_col(inc, ("loi nhuan sau thue", "cong ty me"), ("lnst", "cong ty me"),
+                     ("co dong cua cong ty me",), ("loi nhuan cua co dong", "cong ty me"),
                      ("attributable to parent",), ("loi nhuan sau thue",), ("net profit",),
                      ("net income",), exclude=("tang truong", "growth", "%"))
     gp_c = None if bank else _find_col(inc, ("loi nhuan gop",), ("gross profit",))
-    pv_c = _find_col(inc, ("du phong rui ro tin dung",), ("chi phi du phong",),
-                     ("provision",)) if bank else None
+    pv_c = _find_col(inc, ("du phong ton that tin dung",), ("du phong rui ro tin dung",),
+                     ("chi phi du phong",), ("provision",)) if bank else None
+    nii = _to_bn(inc[nii_c]) if bank and nii_c else None
 
     rev = _to_bn(inc[rev_c]) if rev_c else None
     npat = _to_bn(inc[np_c]) if np_c else None
@@ -375,6 +309,8 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
             q["gm_pct"] = _num(gp.iloc[i] / rev.iloc[i] * 100, 1)
         if pv is not None:
             q["provision"] = _num(pv.iloc[i], 0)
+        if nii is not None:
+            q["nii"] = _num(nii.iloc[i], 0)
         # YoY: cùng quý năm trước (key - 10)
         if keys[i] > 100 and (keys[i] - 10) in keys:
             j = keys.index(keys[i] - 10)
@@ -399,7 +335,9 @@ def valuation(rt: pd.DataFrame | None, bank: bool) -> dict:
 
     def g(*pats, pct=False, nd=2):
         c = _find_col(df1, *pats)
-        return (_to_pct(r[c]) if pct else _num(r[c], nd)) if c else None
+        if not c or _num(r[c], 6) in (None, 0):
+            return None
+        return _to_pct(r[c]) if pct else _num(r[c], nd)
 
     out = {
         "period": r["_p"],
@@ -423,6 +361,7 @@ def valuation(rt: pd.DataFrame | None, bank: bool) -> dict:
     if bank:  # chỉ số đặc thù ngân hàng nếu nguồn có
         out.update({
             "nim_pct": g(("nim",), pct=True),
+            "cir_pct": g(("cir",), pct=True),
             "casa_pct": g(("casa",), pct=True),
             "npl_pct": g(("no xau",), ("npl",), pct=True),
             "llr_pct": g(("bao phu no xau",), ("loan loss",), pct=True),
@@ -464,6 +403,16 @@ def company_info(pf: pd.DataFrame | None) -> dict:
         if c and pd.notna(row[c]) and str(row[c]).strip():
             out[k] = str(row[c]).strip()
     return out
+
+
+def vci_view(pf) -> dict:
+    """Khuyến nghị của chuyên viên VCI (nếu có) - tham khảo cho agent FA."""
+    if not isinstance(pf, pd.DataFrame) or pf.empty:
+        return {}
+    r = pf.iloc[0]
+    out = {"rating": r.get("vci_rating"), "target": _num(r.get("vci_target_price")),
+           "as_of": r.get("vci_rating_date")}
+    return {k: v for k, v in out.items() if v is not None and not (isinstance(v, float) and pd.isna(v))}
 
 
 def icb_info(pf: pd.DataFrame | None) -> dict:
@@ -520,8 +469,10 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
         "inc": (be.income, TTL_FUND),
         "bal": (be.balance, TTL_FUND),
         "rt": (be.ratio, TTL_FUND),
-        "pf": (be.profile, 7 * 24 * 3600),
+        "pf": (be.profile, 24 * 3600),
     }
+    if hasattr(be, "labels"):
+        jobs["lab"] = (lambda: pd.Series(be.labels()), 7 * 24 * 3600)
     res, errs = {}, {}
     with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
         futs = {k: ex.submit(_safe, fn, f"{sym}_{k}_{SOURCE}", ttl) for k, (fn, ttl) in jobs.items()}
@@ -533,17 +484,24 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
             if err:
                 errs[k] = err
 
-    icb = icb_info(res.get("pf"))
-    bank = is_bank(icb)
+    lab = res.get("lab")
+    labels = lab.to_dict() if isinstance(lab, pd.Series) else None
+    for k in ("inc", "bal"):
+        res[k] = apply_labels(res.get(k), labels)
+    pf = res.get("pf")
+    icb = icb_info(pf)
+    bank = is_bank(icb) or bool(isinstance(pf, pd.DataFrame) and len(pf) and "is_bank" in pf
+                                and bool(pf["is_bank"].iloc[0]))
     out = {
         "symbol": sym,
         "icb": icb,
         "sector_type": "bank" if bank else "non_bank",
-        "company": company_info(res.get("pf")),
+        "company": company_info(pf),
+        "vci_view": vci_view(pf),
         "valuation": {**valuation(res.get("rt"), bank), **valuation_hist(res.get("rt"))},
         "fin": financials(res.get("inc"), res.get("bal"), bank),
         "ta": _safe_ta(res.get("px")),
-        "meta": {"src": SOURCE, "api": be.mode, "price_unit": "nghin_dong",
+        "meta": {"src": SOURCE, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",
                  "ms": int((time.time() - t0) * 1000)},
     }
     if errs:

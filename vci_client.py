@@ -1,0 +1,166 @@
+"""
+Client gọi thẳng API công khai của Vietcap (VCI), không cần vnstock.
+Chỉ dùng thư viện chuẩn + pandas.
+
+Endpoint (dò ngày 07/12/2026, API không chính thức nên có thể đổi):
+  POST https://trading.vietcap.com.vn/api/chart/OHLCChart/gap-chart          giá ngày
+  GET  {IQ}/company/details?ticker=FPT                                        tên, ngành, sàn
+  GET  {IQ}/company/FPT/statistics-financial                                  P/E, P/B, ROE... TTM theo quý
+  GET  {IQ}/company/FPT/financial-statement?section=INCOME_STATEMENT          BCTC (mã trường isa1...)
+  GET  {IQ}/company/FPT/financial-statement?section=BALANCE_SHEET
+  GET  {IQ}/company/FPT/financial-statement/metrics                           nhãn tiếng Việt của mã trường
+"""
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+
+import pandas as pd
+
+IQ = "https://iq.vietcap.com.vn/api/iq-insight-service/v1"
+CHART = "https://trading.vietcap.com.vn/api/chart/OHLCChart/gap-chart"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/131.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "vi-VN,vi;q=0.9",
+    "Referer": "https://trading.vietcap.com.vn/",
+    "Origin": "https://trading.vietcap.com.vn",
+    "Content-Type": "application/json",
+}
+EXCHANGE_MAP = {"VNINDEX": "HOSE", "HOSE": "HOSE", "HNXINDEX": "HNX", "HNX": "HNX",
+                "HNXUPCOMINDEX": "UPCOM", "UPCOM": "UPCOM"}
+# statistics-financial -> nhãn mà fetch_data.valuation() dò được
+RATIO_LABELS = {
+    "yearReport": "Năm", "quarter": "Kỳ", "pe": "P/E", "pb": "P/B", "ps": "P/S",
+    "evToEbitda": "EV/EBITDA", "roe": "ROE", "roa": "ROA", "marketCap": "Vốn hóa",
+    "debtToEquity": "Nợ/VCSH", "afterTaxProfitMargin": "Biên lợi nhuận ròng",
+    "grossMargin": "Biên lợi nhuận gộp", "currentRatio": "Chỉ số thanh toán hiện hành",
+    "netInterestMargin": "NIM", "casaRatio": "CASA", "npl": "Nợ xấu",
+    "loansLossReservesToNPLs": "Bao phủ nợ xấu", "car": "CAR", "cir": "CIR",
+}
+PRICE_DIV = 1000.0  # VCI trả giá theo đồng; hợp đồng n8n dùng nghìn đồng
+
+
+class VCIError(RuntimeError):
+    pass
+
+
+def _req(url: str, body: dict | None = None, timeout: float = 8.0, retries: int = 1):
+    data = json.dumps(body).encode() if body is not None else None
+    last = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, data=data, headers=HEADERS,
+                                     method="POST" if data else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            last = VCIError(f"HTTP {e.code} {url.split('/v1/')[-1][:60]}")
+            if e.code < 500:
+                break
+        except Exception as e:  # noqa: BLE001  (timeout, mạng)
+            last = VCIError(f"{type(e).__name__}: {e}")
+        time.sleep(0.3 * (attempt + 1))
+    raise last
+
+
+class VCIBackend:
+    mode = "vci"
+
+    def __init__(self, symbol: str):
+        self.symbol = symbol.upper()
+
+    # --- giá ---------------------------------------------------------------
+    def ohlcv(self, start: str, end: str) -> pd.DataFrame:
+        days = (pd.Timestamp(end) - pd.Timestamp(start)).days
+        count = max(60, int(days * 0.7))  # ~phiên giao dịch
+        to = int(pd.Timestamp(end).timestamp()) + 86400
+        d = _req(CHART, {"timeFrame": "ONE_DAY", "symbols": [self.symbol], "to": to,
+                         "countBack": count})
+        if not d or not d[0].get("c"):
+            return pd.DataFrame()
+        r = d[0]
+        df = pd.DataFrame({
+            "time": pd.to_datetime(pd.to_numeric(r["t"]), unit="s") + pd.Timedelta(hours=7),
+            "open": pd.to_numeric(r["o"]) / PRICE_DIV, "high": pd.to_numeric(r["h"]) / PRICE_DIV,
+            "low": pd.to_numeric(r["l"]) / PRICE_DIV, "close": pd.to_numeric(r["c"]) / PRICE_DIV,
+            "volume": pd.to_numeric(r["v"]),
+        })
+        df["time"] = df["time"].dt.normalize()
+        return df
+
+    # --- hồ sơ -------------------------------------------------------------
+    def profile(self) -> pd.DataFrame:
+        d = (_req(f"{IQ}/company/details?ticker={self.symbol}") or {}).get("data")
+        if not d or not d.get("ticker"):
+            return pd.DataFrame()
+        grp = str(d.get("comGroupCode") or "").upper()
+        return pd.DataFrame([{
+            "symbol": d.get("ticker"),
+            "organ_name": d.get("viOrganName") or d.get("enOrganName"),
+            "exchange": EXCHANGE_MAP.get(grp, grp or None),
+            "icb_name2": d.get("sectorVn"),
+            "icb_code4": d.get("icbCodeLv4"),
+            "com_type": d.get("comTypeCode"),
+            "is_bank": bool(d.get("isBank") or d.get("bank")),
+            "vci_rating": d.get("rating"),
+            "vci_target_price": (d.get("targetPrice") or 0) / PRICE_DIV or None,
+            "vci_rating_date": d.get("ratingAsOf"),
+        }])
+
+    # --- chỉ số ------------------------------------------------------------
+    def ratio(self) -> pd.DataFrame:
+        d = (_req(f"{IQ}/company/{self.symbol}/statistics-financial") or {}).get("data") or []
+        if not d:
+            return pd.DataFrame()
+        df = pd.DataFrame(d)
+        if "ratioType" in df.columns and (df["ratioType"] == "RATIO_TTM").any():
+            df = df[df["ratioType"] == "RATIO_TTM"]
+        if "yearReport" not in df.columns and "year" in df.columns:
+            df["yearReport"] = df["year"]
+        keep = [c for c in RATIO_LABELS if c in df.columns]
+        df = df[keep].rename(columns=RATIO_LABELS)
+        # VCI trả 0 cho chỉ số không áp dụng (VD CAR, CASA ở công ty thường): coi là trống
+        num = [c for c in df.columns if c not in ("Năm", "Kỳ")]
+        df[num] = df[num].apply(pd.to_numeric, errors="coerce").replace(0, float("nan"))
+        return df
+
+    # --- BCTC --------------------------------------------------------------
+    def labels(self) -> dict:
+        """mã trường -> tên tiếng Việt (theo loại hình công ty của mã này)."""
+        d = (_req(f"{IQ}/company/{self.symbol}/financial-statement/metrics") or {}).get("data") or {}
+        out = {}
+        for items in d.values():
+            for it in items:
+                if it.get("field") and it.get("titleVi") and it["field"] not in out:
+                    out[it["field"]] = it["titleVi"]
+        return out
+
+    def _statement(self, section: str) -> pd.DataFrame:
+        d = (_req(f"{IQ}/company/{self.symbol}/financial-statement?section={section}") or {}).get("data") or {}
+        q = d.get("quarters") or []
+        if not q:
+            return pd.DataFrame()
+        df = pd.DataFrame(q)
+        df = df[pd.to_numeric(df["lengthReport"], errors="coerce").between(1, 4)]
+        return df.rename(columns={"yearReport": "Năm", "lengthReport": "Kỳ"})
+
+    def income(self) -> pd.DataFrame:
+        return self._statement("INCOME_STATEMENT")
+
+    def balance(self) -> pd.DataFrame:
+        return self._statement("BALANCE_SHEET")
+
+
+def apply_labels(df: pd.DataFrame | None, labels: dict | None) -> pd.DataFrame | None:
+    """Đổi cột mã (isa3, bsa53...) sang tên tiếng Việt; bỏ cột toàn 0 (không áp dụng)."""
+    if df is None or df.empty or not labels:
+        return df
+    meta = {"Năm", "Kỳ"}
+    codes = [c for c in df.columns if c in labels]
+    nz = [c for c in codes if pd.to_numeric(df[c], errors="coerce").fillna(0).abs().sum() > 0]
+    out = df[[c for c in df.columns if c in meta] + nz].rename(columns=labels)
+    return out.loc[:, ~out.columns.duplicated()]

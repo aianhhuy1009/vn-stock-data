@@ -262,7 +262,8 @@ def cfo_by_period(cf: pd.DataFrame | None) -> dict:
     if cf is None or cf.empty:
         return {}
     c = _prep_fin(cf)
-    col = _find_col(c, ("luu chuyen tien thuan", "kinh doanh"), ("luu chuyen tien", "hoat dong kinh doanh"),
+    col = _find_col(c, ("luu chuyen tien", "san xuat kinh doanh"),
+                    ("luu chuyen tien thuan", "kinh doanh"), ("luu chuyen tien", "hoat dong kinh doanh"),
                     ("net cash", "operating"),
                     exclude=("truoc", "thay doi von luu dong", "before"))
     if not col:

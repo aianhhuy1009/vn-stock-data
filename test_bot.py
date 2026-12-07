@@ -20,6 +20,8 @@ def fake_post(url, body, headers=None, timeout=10):
     time.sleep(0.3)
     if agent == "macro" and MODE["macro"] == "timeout":
         raise TimeoutError("The read operation timed out")
+    if MODE.get("busy") and "gemini-3.8-flash" in url:
+        return 503, {"error": {"message": "This model is currently experiencing high demand."}}
     if MODE.get("quota"):
         return 429, {"error": {"message": "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-x"}}
     if MODE.get("search429") and body.get("tools"):
@@ -70,12 +72,17 @@ MODE.update(macro="ok", cio="ok", quota=True)
 r = run("FPT")
 check("hết hạn mức có lý do", "không có hạn mức miễn phí" in r and "/kiemtra" in r, r)
 MODE["quota"] = False
-MODE["search429"] = True; bot._search_off_until = 0; calls.clear()
+MODE["search429"] = True; bot._search_off_until = 0; bot.MODEL["macro"] = "gemini-3.8-flash"; calls.clear()
 r = run("FPT")
 check("Search 429 -> chạy lại không tìm kiếm", r.startswith("<b>📊 FPT") and "Vĩ mô" not in r.split("dự phòng")[0], r[:80])
 n_macro = sum("gemini-3.8-flash" in c for c in calls); calls.clear(); run("FPT")
 check("tạm tắt Search sau 429", n_macro == 2 and sum("gemini-3.8-flash" in c for c in calls) == 1, n_macro)
 MODE["search429"] = False; bot._search_off_until = 0
+bot.MODEL["macro"] = "gemini-3.8-flash"; MODE["busy"] = True; calls.clear()
+r = run("FPT")
+check("503 -> lùi về flash-lite", r.startswith("<b>📊 FPT") and any("3.5-flash-lite" in c for c in calls), r[:60])
+MODE["busy"] = False; bot.MODEL["macro"] = "gemini-3.5-flash-lite"; bot._search_off_until = 0
+check("/ kiemtra có dấu cách", "Kiểm tra khóa" in run("/ kiemtra"))
 r = run("/kiemtra")
 check("/kiemtra", "✅" in r and "Google Search: model không có hạn mức" in r, r)
 bot.ALLOWED.clear()

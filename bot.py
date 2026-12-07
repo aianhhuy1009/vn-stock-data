@@ -36,11 +36,13 @@ ALLOWED = {s.strip() for s in os.getenv("ALLOWED_CHAT_IDS", "").split(",") if s.
 
 MODEL = {
     "fa": os.getenv("GEMINI_MODEL_FA", "gemini-3.5-flash-lite"),
-    "macro": os.getenv("GEMINI_MODEL_MACRO", "gemini-3.8-flash"),
+    "macro": os.getenv("GEMINI_MODEL_MACRO", "gemini-3.5-flash-lite"),
     "ta": os.getenv("GEMINI_MODEL_TA", "gemini-3.5-flash-lite"),
     "cio": os.getenv("GEMINI_MODEL_CIO", "gemini-3.5-flash-lite"),
 }
 THINKING = os.getenv("GEMINI_THINKING", "low").strip()
+# Model dự phòng khi model chính quá tải (503), lỗi máy chủ, hết hạn mức riêng của model hoặc không tồn tại
+FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
 SEARCH = os.getenv("GEMINI_SEARCH", "true").lower() != "false"
 AGENT_TIMEOUT = float(os.getenv("AGENT_TIMEOUT", "12"))
 CIO_TIMEOUT = float(os.getenv("CIO_TIMEOUT", "15"))
@@ -154,6 +156,8 @@ def quota_reason(res: dict) -> str:
         return f"model không có hạn mức miễn phí{model}"
     if re.search(r"per_?day|PerDay|requests_per_day", msg, re.I):
         return f"hết lượt trong ngày{model}"
+    if re.search(r"exceeded your current quota", msg, re.I):
+        return f"không có trong gói miễn phí hoặc đã hết hạn mức{model}"
     if re.search(r"per_?minute|PerMinute", msg, re.I):
         return f"quá số lượt mỗi phút{model}"
     return ("vượt hạn mức " + msg[:100]).strip()
@@ -195,6 +199,14 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
                 {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
                                        "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)
             code, res = _gemini_call(model, body, left())
+        if (code in (404, 429, 500, 502, 503, 504) and FALLBACK_MODEL and FALLBACK_MODEL != model
+                and timeout - (time.time() - t0) > 4):
+            print(f"Bot: {agent} {model} lỗi HTTP {code}, chuyển sang {FALLBACK_MODEL}", flush=True)
+            model = FALLBACK_MODEL
+            code, res = _gemini_call(model, body, left())
+            if code == 400 and "thinking" in json.dumps(res).lower():
+                gen.pop("thinkingConfig", None)
+                code, res = _gemini_call(model, body, left())
     except Exception as e:  # noqa: BLE001  (timeout, mất mạng)
         msg = "timeout" if "timed out" in str(e).lower() else str(e)[:80]
         return {"ok": False, "error": msg, "ms": int((time.time() - t0) * 1000)}
@@ -347,7 +359,7 @@ def handle_update(update: dict, data_fn) -> None:
         return
     if str(chat_id) not in ALLOWED:
         return
-    if re.match(r"^/kiemtra\b", raw, re.I):
+    if re.match(r"^/\s*kiemtra\b", raw, re.I):
         send(chat_id, diagnose() if GEMINI_KEY else "⚠️ Chưa đặt GEMINI_API_KEY trên Render.")
         return
     if not raw or re.match(r"^/(start|help)\b", raw, re.I):

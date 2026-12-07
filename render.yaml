@@ -3,11 +3,12 @@ services:
     name: vn-data-api
     runtime: python
     plan: free
+    region: singapore
     buildCommand: pip install -r requirements.txt
     startCommand: python api.py
     healthCheckPath: /health
     envVars:
       - key: DATA_API_KEY
         generateValue: true
-      - key: VNSTOCK_SOURCE
-        value: VCI
+      - key: PYTHON_VERSION
+        value: "3.12.8"

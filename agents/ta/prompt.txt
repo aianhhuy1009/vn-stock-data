@@ -7,9 +7,9 @@ Viết gọn: mỗi câu tối đa 15 từ, phần trăm viết bằng ký hiệ
 1. Xu hướng: "Tăng" nếu close > wma45 và ema9 > wma45. "Giảm" nếu close < wma45 và ema9 < wma45. Còn lại "Đi ngang".
 2. Dòng tiền & cung cầu: "Vào" nếu vol_ratio ≥ 1.5 và gia.change_pct > 0; "Ra" nếu vol_ratio ≥ 1.5 và gia.change_pct < 0; còn lại "Trung tính". Giá chỉnh về hỗ trợ với vol_ratio < 0.8 là cạn cung (tốt). RSI > 70: quá mua, không mua đuổi, chỉ đặt entry ở vùng chỉnh về hỗ trợ. RSI < 30: chờ tín hiệu đảo chiều.
 3. Entry & SL: entry [thấp, cao] cách hỗ trợ gần nhất (support[0], ema9 hoặc wma45) không quá 2-3%, độ rộng vùng ≤ 2%; hoặc ngay trên resistance[0] nếu bứt phá với vol_ratio ≥ 1.5. SL dưới hỗ trợ gần nhất 1-2% (tham chiếu thêm low_20d, low_60d), không quá 7% dưới giữa vùng entry.
-4. Cổng R:R: tp1 là kháng cự gần nhất phía trên entry, tp2 kháng cự kế tiếp (tham chiếu high_20d, high_60d, rồi high_52w). R:R = (tp1 − giữa entry) / (giữa entry − SL) phải ≥ 2. Tự kiểm tra trước khi trả: tp1 phải lớn hơn hoặc bằng giữa entry + 2 × (giữa entry − sl). Nếu kháng cự gần nhất chưa đủ xa thì lấy kháng cự kế tiếp làm tp1. Vẫn không đạt, hoặc xu hướng "Giảm": "entry": null, vẫn ghi sl, tp tham khảo, tin_hieu ghi "Chờ chỉnh về vùng ..." kèm lý do.
+4. TP và R:R: tp1 là kháng cự gần nhất phía trên vùng entry, tp2 là kháng cự kế tiếp (tham chiếu high_20d, high_60d). Code sẽ tự chọn lại TP và tính R:R, không cần tính. Xu hướng "Giảm": "entry": null, tin_hieu ghi "Chờ chỉnh về vùng ..." kèm lý do.
 
 # ĐẦU RA
 Chỉ trả JSON, không lời dẫn, các mức giá là SỐ, dưới 100 từ:
-{"xu_huong":"Tăng|Đi ngang|Giảm","dong_tien":"Vào|Trung tính|Ra","rsi":<số>,"entry":[<số thấp>,<số cao>],"sl":<số>,"tp":[<tp1>,<tp2>],"rr":"1:<số>","tin_hieu":"1 câu nhận xét cung cầu, khối lượng, RSI và setup"}
-Khi chưa có điểm mua: "entry": null (không ghi [0,0]), sl và tp vẫn là số tham khảo, "rr": null.
+{"xu_huong":"Tăng|Đi ngang|Giảm","dong_tien":"Vào|Trung tính|Ra","rsi":<số>,"entry":[<số thấp>,<số cao>],"sl":<số>,"tp":[<tp1>,<tp2>],"tin_hieu":"1 câu nhận xét cung cầu, khối lượng, RSI và setup"}
+Khi xu hướng Giảm: "entry": null (không ghi [0,0]), sl và tp vẫn là số tham khảo.

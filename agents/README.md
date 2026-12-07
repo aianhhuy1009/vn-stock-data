@@ -40,9 +40,16 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 **CIO** (`cio/`)
 - Vào: 3 gói JSON trên và `kiem_tra_ta`.
 - Ra: bản tin 📊 🕒 🎯 1⃣ 2⃣ 3⃣ ⚠ (thẻ <b>, <i>), tối đa 200 từ theo prompt, code cắt cứng ở 220 từ.
-- Ma trận 7 ô theo điểm FA (≥7, 6-6,9, dưới 6) × vĩ mô × xu hướng TA. Hành động và tỷ trọng: MUA CHUẨN VỊ THẾ 20-30%, MUA THĂM DÒ 10-20%, LƯỚT SÓNG NGẮN 5-10% (SL ≤5%), QUAN SÁT 0%, ĐỨNG NGOÀI/BÁN 0%.
+- Hành động do code chọn (xem mục dưới). Ma trận 7 ô theo điểm FA (≥7, 6-6,9, dưới 6) × vĩ mô × xu hướng TA. Hành động và tỷ trọng: MUA CHUẨN VỊ THẾ 20-30%, MUA THĂM DÒ 10-20%, LƯỚT SÓNG NGẮN 5-10% (SL ≤5%), QUAN SÁT 0%, ĐỨNG NGOÀI/BÁN 0%.
 - Luật hạ bậc: định giá Đắt, SL/R:R không đạt (code kiểm tra), RSI trên 70, cờ đỏ nặng.
 - Biến ghi đè: `GEMINI_MODEL_CIO`, `CIO_TIMEOUT`, `GEMINI_THINKING`.
+
+## Luật tính bằng code (`rules.py`, 0 token)
+
+Giữa 3 agent và CIO, code làm những phần cần chính xác tuyệt đối:
+- **Chọn TP:** TP1 = mức kháng cự gần nhất phía trên vùng entry (gồm kháng cự, đỉnh 20 và 60 phiên), TP2 = mức kế tiếp. Sau đó tính % cắt lỗ và R:R. Cần cắt lỗ ≤ 7% và R:R ≥ 2.
+- **Chọn hành động:** áp ma trận FA × Vĩ mô × Kỹ thuật và luật hạ bậc (định giá Đắt, R:R/SL không đạt, RSI trên 70). CIO chỉ viết lời, không được đổi hành động. Nếu CIO viết sai dòng KHUYẾN NGHỊ thì code sửa lại.
+- Ngưỡng nằm ở đầu `rules.py`: `SL_MAX = 7`, `RR_MIN = 2`, `RSI_MAX = 70`, bảng tỷ trọng `TY_TRONG`.
 
 ## Ca thử
 

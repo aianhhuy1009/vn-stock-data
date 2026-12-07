@@ -5,7 +5,8 @@
     "fa",
     "vi_mo",
     "ky_thuat",
-    "kiem_tra_ta"
+    "kiem_tra_ta",
+    "quyet_dinh"
   ],
   "properties": {
     "ma": {
@@ -36,6 +37,14 @@
       "type": [
         "object",
         "null"
+      ]
+    },
+    "quyet_dinh": {
+      "type": "object",
+      "required": [
+        "hanh_dong",
+        "ty_trong",
+        "ly_do"
       ]
     }
   }

@@ -288,10 +288,13 @@ def ta_check(ta: dict) -> dict | None:
     return {"sl_pct": round(sl_pct, 1), "rr": round(rr, 2), "dat_sl": sl_pct <= 7, "dat_rr": rr >= 2}
 
 
-def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, reason: str) -> str:
+def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, reason: str,
+                    qd: dict | None = None) -> str:
     e = lambda v: html.escape(str("?" if v is None else v), quote=False)  # noqa: E731
     lst = lambda v: "; ".join(str(i) for i in (v or [])[:2])  # noqa: E731
     lines = [f"<b>📊 {sym}</b> – báo cáo nhanh (dự phòng: {e(reason)})"]
+    if qd:
+        lines.append(f"🎯 <b>KHUYẾN NGHỊ: {e(qd['hanh_dong'])} ({e(qd['ty_trong'])})</b>")
     if "loi" not in fa:
         lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
     if "loi" not in mac:
@@ -335,13 +338,13 @@ def analyze_symbol(sym: str, data_fn) -> str:
                     "\nGõ /kiemtra để xem model nào dùng được. Hạn mức ngày reset khoảng 15h giờ VN.")
         return f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
 
-    chk = ta_check(ta) if "loi" not in ta else None
-    payload = agents.cio_input(sym, d, fa, mac, ta, chk)
+    ta, chk, qd = agents.tong_hop(d, fa, mac, ta)  # TP, R:R, hành động: tính bằng code
+    payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd)
     cio = gemini("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     if cio["ok"]:
-        text = clip(safe_html(cio["text"]))
+        text = clip(safe_html(agents.rules.ep_khuyen_nghi(cio["text"], qd)))
     else:
-        text = fallback_report(sym, fa, mac, ta, chk, "CIO " + cio["error"])
+        text = fallback_report(sym, fa, mac, ta, chk, "CIO " + cio["error"], qd)
     names = {"fa": "FA", "macro": "Vĩ mô", "ta": "Kỹ thuật"}
     failed = [f"{names[k]}: {r['error']}" for k, r in res.items() if not r["ok"]]
     if failed:  # để biết vì sao thiếu phần nào mà không cần đọc log Render

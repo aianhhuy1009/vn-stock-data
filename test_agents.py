@@ -57,6 +57,46 @@ check("kỳ vọng: VCB TA phải Giảm", run_case.expect_check("VCB", "ta", {"
 check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 X\n🎯 <b>KHUYẾN NGHỊ: MUA THĂM DÒ (10%)</b>") != []
       and run_case.expect_check("VCB", "cio", good["cio"]) == [])
 
+# Luật bằng code: chọn TP và ma trận quyết định
+from agents import rules  # noqa: E402
+kt = {"resistance": [47.65, 48.44], "high_20d": 51.32, "high_60d": 66.47}
+t2, c2 = rules.ke_hoach({"entry": [46.63, 47.0], "sl": 45.7, "tp": [55, 60]}, kt)
+check("TP = kháng cự gần nhất, R:R do code tính (FPT 07/12)", t2["tp"] == [47.65, 48.44] and c2["rr"] == 0.75
+      and c2["dat_rr"] is False and c2["dat_sl"] is True, (t2, c2))
+check("entry null -> không có kế hoạch", rules.ke_hoach({"entry": None, "sl": 48, "tp": [50]}, kt)[1] is None)
+OK = {"sl_pct": 3, "rr": 2.5, "dat_sl": True, "dat_rr": True}
+BAD = {**OK, "rr": 1.2, "dat_rr": False}
+def qd(diem, vm, xh, dt="Trung tính", chk=OK, dg="Hợp lý", rsi=55):
+    return rules.quyet_dinh({"diem_bctc": diem, "dinh_gia": dg}, {"tac_dong": vm},
+                            {"xu_huong": xh, "dong_tien": dt, "rsi": rsi}, chk)["hanh_dong"]
+cases = [
+    ((8, "Trung tính", "Tăng"), "MUA CHUẨN VỊ THẾ"),
+    ((8, "Bất lợi", "Tăng"), "MUA THĂM DÒ"),
+    ((8, "Thuận lợi", "Đi ngang"), "MUA THĂM DÒ"),
+    ((8, "Thuận lợi", "Đi ngang", "Ra"), "QUAN SÁT"),
+    ((8, "Trung tính", "Đi ngang"), "QUAN SÁT"),
+    ((8, "Thuận lợi", "Giảm"), "QUAN SÁT"),
+    ((6.5, "Trung tính", "Tăng"), "MUA THĂM DÒ"),
+    ((6.5, "Trung tính", "Đi ngang"), "QUAN SÁT"),
+    ((6.5, "Trung tính", "Giảm"), "ĐỨNG NGOÀI / BÁN"),
+    ((5.5, "Trung tính", "Tăng", "Vào"), "LƯỚT SÓNG NGẮN"),
+    ((5.5, "Bất lợi", "Tăng", "Vào"), "ĐỨNG NGOÀI / BÁN"),
+    ((5.5, "Trung tính", "Đi ngang"), "ĐỨNG NGOÀI / BÁN"),
+]
+for args, want in cases:
+    got = qd(*args)
+    check(f"ma trận {args} -> {want}", got == want, got)
+check("hạ bậc: R:R không đạt -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=BAD) == "QUAN SÁT")
+check("hạ bậc: chưa có kế hoạch -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=None) == "QUAN SÁT")
+check("hạ bậc: Đắt -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", dg="Đắt") == "MUA THĂM DÒ")
+check("hạ bậc: RSI 72 -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", rsi=72) == "MUA THĂM DÒ")
+check("hạ bậc: Đắt + RSI 72 -> LƯỚT SÓNG NGẮN", qd(8, "Trung tính", "Tăng", dg="Đắt", rsi=72) == "LƯỚT SÓNG NGẮN")
+check("FA lỗi -> QUAN SÁT", rules.quyet_dinh({"loi": "timeout"}, {"tac_dong": "Thuận lợi"},
+      {"xu_huong": "Tăng"}, OK)["hanh_dong"] == "QUAN SÁT")
+fixed = rules.ep_khuyen_nghi("📊 X\n🎯 <b>KHUYẾN NGHỊ: MUA CHUẨN VỊ THẾ (30%)</b>\n1⃣ a",
+                             {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"})
+check("CIO viết sai khuyến nghị -> code sửa lại", "KHUYẾN NGHỊ: QUAN SÁT (0%)" in fixed and "MUA" not in fixed, fixed)
+
 # Chạy run_case end-to-end với Gemini giả
 def fake(url, body, headers=None, timeout=10):
     a = next(k for k, v in bot.PROMPTS.items() if v == body["systemInstruction"]["parts"][0]["text"])

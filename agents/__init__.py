@@ -58,9 +58,22 @@ def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:
     }
 
 
-def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> dict:
+from . import rules  # noqa: E402
+
+
+def tong_hop(d: dict, fa: dict, mac: dict, ta: dict) -> tuple[dict, dict | None, dict]:
+    """Phần tính bằng code giữa 3 agent và CIO: chọn TP, kiểm tra SL/R:R, áp ma trận quyết định."""
+    from . import rules
+    chk = None
+    if "loi" not in ta:
+        ta, chk = rules.ke_hoach(ta, d.get("ta"))
+    return ta, chk, rules.quyet_dinh(fa, mac, ta, chk)
+
+
+def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,
+              qd: dict | None = None) -> dict:
     return {"ma": sym, "ten": d.get("name"), "san": d.get("exchange"), "gia": d.get("price"),
-            "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
+            "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
 
 
 # ---------------------------------------------------------------- kiểm tra schema (bản rút gọn)

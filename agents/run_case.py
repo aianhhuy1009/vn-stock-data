@@ -119,9 +119,10 @@ def main(argv: list[str]) -> int:
             report(sym, n, inputs[n], res[n], bot.AGENTS[n])
         if which == "all":
             o = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
-            chk = bot.ta_check(o["ta"]) if "loi" not in o["ta"] else None
-            say(f"Kiểm tra TA bằng code: {chk}")
-            payload = agents.cio_input(sym, d, o["fa"], o["macro"], o["ta"], chk)
+            ta, chk, qd = agents.tong_hop(d, o["fa"], o["macro"], o["ta"])
+            say(f"Code: TP {ta.get('tp')} · kiểm tra {chk} · quyết định {qd['hanh_dong']} ({qd['ty_trong']}): "
+                + "; ".join(qd["ly_do"]))
+            payload = agents.cio_input(sym, d, o["fa"], o["macro"], ta, chk, qd)
             cio = bot.gemini("cio", payload, timeout=max(5.0, bot.AGENTS["cio"]["timeout_s"]))
             report(sym, "cio", payload, cio, bot.AGENTS["cio"])
     summary = os.getenv("GITHUB_STEP_SUMMARY")

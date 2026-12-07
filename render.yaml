@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: vn-data-api
+    name: vn-data-api-us
     runtime: python
     plan: free
-    region: singapore
+    region: oregon  # Gemini API chặn IP Render Singapore (12/2026)
     buildCommand: pip install -r requirements.txt
     startCommand: python api.py
     healthCheckPath: /health

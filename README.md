@@ -14,6 +14,7 @@ Bật bot: trên Render, vào dịch vụ > Environment, thêm 3 biến rồi Sa
 | `ALLOWED_CHAT_IDS` | Để trống lúc đầu, nhắn bất kỳ cho bot, bot trả về chat id của bạn, điền vào đây |
 
 Webhook tự đăng ký khi khởi động (dùng `RENDER_EXTERNAL_URL`). Đường dẫn và secret suy ra từ token.
+Dịch vụ chạy ở Render **Oregon** (https://vn-data-api-us.onrender.com): từ 03/12/2026 Gemini API trả lỗi "User location is not supported" với Render Singapore.
 
 Đổi model không cần sửa code: `GEMINI_MODEL_FA`, `GEMINI_MODEL_MACRO`, `GEMINI_MODEL_TA`, `GEMINI_MODEL_CIO`
 (mặc định `gemini-3.5-flash-lite`, riêng Vĩ mô `gemini-3.8-flash`), `GEMINI_THINKING` (mặc định `low`), `GEMINI_SEARCH` (mặc định `true`; Google Search trên Gemini 3+ không có trong gói miễn phí, bị 429 thì bot tự chạy lại không tìm kiếm và tạm tắt 1 giờ),

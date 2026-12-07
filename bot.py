@@ -42,7 +42,10 @@ MODEL = {
 }
 THINKING = os.getenv("GEMINI_THINKING", "low").strip()
 # Model dự phòng khi model chính quá tải (503), lỗi máy chủ, hết hạn mức riêng của model hoặc không tồn tại
-FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
+# Lần lượt thử khi model chính quá tải (503), lỗi máy chủ, hết hạn mức riêng của model hoặc không tồn tại.
+FALLBACK_MODELS = [m.strip() for m in os.getenv(
+    "GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash").split(",") if m.strip()]
+RETRY_CODES = (404, 429, 500, 502, 503, 504)
 SEARCH = os.getenv("GEMINI_SEARCH", "true").lower() != "false"
 AGENT_TIMEOUT = float(os.getenv("AGENT_TIMEOUT", "12"))
 CIO_TIMEOUT = float(os.getenv("CIO_TIMEOUT", "15"))
@@ -173,7 +176,7 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
     """Trả về {"ok", "text"/"json", "error", "ms", "quota"?}. Không bao giờ ném lỗi."""
     t0 = time.time()
     model = MODEL[agent]
-    gen: dict = {"maxOutputTokens": 2048}
+    gen: dict = {"maxOutputTokens": 4096}
     if THINKING:
         gen["thinkingConfig"] = {"thinkingLevel": THINKING}
     if want_json and not search:
@@ -199,10 +202,21 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
                 {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
                                        "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)
             code, res = _gemini_call(model, body, left())
-        if (code in (404, 429, 500, 502, 503, 504) and FALLBACK_MODEL and FALLBACK_MODEL != model
-                and timeout - (time.time() - t0) > 4):
-            print(f"Bot: {agent} {model} lỗi HTTP {code}, chuyển sang {FALLBACK_MODEL}", flush=True)
-            model = FALLBACK_MODEL
+        # Quá tải/lỗi: thử lại model chính sau 1 giây (chỉ với 5xx), rồi lần lượt các model dự phòng
+        tried = {model}
+        queue = ([model] if code >= 500 else []) + [m for m in FALLBACK_MODELS if m != model]
+        for nxt in queue:
+            if code not in RETRY_CODES or timeout - (time.time() - t0) < 4:
+                break
+            if nxt == model:
+                time.sleep(1)
+            elif nxt in tried:
+                continue
+            print(f"Bot: {agent} {model} lỗi HTTP {code}, thử {nxt}", flush=True)
+            model = nxt
+            tried.add(nxt)
+            if THINKING:
+                gen["thinkingConfig"] = {"thinkingLevel": THINKING}
             code, res = _gemini_call(model, body, left())
             if code == 400 and "thinking" in json.dumps(res).lower():
                 gen.pop("thinkingConfig", None)
@@ -214,19 +228,26 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
     if code != 200:
         if code == 429:
             return {"ok": False, "error": quota_reason(res), "quota": True, "ms": ms}
+        if code == 503:
+            return {"ok": False, "error": f"{model} quá tải (503)", "ms": ms}
         return {"ok": False, "error": f"HTTP {code} {str(res.get('error', {}).get('message', ''))[:80]}", "ms": ms}
     parts = ((res.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     if not want_json:
         return {"ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms}
     j = parse_json(text)
-    return {"ok": True, "json": j, "ms": ms} if j else {"ok": False, "error": "JSON lỗi", "ms": ms}
+    if not j:
+        fin = ((res.get("candidates") or [{}])[0].get("finishReason") or "")
+        print(f"Bot: {agent} JSON lỗi (finish={fin}): {text[:300]!r}", flush=True)
+        return {"ok": False, "error": f"JSON lỗi{' ' + fin if fin and fin != 'STOP' else ''}", "ms": ms}
+    return {"ok": True, "json": j, "ms": ms}
 
 
 def diagnose() -> str:
     """Lệnh /kiemtra: gọi thử từng model với 1 câu ngắn, báo model nào dùng được."""
     lines = ["🔧 Kiểm tra khóa Gemini:"]
-    tests = [(m, False) for m in dict.fromkeys(MODEL.values())] + ([(MODEL["macro"], True)] if SEARCH else [])
+    tests = [(m, False) for m in dict.fromkeys([*MODEL.values(), *FALLBACK_MODELS])] + \
+            ([(MODEL["macro"], True)] if SEARCH else [])
     def one(model, search):
         body = {"contents": [{"role": "user", "parts": [{"text": "Trả lời đúng 1 chữ: OK"}]}],
                 "generationConfig": {"maxOutputTokens": 256}}
@@ -242,6 +263,8 @@ def diagnose() -> str:
             return f"✅ {tag}: OK ({time.time() - t0:.1f}s)"
         if code == 429:
             return f"❌ {tag}: {quota_reason(res)}"
+        if code == 503:
+            return f"⏳ {tag}: đang quá tải (503), thử lại sau"
         return f"❌ {tag}: HTTP {code} {str((res.get('error') or {}).get('message', ''))[:80]}"
     for line in _pool.map(lambda t: one(*t), tests):
         lines.append(html.escape(line, quote=False))
@@ -334,6 +357,10 @@ def analyze_symbol(sym: str, data_fn) -> str:
         text = clip(safe_html(cio["text"]))
     else:
         text = fallback_report(sym, fa, mac, ta, chk, "CIO " + cio["error"])
+    names = {"fa": "FA", "macro": "Vĩ mô", "ta": "Kỹ thuật"}
+    failed = [f"{names[k]}: {r['error']}" for k, r in res.items() if not r["ok"]]
+    if failed:  # để biết vì sao thiếu phần nào mà không cần đọc log Render
+        text += "\n⚙️ Thiếu " + html.escape("; ".join(failed), quote=False)[:200]
     if SHOW_TIMING:
         text += f"\n⏱ {time.time() - t0:.1f}s"
     return text

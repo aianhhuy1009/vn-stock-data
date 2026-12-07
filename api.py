@@ -4,6 +4,7 @@ API dữ liệu cho n8n, đúng hợp đồng trong /n8n/HUONG_DAN.md:
 
     GET /analyze?symbol=FPT     header X-API-Key: <DATA_API_KEY>
     GET /health                 (không cần khóa, dùng để ping giữ Render không ngủ)
+    POST /telegram/<bí mật>     webhook bot Telegram (bot.py), tự đăng ký khi có TELEGRAM_BOT_TOKEN
 
 Chạy:   DATA_API_KEY=xxx python api.py         (PORT mặc định 8000, Render tự đặt PORT)
 Chỉ dùng thư viện chuẩn của Python, khởi động nhanh, không cần FastAPI.
@@ -19,6 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import bot
 import fetch_data as fd
 
 API_KEY = os.getenv("DATA_API_KEY", "")
@@ -126,6 +128,20 @@ class Handler(BaseHTTPRequestHandler):
             code, body = 500, {"ok": False, "error": "INTERNAL", "message": str(e)[:150]}
         self._send(code, body)
 
+    def do_POST(self):  # noqa: N802  (webhook Telegram)
+        if not bot.enabled() or urlparse(self.path).path != bot.WEBHOOK_PATH:
+            return self._send(404, {"ok": False, "error": "NOT_FOUND"})
+        if not hmac.compare_digest(self.headers.get("X-Telegram-Bot-Api-Secret-Token", ""),
+                                   bot.WEBHOOK_SECRET):
+            return self._send(401, {"ok": False, "error": "UNAUTHORIZED"})
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            update = json.loads(self.rfile.read(min(n, 1_000_000)) or b"{}")
+        except ValueError:
+            return self._send(400, {"ok": False})
+        bot.submit_update(update, analyze)
+        self._send(200, {"ok": True})
+
     def log_message(self, fmt, *args):
         print(f"{self.address_string()} {fmt % args}", flush=True)
 
@@ -135,4 +151,6 @@ if __name__ == "__main__":
         print("CẢNH BÁO: chưa đặt DATA_API_KEY, mọi lệnh /analyze sẽ bị từ chối (401).")
     port = int(os.getenv("PORT", "8000"))
     print(f"Data API chạy ở cổng {port}", flush=True)
+    if bot.enabled():
+        threading.Timer(3, bot.set_webhook).start()  # đợi server mở cổng rồi đăng ký webhook
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

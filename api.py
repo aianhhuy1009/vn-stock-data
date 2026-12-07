@@ -67,6 +67,7 @@ def to_contract(s: dict) -> tuple[int, dict]:
         "price": {"close": ta.get("close"), "change_pct": ta.get("chg_1d_pct"),
                   "date": ta.get("date")} if has_price else None,
         "fa": {"unit": "ty_dong", "quarters": quarters, "npat_ttm": fin.get("npat_ttm"),
+               "cfo_ttm": fin.get("cfo_ttm"), "cfo_to_npat": fin.get("cfo_to_npat"),
                "ratios": ratios},
         "valuation": {
             "pe_5y_avg": val.get("pe_5y_avg"), "pb_5y_avg": val.get("pb_5y_avg"),
@@ -77,7 +78,9 @@ def to_contract(s: dict) -> tuple[int, dict]:
                 "rsi14": ta["rsi14"], "volume": ta["vol"], "vol_avg20": ta["vol_ma20"],
                 "vol_ratio": ta["vol_ratio"], "support": ta["support"],
                 "resistance": ta["resistance"], "trend": ta["trend"], "cross_5d": ta["cross_5d"],
-                "chg_20d_pct": ta["chg_20d_pct"], "high_52w": ta["high_52w"],
+                "chg_20d_pct": ta["chg_20d_pct"],
+                "high_20d": ta["high_20d"], "low_20d": ta["low_20d"],
+                "high_60d": ta["high_60d"], "low_60d": ta["low_60d"], "high_52w": ta["high_52w"],
                 "low_52w": ta["low_52w"]} if has_price else {"loi": ta.get("error")}),
         "meta": s.get("meta", {}),
     }

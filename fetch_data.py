@@ -214,6 +214,10 @@ def technicals(px: pd.DataFrame) -> dict:
         "vol": int(v.iloc[last]),
         "vol_ma20": int(v20.iloc[last]),
         "vol_ratio": _num(v.iloc[last] / v20.iloc[last]),
+        "high_20d": _num(px["high"].tail(20).max()),
+        "low_20d": _num(px["low"].tail(20).min()),
+        "high_60d": _num(px["high"].tail(60).max()),
+        "low_60d": _num(px["low"].tail(60).min()),
         "high_52w": _num(y["high"].max()),
         "low_52w": _num(y["low"].min()),
         "support": sup,
@@ -253,7 +257,23 @@ def is_bank(icb: dict) -> bool:
         " ".join(str(v) for v in icb.values()))
 
 
-def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -> dict:
+def cfo_by_period(cf: pd.DataFrame | None) -> dict:
+    """Lưu chuyển tiền thuần từ hoạt động kinh doanh (CFO) theo quý, tỷ đồng."""
+    if cf is None or cf.empty:
+        return {}
+    c = _prep_fin(cf)
+    col = _find_col(c, ("luu chuyen tien", "san xuat kinh doanh"),
+                    ("luu chuyen tien thuan", "kinh doanh"), ("luu chuyen tien", "hoat dong kinh doanh"),
+                    ("net cash", "operating"),
+                    exclude=("truoc", "thay doi von luu dong", "before"))
+    if not col:
+        return {}
+    v = _to_bn(c[col])
+    return {p: _num(v.iloc[i], 0) for i, p in enumerate(c["_p"]) if pd.notna(v.iloc[i])}
+
+
+def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
+               cf: pd.DataFrame | None = None) -> dict:
     out = {"unit": "ty_dong", "quarters": []}
     if inc is None or inc.empty:
         return out
@@ -299,6 +319,7 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
                 "debt": _num(debt, 0) if debt is not None else None,
             }
 
+    cfo = cfo_by_period(cf)
     keys = inc["_k"].tolist()
     for i, p in enumerate(inc["_p"][:N_QUARTERS]):
         q = {"p": p}
@@ -312,6 +333,8 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
             q["provision"] = _num(pv.iloc[i], 0)
         if nii is not None:
             q["nii"] = _num(nii.iloc[i], 0)
+        if p in cfo:
+            q["cfo"] = cfo[p]
         # YoY: cùng quý năm trước (key - 10)
         if keys[i] > 100 and (keys[i] - 10) in keys:
             j = keys.index(keys[i] - 10)
@@ -325,6 +348,12 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
     # LNST 4 quý gần nhất (TTM)
     if npat is not None and len(npat.dropna()) >= 4:
         out["npat_ttm"] = _num(npat.iloc[:4].sum(), 0)
+    # CFO 4 quý gần nhất, chỉ khi đủ đúng 4 quý trùng kỳ với BCKQKD
+    last4 = inc["_p"].tolist()[:4]
+    if len(last4) == 4 and all(p in cfo for p in last4):
+        out["cfo_ttm"] = _num(sum(cfo[p] for p in last4), 0)
+        if out.get("npat_ttm") and out["npat_ttm"] > 0:
+            out["cfo_to_npat"] = _num(out["cfo_ttm"] / out["npat_ttm"], 2)
     return out
 
 
@@ -475,6 +504,8 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
         "rt": (be.ratio, TTL_FUND),
         "pf": (be.profile, 24 * 3600),
     }
+    if hasattr(be, "cashflow"):
+        jobs["cf"] = (be.cashflow, TTL_FUND)
     if hasattr(be, "labels"):
         jobs["lab"] = (lambda: pd.Series(be.labels()), 7 * 24 * 3600)
     res, errs = {}, {}
@@ -490,7 +521,7 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
 
     lab = res.get("lab")
     labels = lab.to_dict() if isinstance(lab, pd.Series) else None
-    for k in ("inc", "bal"):
+    for k in ("inc", "bal", "cf"):
         res[k] = apply_labels(res.get(k), labels)
     pf = res.get("pf")
     icb = icb_info(pf)
@@ -503,7 +534,7 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
         "company": company_info(pf),
         "vci_view": vci_view(pf),
         "valuation": {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))},
-        "fin": financials(res.get("inc"), res.get("bal"), bank),
+        "fin": financials(res.get("inc"), res.get("bal"), bank, res.get("cf")),
         "ta": _safe_ta(res.get("px")),
         "meta": {"src": SOURCE, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",
                  "ms": int((time.time() - t0) * 1000)},

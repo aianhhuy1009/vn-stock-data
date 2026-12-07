@@ -159,6 +159,9 @@ class VCIBackend:
     def balance(self) -> pd.DataFrame:
         return self._statement("BALANCE_SHEET")
 
+    def cashflow(self) -> pd.DataFrame:
+        return self._statement("CASH_FLOW")
+
 
 def apply_labels(df: pd.DataFrame | None, labels: dict | None) -> pd.DataFrame | None:
     """Đổi cột mã (isa3, bsa53...) sang tên tiếng Việt; bỏ cột toàn 0 (không áp dụng)."""

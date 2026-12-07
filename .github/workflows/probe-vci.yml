@@ -1,0 +1,23 @@
+name: Dò API VCI
+on:
+  push:
+    paths: [".github/workflows/probe-vci.yml"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Đọc mã nguồn vnstock (chỉ đọc, không cài)
+        run: |
+          git clone -q --depth 1 https://github.com/thinh-vu/vnstock /tmp/v
+          find /tmp/v -maxdepth 4 -type d | head -40
+          echo "=== URL vietcap ==="
+          grep -rnoE "https?://[a-zA-Z0-9./_-]*(vietcap|vci)[a-zA-Z0-9./_?=-]*" /tmp/v --include=*.py | sort -u | head -60
+          echo "=== file VCI ==="
+          find /tmp/v -path "*vci*" -name "*.py" | head -30
+      - name: In các file VCI quan trọng
+        run: |
+          for f in $(find /tmp/v -path "*vci*" -name "*.py" | grep -E "const|quote|financ|company|listing|trading" | head -8); do
+            echo "################ $f"; sed -n '1,400p' "$f" | grep -vE "^\s*#|^\s*$" | head -220
+          done

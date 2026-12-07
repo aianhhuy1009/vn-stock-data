@@ -3,6 +3,7 @@ name: Chạy thử dữ liệu thật
 on:
   push:
     branches: [main]
+    paths-ignore: [".github/workflows/probe-ssi-mcp.yml"]
   workflow_dispatch:
     inputs:
       symbols:

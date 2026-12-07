@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "required": ["tong_quan", "co_ban", "vi_mo", "ky_thuat", "ke_hoach", "rui_ro"],
+  "maxWords": 650,
+  "properties": {
+    "tong_quan": {"type": "string", "maxWords": 110},
+    "co_ban": {"type": "string", "maxWords": 110},
+    "vi_mo": {"type": "string", "maxWords": 110},
+    "ky_thuat": {"type": "string", "maxWords": 110},
+    "ke_hoach": {"type": "string", "maxWords": 110},
+    "rui_ro": {"type": "string", "maxWords": 110},
+    "thuat_ngu": {"type": "array", "maxItems": 5, "items": {"type": "object"}}
+  }
+}

@@ -16,6 +16,7 @@ from pathlib import Path
 
 DIR = Path(__file__).resolve().parent
 NAMES = ("fa", "macro", "ta", "cio")
+EXTRA = ("giai_thich",)   # agent riêng của webapp (bản chuyên sâu)
 
 
 def _read_json(path: Path):
@@ -41,7 +42,7 @@ def load(name: str) -> dict:
 
 
 def load_all() -> dict[str, dict]:
-    return {n: load(n) for n in NAMES}
+    return {n: load(n) for n in (*NAMES, *EXTRA)}
 
 
 def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#257de0">
+<title>Phân tích cổ phiếu VN · bản thử</title>
+<link rel="stylesheet" href="/web/style.css">
+<script src="/web/app.js" defer></script>
+</head>
+<body>
+<div class="viz-root">
+<header class="top">
+  <div class="brand">📊 Cổ phiếu VN <span class="tag">bản thử</span></div>
+  <button id="btn-logout" class="link" hidden>Đổi mã</button>
+</header>
+
+<main>
+  <section id="gate" class="card" hidden>
+    <h1>Nhập mã truy cập</h1>
+    <p class="muted">Bản thử chỉ dành cho nhóm bạn được mời. Mã do người quản lý gửi riêng cho bạn.</p>
+    <form id="gate-form" autocomplete="off">
+      <input id="code" type="password" inputmode="text" placeholder="Mã truy cập" required minlength="4" maxlength="64">
+      <button type="submit" class="primary">Vào</button>
+    </form>
+    <p id="gate-msg" class="err" role="alert"></p>
+  </section>
+
+  <section id="app" hidden>
+    <form id="search" class="card search" autocomplete="off">
+      <label for="sym" class="muted">Mã cổ phiếu (HOSE, HNX, UPCOM)</label>
+      <div class="row">
+        <input id="sym" placeholder="VD: FPT" maxlength="3" autocapitalize="characters" autocorrect="off" spellcheck="false" required>
+      </div>
+      <div class="row">
+        <button type="submit" data-mode="short" class="primary">⚡ Báo cáo nhanh</button>
+        <button type="submit" data-mode="deep" class="secondary">🔎 Chuyên sâu</button>
+      </div>
+      <p id="quota" class="muted small"></p>
+    </form>
+
+    <div id="loading" class="card" hidden aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <ol id="steps" class="steps"></ol>
+      <p class="muted small" id="wake"></p>
+    </div>
+
+    <p id="error" class="card err" role="alert" hidden></p>
+
+    <article id="result" hidden></article>
+  </section>
+
+  <footer class="foot">
+    <p><b>⚠️ Không phải khuyến nghị đầu tư.</b> <span id="disc">Báo cáo do AI tạo tự động, chỉ để tham khảo và học tập. Bạn tự chịu trách nhiệm với quyết định của mình.</span></p>
+    <p class="muted small" id="datanote"></p>
+  </footer>
+</main>
+</div>
+</body>
+</html>

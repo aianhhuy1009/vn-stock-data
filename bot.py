@@ -35,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 
 import agents
 import llm_claude
+import store
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -266,6 +267,7 @@ def run_agent(agent: str, payload: dict, *, timeout: float | None = None) -> dic
         # Claude lỗi nhanh thì Gemini được dùng phần thời gian còn lại (Vĩ mô có tìm kiếm cần lâu hơn)
         g = gemini(agent, payload, timeout=max(float(timeout or cfg["timeout_s"]), t - r["ms"] / 1000))
         g["ms"] = g.get("ms", 0) + r["ms"]
+        g["usd"] = r.get("usd", 0.0)  # Gemini dự phòng tính 0 (gói miễn phí); giữ phần Claude đã tốn
         if not g["ok"]:
             g["error"] = f"Claude {r['error']}; Gemini {g['error']}"
             g["quota"] = bool(r.get("quota") or g.get("quota"))
@@ -352,6 +354,36 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
 
 
 # ---------------------------------------------------------------- phân tích
+def run_pipeline(sym: str, d: dict) -> dict:
+    """3 agent song song -> luật code (rules.py) -> CIO. Dùng chung cho Telegram và webapp.
+    Trả {res, fa, macro, ta, chk, qd, cio, usd} hoặc {"loi": thông báo HTML, "usd"} khi cả 3 agent lỗi."""
+    today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    inputs = agents.build_inputs(sym, d, today)
+    futs = {k: _pool.submit(run_agent, k, inputs[k]) for k in ("fa", "macro", "ta")}
+    res = {k: f.result() for k, f in futs.items()}
+    usd = sum(r.get("usd", 0.0) for r in res.values())
+    out = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
+    fa, mac, ta = out["fa"], out["macro"], out["ta"]
+    print(f"Bot {sym}: agent ms " + ", ".join(f"{k}={r['ms']}{'' if r['ok'] else '!' + r['error']}"
+                                              for k, r in res.items()), flush=True)
+
+    if not any(r["ok"] for r in res.values()):
+        if any(r.get("quota") for r in res.values()):
+            why = "; ".join(dict.fromkeys(r["error"] for r in res.values()))
+            loi = ("⚠️ AI báo vượt hạn mức hoặc hết credit: " + html.escape(why, quote=False) +
+                   "\nGõ /kiemtra để xem model nào dùng được. Hạn mức ngày reset khoảng 15h giờ VN.")
+        else:
+            loi = f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
+        return {"loi": loi, "usd": usd, "res": res}
+
+    ta, chk, qd = agents.tong_hop(d, fa, mac, ta)  # TP, R:R, hành động: tính bằng code
+    payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd)
+    cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
+    usd += cio.get("usd", 0.0)
+    return {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
+            "usd": round(usd, 6), "inputs": inputs}
+
+
 def analyze_symbol(sym: str, data_fn) -> str:
     """data_fn(sym) -> (http_code, body) như api.analyze. Trả về văn bản HTML gửi Telegram."""
     t0 = time.time()
@@ -364,25 +396,14 @@ def analyze_symbol(sym: str, data_fn) -> str:
     if code != 200 or not d.get("ok", True):
         return f"⚠️ Nguồn dữ liệu đang lỗi ({html.escape(str(d.get('message') or code)[:80])}). Thử lại sau ít phút."
 
-    today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
-    inputs = agents.build_inputs(sym, d, today)
-    futs = {k: _pool.submit(run_agent, k, inputs[k]) for k in ("fa", "macro", "ta")}
-    res = {k: f.result() for k, f in futs.items()}
-    out = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
-    fa, mac, ta = out["fa"], out["macro"], out["ta"]
-    print(f"Bot {sym}: agent ms " + ", ".join(f"{k}={r['ms']}{'' if r['ok'] else '!' + r['error']}"
-                                              for k, r in res.items()), flush=True)
-
-    if not any(r["ok"] for r in res.values()):
-        if any(r.get("quota") for r in res.values()):
-            why = "; ".join(dict.fromkeys(r["error"] for r in res.values()))
-            return ("⚠️ AI báo vượt hạn mức hoặc hết credit: " + html.escape(why, quote=False) +
-                    "\nGõ /kiemtra để xem model nào dùng được. Hạn mức ngày reset khoảng 15h giờ VN.")
-        return f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
-
-    ta, chk, qd = agents.tong_hop(d, fa, mac, ta)  # TP, R:R, hành động: tính bằng code
-    payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd)
-    cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
+    p = run_pipeline(sym, d)
+    try:
+        store.add_spend(p.get("usd", 0.0), "telegram")  # chỉ để theo dõi, không chặn bot của chủ
+    except Exception as e:  # noqa: BLE001
+        print(f"Bot: không ghi được chi tiêu ({e})", flush=True)
+    if p.get("loi"):
+        return p["loi"]
+    res, fa, mac, ta, chk, qd, cio = (p[k] for k in ("res", "fa", "macro", "ta", "chk", "qd", "cio"))
     if cio["ok"]:
         text = clip(safe_html(agents.rules.ep_khuyen_nghi(cio["text"], qd)))
     else:

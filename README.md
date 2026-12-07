@@ -28,6 +28,28 @@ Claude: `LLM_PROVIDER` (`auto` mặc định, `claude` = không lùi về Gemini
 `CLAUDE_SEARCH_MAX_USES` (2 lượt tìm/báo cáo, 0,01 USD/lượt), `CLAUDE_TIMEOUT_MACRO` (20 giây vì có tìm tin). Ước tính khoảng 0,03 đến 0,05 USD/báo cáo.
 Mỗi agent là một thư mục riêng trong `agents/` (prompt, thông số, schema vào/ra), xem bảng thông số ở `agents/README.md`. Chạy thử từng agent với dữ liệu thật: Actions > "Chạy thử agent". Test giả lập: `python test_bot.py`, `python test_agents.py`.
 
+## Webapp cho nhóm nhỏ (bản thử)
+
+Trang web ở chính địa chỉ dịch vụ (`https://vn-data-api-us.onrender.com/`), chạy chung với bot, không thêm dịch vụ nào. Người dùng nhập mã truy cập, gõ mã cổ phiếu và nhận báo cáo: khuyến nghị (do `agents/rules.py` quyết định), thẻ đèn xanh/vàng/đỏ cho từng chỉ số, biểu đồ giá và lợi nhuận, các tab Cơ bản, Vĩ mô, Kỹ thuật. Bản chuyên sâu thêm agent `giai_thich` viết diễn giải cho người mới.
+
+- Mã nguồn: `web.py` (API, giới hạn, ngân sách, đèn chỉ số), `store.py` (đệm/đếm, Redis hoặc RAM), `web/` (trang tĩnh, không thư viện ngoài), `agents/giai_thich/`.
+- Khóa AI chỉ ở máy chủ. Chống lạm dụng: mã truy cập theo người, lượt/người/ngày, lượt/IP/ngày, khóa IP nhập sai mã 10 lần, trần chi tiêu ngày/tháng (hết trần báo "mai quay lại"), đệm báo cáo theo mã đến 0h giờ VN.
+- Đèn chỉ số dùng đúng ngưỡng trong prompt FA, TA và `rules.py`, chỉ để trình bày, không đổi khuyến nghị.
+- Chi phí đo từ `usage` của từng lượt gọi Claude (`llm_claude.cost_usd`), xem tổng ở `GET /web/api/stats` (header `X-API-Key: DATA_API_KEY`).
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `WEB_ACCESS_CODES` | (trống = tắt web) | `Ten1:ma1,Ten2:ma2`, mỗi người một mã |
+| `WEB_USER_PER_DAY` | 5 | báo cáo mới mỗi người mỗi ngày (xem lại mã đã có trong ngày không tính) |
+| `WEB_DEEP_PER_DAY` | 2 | trong đó bản chuyên sâu |
+| `WEB_IP_PER_DAY` | 10 | báo cáo mới mỗi IP mỗi ngày |
+| `WEB_BUDGET_DAY_USD` | 0.5 | trần chi tiêu AI của web mỗi ngày |
+| `WEB_BUDGET_MONTH_USD` | 10 | trần chi tiêu AI của web mỗi tháng |
+| `REDIS_URL` | (trống = RAM) | Render Key Value `vn-web-kv` để đệm/đếm không mất khi dịch vụ ngủ |
+| `WEB_ALLOWED_ORIGINS` | (trống) | chỉ cần khi đặt trang ở tên miền khác (Cloudflare Pages) |
+
+Test offline: `python test_web.py` (giả lập AI, không tốn tiền).
+
 ## Tầng dữ liệu (0 token)
 
 - `vci_client.py`: gọi thẳng API công khai của Vietcap (VCI), không cần vnstock (gói vnstock đang bị PyPI cách ly).

@@ -22,12 +22,34 @@ except ImportError:  # chưa cài: bot vẫn chạy bằng Gemini
 
 API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 DEFAULT_MODEL = {"fa": "claude-haiku-5-5", "macro": "claude-haiku-5-5",
-                 "ta": "claude-haiku-5-5", "cio": "claude-sonnet-5-5"}
+                 "ta": "claude-haiku-5-5", "cio": "claude-sonnet-5-5", "giai_thich": "claude-sonnet-5-5"}
 EFFORT = os.getenv("CLAUDE_EFFORT", "").strip()
 SEARCH_MAX_USES = int(os.getenv("CLAUDE_SEARCH_MAX_USES", "2"))
 # Sonnet 5.5 hỗ trợ fallback phía máy chủ khi bộ lọc an toàn từ chối (refusal)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
+# Giá USD / 1 triệu token (vào, ra) theo bảng giá Anthropic 11/2026; ghi đè bằng CLAUDE_PRICE_<MODEL>="vào,ra".
+# Đọc cache = 10% giá vào, ghi cache = 125% giá vào. Web search: 0,01 USD/lượt.
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0),
+         "claude-opus-5-5": (4.0, 20.0), "claude-fable-5-2": (8.0, 40.0)}
+SEARCH_USD = 0.01
+
+
+def price(model: str) -> tuple[float, float]:
+    env = os.getenv("CLAUDE_PRICE_" + model.upper().replace("-", "_"), "").strip()
+    if env:
+        a, b = (float(x) for x in env.split(","))
+        return a, b
+    return PRICE.get(model, PRICE["claude-sonnet-5-5"])  # model lạ: tính theo giá Sonnet cho an toàn
+
+
+def cost_usd(model: str, u, searches: int = 0) -> float:
+    """Chi phí thật của 1 lượt gọi, tính từ response.usage."""
+    pin, pout = price(model)
+    cr = getattr(u, "cache_read_input_tokens", 0) or 0
+    cw = getattr(u, "cache_creation_input_tokens", 0) or 0
+    usd = (u.input_tokens * pin + cr * pin * 0.1 + cw * pin * 1.25 + u.output_tokens * pout) / 1e6
+    return round(usd + searches * SEARCH_USD, 6)
 
 _client = None
 
@@ -45,7 +67,7 @@ def client():
 
 def model_for(agent: str, cfg: dict) -> str:
     return (os.getenv(f"CLAUDE_MODEL_{agent.upper()}", "").strip()
-            or cfg.get("claude_model") or DEFAULT_MODEL[agent])
+            or cfg.get("claude_model") or DEFAULT_MODEL.get(agent, "claude-haiku-5-5"))
 
 
 def _err_text(e: Exception) -> tuple[str, bool]:
@@ -69,6 +91,11 @@ def _err_text(e: Exception) -> tuple[str, bool]:
     return (f"HTTP {status} " if status else "") + msg[:100], False
 
 
+def _usd(model: str, r) -> float:
+    searches = getattr(getattr(r.usage, "server_tool_use", None), "web_search_requests", 0) or 0
+    return cost_usd(getattr(r, "model", None) or model, r.usage, searches)
+
+
 def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, want_json: bool,
          timeout: float, parse_json) -> dict:
     t0 = time.time()
@@ -90,6 +117,8 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
         # Không đặt user_location: web search của Claude không nhận country VN (HTTP 400).
         # Tin tiếng Việt vẫn tìm được nhờ prompt và tên mã trong câu truy vấn.
     use_fallbacks = model in FALLBACK_MODELS
+    spent = [0.0]  # cộng dồn chi phí mọi lượt gọi thành công (kể cả lượt pause_turn)
+
     def create(c):
         if use_fallbacks:
             return c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
@@ -109,25 +138,29 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
                 {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
                                        "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)}]
             r = create(client().with_options(timeout=max(3.0, timeout - (time.time() - t0))))
+        spent[0] += _usd(model, r)
         # Web search chạy vòng lặp phía máy chủ; nếu chạm giới hạn vòng thì tiếp tục 1 lần
         if r.stop_reason == "pause_turn" and timeout - (time.time() - t0) > 4:
             kw["messages"] = kw["messages"] + [{"role": "assistant", "content": r.content}]
             c = client().with_options(timeout=max(3.0, timeout - (time.time() - t0)))
             r = create(c)
+            spent[0] += _usd(model, r)
     except Exception as e:  # noqa: BLE001
         msg, quota = _err_text(e)
-        out = {**base, "ok": False, "error": msg, "ms": int((time.time() - t0) * 1000)}
+        out = {**base, "ok": False, "error": msg, "ms": int((time.time() - t0) * 1000),
+               "usd": round(spent[0], 6)}
         if quota:
             out["quota"] = True
         return out
     ms = int((time.time() - t0) * 1000)
+    base["usd"] = round(spent[0], 6)
     if r.stop_reason == "refusal":
         return {**base, "ok": False, "error": "Claude từ chối trả lời", "ms": ms}
     text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
     searches = getattr(getattr(r.usage, "server_tool_use", None), "web_search_requests", 0) or 0
     u = r.usage
     print(f"Bot: claude {agent} {getattr(r, 'model', model)} in={u.input_tokens} out={u.output_tokens} "
-          f"search={searches} stop={r.stop_reason} {ms}ms", flush=True)
+          f"search={searches} stop={r.stop_reason} {ms}ms usd={base['usd']:.5f}", flush=True)
     if not want_json:
         return {**base, "ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms}
     j = parse_json(text)

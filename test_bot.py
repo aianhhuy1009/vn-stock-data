@@ -118,6 +118,8 @@ class _Msgs:
         agent = next((k for k, v in bot.PROMPTS.items() if v == kw.get("system")), "ping")
         if CL["mode"] == "credit":
             raise _Err("Your credit balance is too low to access the Anthropic API.", 400)
+        if CL["mode"] == "search400" and kw.get("tools"):
+            raise _Err("tools.0.web_search_20260318: Country code VN is not supported", 400)
         if CL["mode"] == "refuse" and agent == "cio":
             return _Resp("", "refusal")
         txt = {"fa": '{"diem_bctc":7,"dinh_gia":"Rẻ","co_do":["x"]}',
@@ -139,9 +141,14 @@ kw = {next((k for k, v in bot.PROMPTS.items() if v == x.get("system")), "?"): x 
 check("Claude: Haiku cho 3 agent, Sonnet cho CIO",
       [kw[k]["model"] for k in ("fa", "macro", "ta", "cio")] == ["claude-haiku-5-5"] * 3 + ["claude-sonnet-5-5"])
 check("Claude: chỉ Vĩ mô có web search", [k for k in kw if kw[k].get("tools")] == ["macro"]
-      and kw["macro"]["tools"][0]["type"] == "web_search_20260318")
+      and kw["macro"]["tools"][0]["type"] == "web_search_20260318"
+      and "user_location" not in kw["macro"]["tools"][0])
 check("Claude: effort low, không gửi temperature", all(x["output_config"] == {"effort": "low"} and "temperature" not in x
                                                        for x in kw.values()), {k: x.get("output_config") for k, x in kw.items()})
+CL["mode"], CL["kw"] = "search400", []; calls.clear()
+r = run("FPT")
+check("Claude web search 400 -> Vĩ mô chạy lại không tìm kiếm", r and "Thiếu" not in r
+      and not any("generativelanguage" in c for c in calls), r)
 CL["mode"], CL["kw"] = "credit", []; calls.clear()
 r = run("FPT")
 check("Claude hết credit -> lùi về Gemini", r and r.startswith("<b>📊 FPT – MUA") and any("generativelanguage" in c for c in calls), r)

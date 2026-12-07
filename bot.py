@@ -11,7 +11,7 @@ Biến môi trường bắt buộc:
   ALLOWED_CHAT_IDS     chat id được dùng bot, cách nhau bằng dấu phẩy.
                        Để trống: bot chỉ trả lời "chat id của bạn là ..." để bạn điền vào.
 Tùy chọn (đổi model không cần sửa code):
-  GEMINI_MODEL_FA / _MACRO / _TA / _CIO, GEMINI_THINKING (low), AGENT_TIMEOUT (12), CIO_TIMEOUT (15),
+  GEMINI_MODEL_FA / _MACRO / _TA / _CIO, GEMINI_THINKING (low), GEMINI_SEARCH (true), AGENT_TIMEOUT (12), CIO_TIMEOUT (15),
   MAX_WORDS (220), SHOW_TIMING (true), PUBLIC_URL (mặc định RENDER_EXTERNAL_URL do Render tự đặt).
 Chỉ dùng thư viện chuẩn của Python.
 """
@@ -41,6 +41,7 @@ MODEL = {
     "cio": os.getenv("GEMINI_MODEL_CIO", "gemini-3.5-flash-lite"),
 }
 THINKING = os.getenv("GEMINI_THINKING", "low").strip()
+SEARCH = os.getenv("GEMINI_SEARCH", "true").lower() != "false"
 AGENT_TIMEOUT = float(os.getenv("AGENT_TIMEOUT", "12"))
 CIO_TIMEOUT = float(os.getenv("CIO_TIMEOUT", "15"))
 MAX_WORDS = int(os.getenv("MAX_WORDS", "220"))
@@ -57,8 +58,10 @@ PROMPTS = {k: (_PROMPT_DIR / f"{k}.txt").read_text(encoding="utf-8").strip()
 
 VN_TZ = timezone(timedelta(hours=7))
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{2}$")
-HELP = "Gửi mã cổ phiếu 3 ký tự (VD: FPT, VCB, HPG) để nhận báo cáo phân tích trong khoảng 15 giây."
+HELP = ("Gửi mã cổ phiếu 3 ký tự (VD: FPT, VCB, HPG) để nhận báo cáo phân tích trong khoảng 15 giây.\n"
+        "/kiemtra: kiểm tra khóa Gemini và model nào dùng được.")
 
+_search_off_until = 0.0              # tạm tắt Google Search sau khi bị 429
 _seen: dict[int, float] = {}          # chống xử lý trùng khi Telegram gửi lại
 _seen_lock = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=8)
@@ -142,9 +145,28 @@ def parse_json(text: str) -> dict | None:
 
 
 # ---------------------------------------------------------------- Gemini
+def quota_reason(res: dict) -> str:
+    """Rút gọn thông báo 429 của Google, VD: 'free tier = 0 cho gemini-x' hoặc 'hết lượt/ngày'."""
+    msg = str((res.get("error") or {}).get("message", ""))
+    model = re.search(r"model:\s*([\w.\-]+)", msg)
+    model = f" ({model.group(1)})" if model else ""
+    if re.search(r"limit:\s*0\b", msg):
+        return f"model không có hạn mức miễn phí{model}"
+    if re.search(r"per_?day|PerDay|requests_per_day", msg, re.I):
+        return f"hết lượt trong ngày{model}"
+    if re.search(r"per_?minute|PerMinute", msg, re.I):
+        return f"quá số lượt mỗi phút{model}"
+    return ("vượt hạn mức " + msg[:100]).strip()
+
+
+def _gemini_call(model: str, body: dict, timeout: float) -> tuple[int, dict]:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    return _post_json(url, body, {"x-goog-api-key": GEMINI_KEY}, timeout=timeout)
+
+
 def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool = True,
            timeout: float = AGENT_TIMEOUT) -> dict:
-    """Trả về {"ok", "text"/"json", "error", "ms"}. Không bao giờ ném lỗi."""
+    """Trả về {"ok", "text"/"json", "error", "ms", "quota"?}. Không bao giờ ném lỗi."""
     t0 = time.time()
     model = MODEL[agent]
     gen: dict = {"maxOutputTokens": 2048}
@@ -155,22 +177,31 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
     body = {"systemInstruction": {"parts": [{"text": PROMPTS[agent]}]},
             "contents": [{"role": "user", "parts": [{"text": json.dumps(payload, ensure_ascii=False, default=str)}]}],
             "generationConfig": gen}
-    if search:
+    global _search_off_until
+    if search and SEARCH and time.time() > _search_off_until:
         body["tools"] = [{"google_search": {}}]
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    left = lambda: max(3.0, timeout - (time.time() - t0))  # noqa: E731
     try:
-        code, res = _post_json(url, body, {"x-goog-api-key": GEMINI_KEY}, timeout=timeout)
+        code, res = _gemini_call(model, body, timeout)
         if code == 400 and "thinking" in json.dumps(res).lower():  # model không nhận thinkingLevel
             gen.pop("thinkingConfig", None)
-            code, res = _post_json(url, body, {"x-goog-api-key": GEMINI_KEY},
-                                   timeout=max(3, timeout - (time.time() - t0)))
+            code, res = _gemini_call(model, body, left())
+        if code == 429 and "tools" in body:
+            # Tìm kiếm Google trên Gemini 3+ không có trong gói miễn phí: chạy lại không tìm kiếm
+            print(f"Bot: {agent} 429 khi dùng Google Search ({quota_reason(res)}), chạy lại không tìm kiếm", flush=True)
+            _search_off_until = time.time() + 3600  # tạm tắt 1 giờ để khỏi tốn lượt gọi hỏng
+            body.pop("tools")
+            body["contents"][0]["parts"][0]["text"] = json.dumps(
+                {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
+                                       "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)
+            code, res = _gemini_call(model, body, left())
     except Exception as e:  # noqa: BLE001  (timeout, mất mạng)
         msg = "timeout" if "timed out" in str(e).lower() else str(e)[:80]
         return {"ok": False, "error": msg, "ms": int((time.time() - t0) * 1000)}
     ms = int((time.time() - t0) * 1000)
     if code != 200:
         if code == 429:
-            return {"ok": False, "error": "hết hạn mức Gemini", "quota": True, "ms": ms}
+            return {"ok": False, "error": quota_reason(res), "quota": True, "ms": ms}
         return {"ok": False, "error": f"HTTP {code} {str(res.get('error', {}).get('message', ''))[:80]}", "ms": ms}
     parts = ((res.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -178,6 +209,32 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
         return {"ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms}
     j = parse_json(text)
     return {"ok": True, "json": j, "ms": ms} if j else {"ok": False, "error": "JSON lỗi", "ms": ms}
+
+
+def diagnose() -> str:
+    """Lệnh /kiemtra: gọi thử từng model với 1 câu ngắn, báo model nào dùng được."""
+    lines = ["🔧 Kiểm tra khóa Gemini:"]
+    tests = [(m, False) for m in dict.fromkeys(MODEL.values())] + ([(MODEL["macro"], True)] if SEARCH else [])
+    def one(model, search):
+        body = {"contents": [{"role": "user", "parts": [{"text": "Trả lời đúng 1 chữ: OK"}]}],
+                "generationConfig": {"maxOutputTokens": 256}}
+        if search:
+            body["tools"] = [{"google_search": {}}]
+        t0 = time.time()
+        try:
+            code, res = _gemini_call(model, body, 15)
+        except Exception as e:  # noqa: BLE001
+            return f"❌ {model}{' + Search' if search else ''}: {str(e)[:60]}"
+        tag = f"{model}{' + Google Search' if search else ''}"
+        if code == 200:
+            return f"✅ {tag}: OK ({time.time() - t0:.1f}s)"
+        if code == 429:
+            return f"❌ {tag}: {quota_reason(res)}"
+        return f"❌ {tag}: HTTP {code} {str((res.get('error') or {}).get('message', ''))[:80]}"
+    for line in _pool.map(lambda t: one(*t), tests):
+        lines.append(html.escape(line, quote=False))
+    lines.append("Mỗi báo cáo dùng 4 lượt. Đổi model bằng biến GEMINI_MODEL_FA/_MACRO/_TA/_CIO trên Render.")
+    return "\n".join(lines)
 
 
 def ta_check(ta: dict) -> dict | None:
@@ -251,7 +308,9 @@ def analyze_symbol(sym: str, data_fn) -> str:
 
     if not any(r["ok"] for r in res.values()):
         if any(r.get("quota") for r in res.values()):
-            return "⚠️ Gemini báo vượt hạn mức miễn phí (theo phút hoặc theo ngày; hạn mức ngày reset khoảng 15h giờ VN). Thử lại sau nhé."
+            why = "; ".join(dict.fromkeys(r["error"] for r in res.values()))
+            return ("⚠️ Gemini báo vượt hạn mức: " + html.escape(why, quote=False) +
+                    "\nGõ /kiemtra để xem model nào dùng được. Hạn mức ngày reset khoảng 15h giờ VN.")
         return f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
 
     chk = ta_check(ta) if "loi" not in ta else None
@@ -287,6 +346,9 @@ def handle_update(update: dict, data_fn) -> None:
                       "trên Render để bật bot (bot đang tắt với mọi người để giữ hạn mức Gemini).")
         return
     if str(chat_id) not in ALLOWED:
+        return
+    if re.match(r"^/kiemtra\b", raw, re.I):
+        send(chat_id, diagnose() if GEMINI_KEY else "⚠️ Chưa đặt GEMINI_API_KEY trên Render.")
         return
     if not raw or re.match(r"^/(start|help)\b", raw, re.I):
         send(chat_id, HELP)

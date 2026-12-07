@@ -13,13 +13,17 @@ def fake_post(url, body, headers=None, timeout=10):
         if url.endswith("/sendMessage"):
             sent.append(body["text"])
         return 200, {"ok": True}
+    if "systemInstruction" not in body:  # /kiemtra
+        return (429, {"error": {"message": "limit: 0, model: m"}}) if body.get("tools") else (200, {})
     sys_prompt = body["systemInstruction"]["parts"][0]["text"]
     agent = next(k for k, v in bot.PROMPTS.items() if v == sys_prompt)
     time.sleep(0.3)
     if agent == "macro" and MODE["macro"] == "timeout":
         raise TimeoutError("The read operation timed out")
     if MODE.get("quota"):
-        return 429, {"error": {"message": "quota"}}
+        return 429, {"error": {"message": "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-x"}}
+    if MODE.get("search429") and body.get("tools"):
+        return 429, {"error": {"message": "Quota exceeded for metric: search_grounding_free_tier, limit: 0, model: gemini-3.8-flash"}}
     if agent == "cio":
         if MODE["cio"] == "fail":
             return 500, {"error": {"message": "boom"}}
@@ -63,8 +67,17 @@ MODE["macro"] = "timeout"; MODE["cio"] = "fail"
 r = run("FPT")
 check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "R:R 1:2.8" in r and "Vĩ mô" not in r, r)
 MODE.update(macro="ok", cio="ok", quota=True)
-check("hết hạn mức", "hạn mức" in run("FPT"))
+r = run("FPT")
+check("hết hạn mức có lý do", "không có hạn mức miễn phí" in r and "/kiemtra" in r, r)
 MODE["quota"] = False
+MODE["search429"] = True; bot._search_off_until = 0; calls.clear()
+r = run("FPT")
+check("Search 429 -> chạy lại không tìm kiếm", r.startswith("<b>📊 FPT") and "Vĩ mô" not in r.split("dự phòng")[0], r[:80])
+n_macro = sum("gemini-3.8-flash" in c for c in calls); calls.clear(); run("FPT")
+check("tạm tắt Search sau 429", n_macro == 2 and sum("gemini-3.8-flash" in c for c in calls) == 1, n_macro)
+MODE["search429"] = False; bot._search_off_until = 0
+r = run("/kiemtra")
+check("/kiemtra", "✅" in r and "Google Search: model không có hạn mức" in r, r)
 bot.ALLOWED.clear()
 check("chưa đặt ALLOWED_CHAT_IDS -> báo chat id", "<code>99</code>" in run("FPT", chat=99))
 bot.ALLOWED.add("42")

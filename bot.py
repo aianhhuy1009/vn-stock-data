@@ -263,7 +263,8 @@ def run_agent(agent: str, payload: dict, *, timeout: float | None = None) -> dic
         if r["ok"] or PROVIDER == "claude" or not GEMINI_KEY:
             return r
         print(f"Bot: {agent} Claude lỗi ({r['error']}), chuyển sang Gemini", flush=True)
-        g = gemini(agent, payload, timeout=timeout)
+        # Claude lỗi nhanh thì Gemini được dùng phần thời gian còn lại (Vĩ mô có tìm kiếm cần lâu hơn)
+        g = gemini(agent, payload, timeout=max(float(timeout or cfg["timeout_s"]), t - r["ms"] / 1000))
         g["ms"] = g.get("ms", 0) + r["ms"]
         if not g["ok"]:
             g["error"] = f"Claude {r['error']}; Gemini {g['error']}"

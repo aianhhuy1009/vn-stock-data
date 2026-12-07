@@ -50,7 +50,9 @@ def model_for(agent: str, cfg: dict) -> str:
 
 def _err_text(e: Exception) -> tuple[str, bool]:
     """(thông báo ngắn tiếng Việt, có phải lỗi hạn mức/tiền không)."""
-    msg = str(getattr(e, "message", "") or e)
+    body = getattr(e, "body", None)
+    msg = ((body.get("error") or {}).get("message") if isinstance(body, dict) else None) \
+        or str(getattr(e, "message", "") or e)
     status = getattr(e, "status_code", None)
     if "credit balance" in msg.lower():
         return "hết credit Claude (nạp thêm ở platform.claude.com)", True
@@ -64,7 +66,7 @@ def _err_text(e: Exception) -> tuple[str, bool]:
         return "timeout", False
     if isinstance(e, anthropic.APIConnectionError):
         return "mất kết nối tới Claude", False
-    return (f"HTTP {status} " if status else "") + msg[:80], False
+    return (f"HTTP {status} " if status else "") + msg[:100], False
 
 
 def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, want_json: bool,
@@ -84,22 +86,34 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
     }
     if search:
         kw["tools"] = [{"type": "web_search_20260318", "name": "web_search",
-                        "max_uses": int(cfg.get("claude_search_max_uses") or SEARCH_MAX_USES),
-                        "user_location": {"type": "approximate", "country": "VN",
-                                          "timezone": "Asia/Ho_Chi_Minh"}}]
+                        "max_uses": int(cfg.get("claude_search_max_uses") or SEARCH_MAX_USES)}]
+        # Không đặt user_location: web search của Claude không nhận country VN (HTTP 400).
+        # Tin tiếng Việt vẫn tìm được nhờ prompt và tên mã trong câu truy vấn.
     use_fallbacks = model in FALLBACK_MODELS
+    def create(c):
+        if use_fallbacks:
+            return c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
+        return c.messages.create(**kw)
     try:
         c = client().with_options(timeout=timeout)
-        if use_fallbacks:
-            r = c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
-        else:
-            r = c.messages.create(**kw)
+        try:
+            r = create(c)
+        except Exception as e:  # noqa: BLE001
+            # Lỗi cấu hình công cụ tìm kiếm (400): chạy lại không tìm kiếm thay vì mất cả phần Vĩ mô
+            if not (search and getattr(e, "status_code", None) == 400
+                    and "web_search" in _err_text(e)[0]):
+                raise
+            print(f"Bot: claude {agent} web search lỗi ({_err_text(e)[0]}), chạy lại không tìm kiếm", flush=True)
+            kw.pop("tools")
+            kw["messages"] = [{"role": "user", "content": json.dumps(
+                {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
+                                       "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)}]
+            r = create(client().with_options(timeout=max(3.0, timeout - (time.time() - t0))))
         # Web search chạy vòng lặp phía máy chủ; nếu chạm giới hạn vòng thì tiếp tục 1 lần
         if r.stop_reason == "pause_turn" and timeout - (time.time() - t0) > 4:
             kw["messages"] = kw["messages"] + [{"role": "assistant", "content": r.content}]
             c = client().with_options(timeout=max(3.0, timeout - (time.time() - t0)))
-            r = (c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
-                 if use_fallbacks else c.messages.create(**kw))
+            r = create(c)
     except Exception as e:  # noqa: BLE001
         msg, quota = _err_text(e)
         out = {**base, "ok": False, "error": msg, "ms": int((time.time() - t0) * 1000)}

@@ -86,6 +86,13 @@ cases = [
 for args, want in cases:
     got = qd(*args)
     check(f"ma trận {args} -> {want}", got == want, got)
+KT_GAN = {"close": 20.1, "support": [19.73], "low_20d": 19.6}
+KT_XA = {"close": 20.1, "support": [18.5], "low_20d": 18.9}
+def qd_kt(kt):
+    return rules.quyet_dinh({"diem_bctc": 6.5}, {"tac_dong": "Trung tính"}, {"xu_huong": "Giảm"}, None, kt)["hanh_dong"]
+check("FA 6.5 + Giảm + giá về vùng hỗ trợ -> QUAN SÁT", qd_kt(KT_GAN) == "QUAN SÁT", qd_kt(KT_GAN))
+check("FA 6.5 + Giảm + giá xa hỗ trợ -> ĐỨNG NGOÀI", qd_kt(KT_XA) == "ĐỨNG NGOÀI / BÁN", qd_kt(KT_XA))
+check("giá thủng hỗ trợ -> không tính là về vùng", rules.ve_vung_mua({"close": 18, "support": [19.7], "low_20d": 19.6}) is None)
 check("hạ bậc: R:R không đạt -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=BAD) == "QUAN SÁT")
 check("hạ bậc: chưa có kế hoạch -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=None) == "QUAN SÁT")
 check("hạ bậc: Đắt -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", dg="Đắt") == "MUA THĂM DÒ")

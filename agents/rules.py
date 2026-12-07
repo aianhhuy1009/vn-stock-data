@@ -8,6 +8,7 @@ from __future__ import annotations
 SL_MAX = 7.0      # % cắt lỗ tối đa tính từ giữa vùng entry
 RR_MIN = 2.0      # R:R tối thiểu
 RSI_MAX = 70      # trên mức này: hạ một bậc, không mua đuổi
+VUNG_MUA = 3.0    # giá cách hỗ trợ gần nhất (phía dưới) không quá 3% = đã về vùng giá mục tiêu
 
 LADDER = ["ĐỨNG NGOÀI / BÁN", "QUAN SÁT", "LƯỚT SÓNG NGẮN", "MUA THĂM DÒ", "MUA CHUẨN VỊ THẾ"]
 TY_TRONG = {"MUA CHUẨN VỊ THẾ": "20-30%", "MUA THĂM DÒ": "10-20%", "LƯỚT SÓNG NGẮN": "5-10%",
@@ -63,11 +64,24 @@ def ep_khuyen_nghi(text: str, qd: dict) -> str:
     return "\n".join([*lines[:1], f"🎯 <b>{want}</b>", *lines[1:]])  # thiếu dòng: chèn sau tiêu đề
 
 
+def ve_vung_mua(kt: dict | None) -> float | None:
+    """Trả mức hỗ trợ nếu giá đang nằm trong VUNG_MUA % phía trên hỗ trợ gần nhất (support, đáy 20 phiên)."""
+    kt = kt or {}
+    close = _num(kt.get("close"))
+    if not close:
+        return None
+    ht = [v for v in map(_num, [*(kt.get("support") or []), kt.get("low_20d")]) if v and v <= close]
+    if not ht:
+        return None
+    h = max(ht)
+    return h if (close - h) / h * 100 <= VUNG_MUA else None
+
+
 def _down(act: str, n: int = 1) -> str:
     return LADDER[max(0, LADDER.index(act) - n)]
 
 
-def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None) -> dict:
+def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None = None) -> dict:
     """Ma trận v3 (đã duyệt 07/12/2026). Trả {hanh_dong, ty_trong, ly_do[]}."""
     ly_do: list[str] = []
     diem = None if "loi" in fa else _num(fa.get("diem_bctc"))
@@ -96,6 +110,10 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None) -> dict:
     elif diem >= 6:
         act = {"Tăng": "MUA THĂM DÒ", "Đi ngang": "QUAN SÁT"}.get(xh, "ĐỨNG NGOÀI / BÁN")
         ly_do.append(f"FA {diem:g} (trung bình) + xu hướng {xh}")
+        ht = ve_vung_mua(kt) if xh == "Giảm" else None
+        if ht:  # luật anh chốt 07/12: giá giảm nhưng đã về vùng giá mục tiêu thì Quan sát
+            act = "QUAN SÁT"
+            ly_do.append(f"giá đã về vùng hỗ trợ {ht:g} (cách dưới {VUNG_MUA:g}%): theo dõi tín hiệu tạo đáy")
     else:
         if xh == "Tăng" and not bat_loi and dt == "Vào":
             act = "LƯỚT SÓNG NGẮN"

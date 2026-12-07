@@ -49,7 +49,8 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 Giữa 3 agent và CIO, code làm những phần cần chính xác tuyệt đối:
 - **Chọn TP:** TP1 = mức kháng cự gần nhất phía trên vùng entry (gồm kháng cự, đỉnh 20 và 60 phiên), TP2 = mức kế tiếp. Sau đó tính % cắt lỗ và R:R. Cần cắt lỗ ≤ 7% và R:R ≥ 2.
 - **Chọn hành động:** áp ma trận FA × Vĩ mô × Kỹ thuật và luật hạ bậc (định giá Đắt, R:R/SL không đạt, RSI trên 70). CIO chỉ viết lời, không được đổi hành động. Nếu CIO viết sai dòng KHUYẾN NGHỊ thì code sửa lại.
-- Ngưỡng nằm ở đầu `rules.py`: `SL_MAX = 7`, `RR_MIN = 2`, `RSI_MAX = 70`, bảng tỷ trọng `TY_TRONG`.
+- FA 6-6,9 + giá giảm: ĐỨNG NGOÀI, nhưng nếu giá đã về vùng hỗ trợ (cách hỗ trợ gần nhất hoặc đáy 20 phiên không quá 3%) thì QUAN SÁT.
+- Ngưỡng nằm ở đầu `rules.py`: `SL_MAX = 7`, `RR_MIN = 2`, `RSI_MAX = 70`, `VUNG_MUA = 3`, bảng tỷ trọng `TY_TRONG`.
 
 ## Ca thử
 

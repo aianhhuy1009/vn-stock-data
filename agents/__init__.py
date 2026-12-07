@@ -67,7 +67,7 @@ def tong_hop(d: dict, fa: dict, mac: dict, ta: dict) -> tuple[dict, dict | None,
     chk = None
     if "loi" not in ta:
         ta, chk = rules.ke_hoach(ta, d.get("ta"))
-    return ta, chk, rules.quyet_dinh(fa, mac, ta, chk)
+    return ta, chk, rules.quyet_dinh(fa, mac, ta, chk, d.get("ta"))
 
 
 def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths-ignore: [".github/workflows/probe-*.yml", "tools/**"]
+  pull_request:
   workflow_dispatch:
     inputs:
       symbols:
@@ -47,7 +48,7 @@ jobs:
           from vci_client import VCIBackend, apply_labels
           for sym in ("FPT", "VCB"):
               be = VCIBackend(sym); lab = be.labels()
-              for name in ("income", "balance"):
+              for name in ("income", "balance", "cashflow"):
                   df = apply_labels(getattr(be, name)(), lab)
                   print(f"--- {sym} {name}: {df.shape}"); print(list(df.columns))
           PY

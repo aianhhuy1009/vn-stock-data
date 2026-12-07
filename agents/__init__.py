@@ -51,6 +51,7 @@ def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:
     fa_ = d.get("fa") or {}
     return {
         "fa": {**meta, "bctc": fa_.get("quarters"), "npat_ttm": fa_.get("npat_ttm"),
+               "cfo_ttm": fa_.get("cfo_ttm"), "cfo_to_npat": fa_.get("cfo_to_npat"),
                "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})}},
         "macro": {**meta, "ngay": today},
         "ta": {**meta, "ky_thuat": d.get("ta")},

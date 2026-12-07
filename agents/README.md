@@ -20,7 +20,7 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 ## Từng agent
 
 **FA & Định giá** (`fa/`)
-- Vào: thông tin mã, BCTC 6 quý, P/E, P/B, ROE, chỉ số ngân hàng (NIM, NPL, CASA, CIR, LLR), P/E và P/B trung bình 5 năm.
+- Vào: thông tin mã, BCTC 6 quý (có CFO từng quý), CFO 4 quý và CFO/LNST, P/E, P/B, ROE, chỉ số ngân hàng (NIM, NPL, CASA, CIR, LLR), P/E và P/B trung bình 5 năm.
 - Chấm điểm: bắt đầu 5, cộng/trừ theo tiêu chí ngành; cờ đỏ nặng thì tối đa 6. Định giá so với trung bình 5 năm (Rẻ: thấp hơn ≥15% và LNST còn tăng; Đắt: cao hơn >20%).
 - Ra: `nganh`, `diem_bctc` 1-10, `dinh_gia` Rẻ/Hợp lý/Đắt, `diem_manh` (≤2), `co_do` (≤3), `tom_tat`.
 - Biến ghi đè: `GEMINI_MODEL_FA`, `AGENT_TIMEOUT`, `GEMINI_THINKING`.
@@ -32,7 +32,7 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 - Biến ghi đè: `GEMINI_MODEL_MACRO`, `AGENT_TIMEOUT`, `GEMINI_THINKING`, `GEMINI_SEARCH`.
 
 **Kỹ thuật** (`ta/`)
-- Vào: giá, EMA9, WMA45, RSI14, khối lượng và TB20, hỗ trợ, kháng cự, đỉnh đáy 52 tuần.
+- Vào: giá, EMA9, WMA45, RSI14, khối lượng và TB20, hỗ trợ, kháng cự, đỉnh/đáy 20, 60 phiên và 52 tuần.
 - Ra: `xu_huong` Tăng/Đi ngang/Giảm, `dong_tien` Vào/Trung tính/Ra, `rsi`, `entry` [thấp, cao] hoặc null, `sl`, `tp` [tp1, tp2], `rr`, `tin_hieu`.
 - Sau agent này, code tự tính lại % cắt lỗ và R:R (`kiem_tra_ta`): cắt lỗ ≤ 7%, R:R ≥ 2.
 - Biến ghi đè: `GEMINI_MODEL_TA`, `AGENT_TIMEOUT`, `GEMINI_THINKING`.

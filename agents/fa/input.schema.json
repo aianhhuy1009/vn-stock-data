@@ -48,6 +48,18 @@
     },
     "dinh_gia": {
       "type": "object"
+    },
+    "cfo_ttm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "cfo_to_npat": {
+      "type": [
+        "number",
+        "null"
+      ]
     }
   }
 }

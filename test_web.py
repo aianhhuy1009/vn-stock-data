@@ -1,0 +1,178 @@
+"""Chạy thử webapp offline (giả lập AI và dữ liệu, không tốn tiền). python test_web.py"""
+import json, os, sys, threading, time, urllib.error, urllib.request
+os.environ.update(GEMINI_API_KEY="k", WEB_ACCESS_CODES="An:ma-an-123,Binh:ma-binh-456", WEB_USER_PER_DAY="3",
+                  WEB_DEEP_PER_DAY="1", WEB_IP_PER_DAY="50", WEB_BUDGET_DAY_USD="0.5", WEB_BUDGET_MONTH_USD="10",
+                  DATA_API_KEY="khoa-chu", TELEGRAM_BOT_TOKEN="")
+for _k in ("ANTHROPIC_API_KEY", "REDIS_URL", "LLM_PROVIDER"):
+    os.environ.pop(_k, None)
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT)
+import agents, api, bot, store, web  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+
+calls = []
+COST = {"usd": 0.0}
+
+
+def fake_post(url, body, headers=None, timeout=10):
+    sys_prompt = body["systemInstruction"]["parts"][0]["text"]
+    agent = next(k for k, v in bot.PROMPTS.items() if v == sys_prompt)
+    calls.append(agent)
+    txt = {"fa": '{"nganh":"Công nghệ","diem_bctc":7.5,"dinh_gia":"Rẻ","diem_manh":["LNST tăng 12%"],"co_do":[],"tom_tat":"P/E 8,5 so với TB 19"}',
+           "macro": '{"tac_dong":"Trung tính","yeu_to":["Lãi suất ổn định"],"tin_chinh":["05/12: tin A"],"rui_ro":"Tỷ giá"}',
+           "ta": '{"xu_huong":"Tăng","dong_tien":"Vào","rsi":55,"entry":[50,51],"sl":48,"tp":[56,58],"tin_hieu":"Giá trên WMA45 <script>"}',
+           "cio": "📊 <b>BÁO CÁO: X</b>\nGiá < 60 <img src=x onerror=alert(1)>\n🎯 <b>KHUYẾN NGHỊ: MUA CHUẨN VỊ THẾ (20-30%)</b>",
+           "giai_thich": '{"tong_quan":"A","co_ban":"B","vi_mo":"C","ky_thuat":"D","ke_hoach":"E","rui_ro":"F","thuat_ngu":[{"tu":"ROE","nghia":"lãi trên vốn"}]}'}[agent]
+    return 200, {"candidates": [{"content": {"parts": [{"text": txt}]}}]}
+
+
+bot._post_json = fake_post
+_orig_run_agent = bot.run_agent
+
+
+def run_agent(agent, payload, **kw):  # gán chi phí giả để kiểm tra trần ngân sách
+    r = _orig_run_agent(agent, payload, **kw)
+    r["usd"] = COST["usd"]
+    return r
+
+
+bot.run_agent = run_agent
+
+
+def fake_analyze(sym):
+    p = os.path.join(ROOT, "agents", "cases", f"{sym}.json")
+    if not os.path.exists(p):
+        return 404, {"ok": False}
+    snap = json.load(open(p, encoding="utf-8"))
+    snap["ta"]["chart"] = [["2026-11-%02d" % (i + 1), 50 + i * 0.1, 50, 49, 1000] for i in range(20)]
+    return api.to_contract(snap)
+
+
+api.analyze = fake_analyze
+
+srv = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{srv.server_port}"
+fails = 0
+
+
+def check(name, cond, info=""):
+    global fails
+    print(("OK  " if cond else "LỖI ") + name, "" if cond else info)
+    fails += not cond
+
+
+def req(path, body=None, code="ma-an-123", headers=None, method=None):
+    h = {"Content-Type": "application/json", "X-Access-Code": code, **(headers or {})}
+    r = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
+                               headers=h, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=20) as x:
+            raw = x.read()
+            return x.status, (json.loads(raw) if x.headers.get_content_type() == "application/json" else raw.decode()), x.headers
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw), e.headers
+        except ValueError:
+            return e.code, raw.decode(), e.headers
+
+
+st, page, hd = req("/", code="")
+check("trang chủ là webapp", st == 200 and "Phân tích cổ phiếu VN" in page, st)
+check("trang có CSP chặn script lạ", "script-src" not in hd.get("Content-Security-Policy", "x") and
+      "default-src 'self'" in hd.get("Content-Security-Policy", ""), hd.get("Content-Security-Policy"))
+check("app.js, style.css phục vụ được", req("/web/app.js")[0] == 200 and req("/web/style.css")[0] == 200)
+check("không đọc được tệp ngoài thư mục web", req("/web/..%2fapi.py")[0] == 404 and req("/web/../api.py")[0] == 404)
+check("/health vẫn JSON", req("/health")[1] == {"ok": True})
+check("HEAD /health trả 200", req("/health", method="HEAD")[0] == 200)
+st, cfg, _ = req("/web/api/config")
+check("config công khai có miễn trừ", cfg["enabled"] and "KHÔNG phải khuyến nghị" in cfg["disclaimer"], cfg)
+check("config không lộ mã truy cập", "ma-an" not in json.dumps(cfg))
+check("me: mã sai bị 401", req("/web/api/me", code="sai")[0] == 401)
+st, me, _ = req("/web/api/me")
+check("me: mã đúng ra tên và lượt", st == 200 and me["user"] == "An" and me["new_left"] == 3, me)
+
+# báo cáo nhanh
+COST["usd"] = 0.01
+calls.clear()
+st, r, _ = req("/web/api/report", {"symbol": "fpt", "mode": "short"})
+check("báo cáo nhanh 200", st == 200 and r["ok"], r)
+check("4 lượt AI cho bản nhanh", sorted(calls) == ["cio", "fa", "macro", "ta"], calls)
+check("khuyến nghị lấy từ rules.py", r["recommendation"]["hanh_dong"] in agents.rules.LADDER, r.get("recommendation"))
+check("có đèn chỉ số xanh/vàng/đỏ", {l["muc"] for l in r["lights"]} <= {"xanh", "vang", "do", "xam"} and len(r["lights"]) >= 8,
+      r.get("lights"))
+check("có chuỗi biểu đồ", len(r["chart"]["series"]) == 20)
+check("có miễn trừ trách nhiệm", "KHÔNG phải khuyến nghị" in r["disclaimer"])
+check("ghi nguồn VCI không chính thức", "không chính thức" in r["data_note"])
+check("chi phí = tổng 4 lượt", abs(r["cost_usd"] - 0.04) < 1e-9, r["cost_usd"])
+check("HTML của CIO đã được làm sạch", "<img" not in r["summary_html"] and "&lt;img" in r["summary_html"], r["summary_html"])
+check("không lộ dữ liệu nội bộ", "_explain_in" not in r)
+check("trừ 1 lượt", r["quota"]["new_left"] == 2, r["quota"])
+
+# đệm trong ngày
+calls.clear()
+st, r2, _ = req("/web/api/report", {"symbol": "FPT", "mode": "short"}, code="ma-binh-456")
+check("người khác xem cùng mã: dùng đệm, 0 lượt AI", r2["cached"] and calls == [], calls)
+check("xem đệm không trừ lượt", r2["quota"]["new_left"] == 3, r2["quota"])
+
+# chuyên sâu dùng lại bản nhanh
+calls.clear()
+st, r3, _ = req("/web/api/report", {"symbol": "FPT", "mode": "deep"})
+check("chuyên sâu chỉ thêm 1 lượt diễn giải", st == 200 and calls == ["giai_thich"], (st, calls, r3))
+check("chuyên sâu có tab diễn giải", r3.get("explain", {}).get("ke_hoach") == "E", r3.get("explain"))
+check("chi phí chuyên sâu cộng dồn", abs(r3["cost_usd"] - 0.05) < 1e-9, r3.get("cost_usd"))
+st, r4, _ = req("/web/api/report", {"symbol": "VCB", "mode": "deep"})
+check("hết lượt chuyên sâu trong ngày bị chặn", st == 429 and r4["error"] == "DEEP_LIMIT", r4)
+calls.clear()
+st, r5, _ = req("/web/api/report", {"symbol": "FPT", "mode": "short"})
+check("hỏi bản nhanh khi đã có bản sâu: trả bản sâu từ đệm", r5["cached"] and r5.get("explain") and calls == [])
+
+# giới hạn lượt người dùng
+st, r6, _ = req("/web/api/report", {"symbol": "VCB", "mode": "short"})
+check("ngân hàng: đèn NPL", st == 200 and any("NPL" in l["ten"] for l in r6["lights"]), r6.get("lights"))
+st, r7, _ = req("/web/api/report", {"symbol": "HPG", "mode": "short"})
+check("hết lượt người dùng bị chặn", st == 429 and r7["error"] == "USER_LIMIT", r7)
+check("mã không tồn tại báo 404, không trừ lượt",
+      req("/web/api/report", {"symbol": "ZZZ"}, code="ma-binh-456")[0] == 404 and
+      req("/web/api/me", code="ma-binh-456")[1]["new_left"] == 3)
+check("mã sai định dạng 400", req("/web/api/report", {"symbol": "FP"})[0] == 400)
+
+# trần ngân sách
+COST["usd"] = 0.2  # 4 lượt x 0,2 = 0,8 USD > trần ngày 0,5
+store._mem.d.clear()
+st, r8, _ = req("/web/api/report", {"symbol": "HPG", "mode": "short"}, code="ma-binh-456")
+check("báo cáo vượt trần vẫn trả kết quả đã chạy", st == 200)
+st, r9, _ = req("/web/api/report", {"symbol": "VCB", "mode": "short"}, code="ma-binh-456")
+check("hết ngân sách ngày: báo mai quay lại", st == 429 and r9["error"] == "BUDGET_DAY" and "Mai quay lại" in r9["message"], r9)
+check("đã có trong đệm thì vẫn xem được khi hết ngân sách",
+      req("/web/api/report", {"symbol": "HPG", "mode": "short"})[0] == 200)
+store._mem.d.clear()
+store.add_spend(9.99, "web")
+COST["usd"] = 0.0
+st, r10, _ = req("/web/api/report", {"symbol": "VCB", "mode": "short"}, code="ma-binh-456")
+check("hết ngân sách tháng", st == 429 and r10["error"] == "BUDGET_MONTH", r10)
+
+# thống kê cho chủ
+check("stats cần DATA_API_KEY", req("/web/api/stats")[0] == 401)
+st, s, _ = req("/web/api/stats", headers={"X-API-Key": "khoa-chu"})
+check("stats trả chi tiêu", st == 200 and s["web_usd"]["month"] >= 9.99, s)
+
+# khóa IP nhập sai mã
+store._mem.d.clear()
+for _ in range(10):
+    req("/web/api/report", {"symbol": "FPT"}, code="doan-mo")
+st, r11, _ = req("/web/api/report", {"symbol": "FPT"})
+check("IP nhập sai 10 lần bị khóa trong ngày", st == 429 and r11["error"] == "LOCKED", r11)
+
+# CORS
+store._mem.d.clear()
+web.ORIGINS.add("https://vi-du.pages.dev")
+st, _, hd = req("/web/api/config", headers={"Origin": "https://vi-du.pages.dev"})
+check("CORS cho tên miền được phép", hd.get("Access-Control-Allow-Origin") == "https://vi-du.pages.dev")
+st, _, hd = req("/web/api/config", headers={"Origin": "https://la.example"})
+check("CORS chặn tên miền lạ", hd.get("Access-Control-Allow-Origin") is None)
+
+srv.shutdown()
+print("XONG, đã test webapp" if not fails else f"{fails} LỖI")
+sys.exit(1 if fails else 0)

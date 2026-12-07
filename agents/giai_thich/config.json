@@ -1,0 +1,21 @@
+{
+  "ten": "Diễn giải (bản chuyên sâu web)",
+  "vai_tro": "Viết các tab diễn giải cho người mới, không đổi khuyến nghị của code",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "temperature": null,
+  "max_output_tokens": 6000,
+  "timeout_s": 25,
+  "google_search": false,
+  "json_output": true,
+  "gioi_han_tu": 600,
+  "claude_model": "claude-sonnet-5-5",
+  "claude_effort": "low",
+  "claude_max_tokens": 6000,
+  "claude_timeout_s": 40,
+  "env": {
+    "model": "GEMINI_MODEL_GIAI_THICH",
+    "timeout_s": "GIAI_THICH_TIMEOUT",
+    "thinking": "GEMINI_THINKING"
+  }
+}

@@ -172,6 +172,9 @@ def support_resistance(df: pd.DataFrame, lookback=120, k=2, merge_pct=1.5):
     return [round(v, 2) for v in sup], [round(v, 2) for v in res]
 
 
+CHART_DAYS = 120
+
+
 def technicals(px: pd.DataFrame) -> dict:
     px = px.copy()
     px.columns = [_norm(c) for c in px.columns]
@@ -223,6 +226,10 @@ def technicals(px: pd.DataFrame) -> dict:
         "support": sup,
         "resistance": res,
         "trend": trend,
+        # Chuỗi cho biểu đồ webapp (không gửi cho agent): [ngày, đóng cửa, EMA9, WMA45, khối lượng]
+        "chart": [[str(px[tcol].iloc[i])[:10], _num(c.iloc[i]), _num(e9.iloc[i]), _num(w45.iloc[i]),
+                   int(v.iloc[i]) if pd.notna(v.iloc[i]) else None]
+                  for i in range(max(0, len(px) - CHART_DAYS), len(px))],
     }
 
 

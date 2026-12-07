@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "required": ["ma", "quyet_dinh", "fa", "vi_mo", "ky_thuat", "den"],
+  "properties": {
+    "ma": {"type": "string"},
+    "quyet_dinh": {"type": "object"},
+    "fa": {"type": "object"},
+    "vi_mo": {"type": "object"},
+    "ky_thuat": {"type": "object"},
+    "kiem_tra_ta": {"type": ["object", "null"]},
+    "den": {"type": "array"},
+    "bctc": {"type": ["array", "null"]}
+  }
+}

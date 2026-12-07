@@ -1,0 +1,258 @@
+"use strict";
+// Webapp phân tích cổ phiếu VN (bản thử nhóm nhỏ). Không có khóa AI nào ở đây: mọi lượt gọi AI chạy trên máy chủ.
+(() => {
+  const API = (document.documentElement.dataset.api || "").replace(/\/$/, "");
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (v, d = 2) => (v === null || v === undefined || isNaN(v) ? "–" : Number(v).toLocaleString("vi-VN", { maximumFractionDigits: d }));
+  const LABEL = { xanh: "Tốt", vang: "Theo dõi", do: "Cảnh báo", xam: "Tham khảo" };
+  const ICON = { xanh: "✓", vang: "!", do: "✕", xam: "·" };
+  let code = localStorage.getItem("vn_code") || "";
+
+  async function call(path, opt = {}) {
+    const r = await fetch(API + path, { ...opt, headers: { "Content-Type": "application/json", "X-Access-Code": code, ...(opt.headers || {}) } });
+    let body = {};
+    try { body = await r.json(); } catch (e) { body = { ok: false, message: "Máy chủ trả lời lạ (HTTP " + r.status + ")." }; }
+    return { status: r.status, body };
+  }
+
+  // ------------------------------------------------------------ cổng mã truy cập
+  async function showGate(msg) {
+    $("gate").hidden = false; $("app").hidden = true; $("btn-logout").hidden = true;
+    $("gate-msg").textContent = msg || "";
+  }
+  async function enter() {
+    const { status, body } = await call("/web/api/me");
+    if (status !== 200) { localStorage.removeItem("vn_code"); return showGate(body.message); }
+    $("gate").hidden = true; $("app").hidden = false; $("btn-logout").hidden = false;
+    quota(body);
+    const last = new URLSearchParams(location.hash.slice(1)).get("ma");
+    if (last) { $("sym").value = last; }
+  }
+  function quota(q) {
+    if (!q || q.new_left === undefined) return;
+    $("quota").textContent = `Hôm nay bạn còn ${q.new_left} báo cáo mới (tối đa ${q.deep_left} chuyên sâu). Mã người khác đã xem trong ngày mở lại miễn phí.`;
+  }
+  $("gate-form").addEventListener("submit", (e) => {
+    e.preventDefault(); code = $("code").value.trim(); localStorage.setItem("vn_code", code); enter();
+  });
+  $("btn-logout").addEventListener("click", () => { localStorage.removeItem("vn_code"); code = ""; showGate(""); });
+
+  // ------------------------------------------------------------ tải báo cáo
+  const STEPS = { short: ["Lấy giá, BCTC, chỉ báo kỹ thuật", "3 chuyên gia AI: Cơ bản, Vĩ mô + tin tức, Kỹ thuật", "Áp luật quyết định (cắt lỗ ≤7%, R:R ≥2)", "CIO tổng hợp báo cáo"],
+                  deep: ["Lấy giá, BCTC, chỉ báo kỹ thuật", "3 chuyên gia AI: Cơ bản, Vĩ mô + tin tức, Kỹ thuật", "Áp luật quyết định (cắt lỗ ≤7%, R:R ≥2)", "CIO tổng hợp báo cáo", "Viết diễn giải cho người mới"] };
+  const AT = [0, 3, 12, 15, 21];
+  let timer = null;
+  function loading(mode) {
+    const list = STEPS[mode]; const t0 = Date.now();
+    $("loading").hidden = false; $("result").hidden = true; $("error").hidden = true;
+    const draw = () => {
+      const s = (Date.now() - t0) / 1000;
+      const cur = AT.filter((a, i) => i < list.length && s >= a).length - 1;
+      $("steps").innerHTML = list.map((t, i) => `<li class="${i < cur ? "done" : i === cur ? "now" : "todo"}">${esc(t)}</li>`).join("");
+      $("wake").textContent = s > 25 ? "Máy chủ miễn phí có thể đang thức dậy sau giờ nghỉ, lần đầu mất tới 1 phút. Cứ để màn hình mở nhé." : "Thường mất 15-30 giây.";
+    };
+    draw(); timer = setInterval(draw, 500);
+  }
+  function stop() { clearInterval(timer); $("loading").hidden = true; }
+
+  let busy = false;
+  $("search").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const mode = (e.submitter && e.submitter.dataset.mode) || "short";
+    const sym = $("sym").value.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9]{2}$/.test(sym)) { return err("Mã cổ phiếu gồm 3 ký tự, VD: FPT, VCB, HPG."); }
+    busy = true; document.querySelectorAll("#search button").forEach((b) => (b.disabled = true));
+    $("sym").blur(); loading(mode);
+    try {
+      const { status, body } = await call("/web/api/report", { method: "POST", body: JSON.stringify({ symbol: sym, mode }) });
+      stop(); quota(body.quota);
+      if (status === 401) { localStorage.removeItem("vn_code"); return showGate(body.message); }
+      if (!body.ok) return err(body.message || "Có lỗi, thử lại sau.");
+      history.replaceState(null, "", "#ma=" + sym);
+      render(body);
+    } catch (x) {
+      stop(); err("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+    } finally {
+      busy = false; document.querySelectorAll("#search button").forEach((b) => (b.disabled = false));
+    }
+  });
+  function err(m) { $("error").textContent = "⚠️ " + m; $("error").hidden = false; }
+  $("sym").addEventListener("input", (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+
+  // ------------------------------------------------------------ vẽ báo cáo
+  const lightCard = (l) => `<div class="light ${l.muc}"><span class="dot" aria-hidden="true"></span>
+      <span class="t">${esc(l.ten)}</span><span class="gv">${esc(l.gia_tri)}</span>
+      <span class="sub">${esc(l.y_nghia)}${l.nguong ? " · Ngưỡng: " + esc(l.nguong) : ""}</span>
+      <span class="lb">${ICON[l.muc]} ${LABEL[l.muc]}</span></div>`;
+  const lightsOf = (r, g) => `<div class="lights">${r.lights.filter((l) => l.nhom === g).map(lightCard).join("")}</div>`;
+  const list = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+  const explain = (r, k, title = "Giải thích cho người mới") => (r.explain && r.explain[k] ? `<div class="explain"><div class="h">${title}</div><p>${esc(r.explain[k])}</p></div>` : "");
+  const missing = (part) => `<p class="muted">Chưa có dữ liệu phần này (${esc(part)}).</p>`;
+
+  function render(r) {
+    const p = r.price || {}; const rec = r.recommendation; const pl = r.plan;
+    const ch = p.change_pct; const cls = ch > 0 ? "up" : ch < 0 ? "down" : "";
+    const counts = ["xanh", "vang", "do"].map((m) => `<span>${ICON[m]} ${r.lights.filter((l) => l.muc === m).length} ${LABEL[m]}</span>`).join("");
+    const entry = Array.isArray(pl.entry) ? pl.entry.map((x) => fmt(x)).join(" – ") : "–";
+    const tp = Array.isArray(pl.tp) ? pl.tp.map((x) => fmt(x)).join(" / ") : fmt(pl.tp);
+    const plan = pl.co_diem_mua
+      ? `<div class="tiles"><div class="tile"><div class="k">🟢 Vùng mua</div><div class="v">${entry}</div></div>
+         <div class="tile"><div class="k">🔴 Cắt lỗ</div><div class="v">${fmt(pl.sl)}${pl.sl_pct ? ` <span class="small muted">-${fmt(pl.sl_pct, 1)}%</span>` : ""}</div></div>
+         <div class="tile"><div class="k">🟡 Chốt lời</div><div class="v">${tp}</div></div>
+         <div class="tile"><div class="k">Lãi/Lỗ kỳ vọng</div><div class="v">${pl.rr ? "1:" + fmt(pl.rr, 1) : "–"}</div></div></div>`
+      : `<div class="tiles"><div class="tile"><div class="k">⏸ Điểm mua</div><div class="v">Chưa có</div></div>
+         <div class="tile"><div class="k">Nếu đang giữ: cắt khi thủng</div><div class="v">${fmt(pl.sl)}</div></div></div>
+         <p class="note">Hệ thống chỉ cho mua khi cắt lỗ ≤7% và lãi kỳ vọng gấp ≥2 lần lỗ.</p>`;
+    const tabs = [["tom_tat", "Tóm tắt"], ["co_ban", "Cơ bản"], ["vi_mo", "Vĩ mô"], ["ky_thuat", "Kỹ thuật"], ["dien_giai", r.explain ? "Kế hoạch & rủi ro" : "Chuyên sâu"]];
+    $("result").innerHTML = `
+      <section class="card">
+        <div class="hero"><div><div class="sym">${esc(r.symbol)}</div><div class="muted small">${esc(r.name || "")}</div>
+          <div class="muted small">${esc(r.exchange || "")} · ${esc(r.nganh || "")}</div></div>
+          <div class="price"><div class="v">${fmt(p.close)}</div><div class="${cls}">${ch > 0 ? "▲" : ch < 0 ? "▼" : ""} ${fmt(ch)}%</div>
+          <div class="muted small">nghìn đồng · ${esc(p.date || "")}</div></div></div>
+        <div class="rec ${rec.muc}"><div class="small muted">Khuyến nghị (luật hệ thống)</div>
+          <div class="act">${ICON[rec.muc]} ${esc(rec.hanh_dong)} <span class="small muted">tỷ trọng ${esc(rec.ty_trong)}</span></div>
+          ${list(rec.ly_do)}</div>
+        ${plan}
+        <div class="counts">${counts}</div>
+        <div class="warnbar">⚠️ <b>Không phải khuyến nghị đầu tư.</b> Chỉ để tham khảo, học cách đọc cổ phiếu.</div>
+        <div class="meta"><span class="chip">${r.mode === "deep" ? "Chuyên sâu" : "Báo cáo nhanh"}</span>
+          <span class="chip">Lúc ${esc(r.generated_at || "")}</span>${r.cached ? '<span class="chip">Đã có sẵn trong ngày</span>' : ""}
+          ${r.cost_usd !== undefined ? `<span class="chip">Chi phí AI ~${fmt(r.cost_usd, 3)} USD</span>` : ""}</div>
+        ${r.missing && r.missing.length ? `<p class="note">Thiếu: ${esc(r.missing.join("; "))}</p>` : ""}
+      </section>
+      <nav class="tabs" role="tablist">${tabs.map(([k, t], i) => `<button role="tab" data-tab="${k}" aria-selected="${i === 0}">${t}</button>`).join("")}</nav>
+      <section class="panel" id="panel"></section>`;
+    const panels = {
+      tom_tat: () => `${explain(r, "tong_quan", "Vì sao ra khuyến nghị này")}<h2>Báo cáo CIO</h2><div class="summary">${r.summary_html}</div>`,
+      co_ban: () => {
+        const fa = r.fa || {};
+        return `${explain(r, "co_ban")}<h2>Sức khỏe tài chính & định giá</h2>${lightsOf(r, "co_ban")}
+          ${fa.loi ? missing(fa.loi) : `<h3>Điểm mạnh</h3>${list(fa.diem_manh) || '<p class="muted">Không có</p>'}<h3>Cờ đỏ</h3>${list(fa.co_do) || '<p class="muted">Không có</p>'}<p class="note">${esc(fa.tom_tat || "")}</p>`}
+          <h3>Lợi nhuận sau thuế theo quý (tỷ đồng)</h3><div class="chart" id="ch-npat"></div>
+          <h3>Doanh thu theo quý (tỷ đồng)</h3><div class="chart" id="ch-rev"></div>
+          <details><summary>Xem bảng số liệu</summary><div class="tablewrap">${qTable(r.quarters)}</div></details>`;
+      },
+      vi_mo: () => {
+        const m = r.macro || {};
+        return `${explain(r, "vi_mo")}<h2>Vĩ mô & ngành</h2>${lightsOf(r, "vi_mo")}
+          ${m.loi ? missing(m.loi) : `<h3>Yếu tố chính</h3>${list(m.yeu_to)}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
+      },
+      ky_thuat: () => {
+        const t = r.ta || {};
+        return `${explain(r, "ky_thuat")}<h2>Kỹ thuật</h2><div class="chart" id="ch-price"></div>
+          <div class="legend"><span><i class="c1"></i>Giá đóng cửa</span><span><i class="c2"></i>EMA9</span><span><i class="c3"></i>WMA45</span>
+          ${pl.co_diem_mua ? '<span><i class="ent"></i>Vùng mua</span><span><i class="tp"></i>Chốt lời</span>' : ""}<span><i class="sl"></i>Cắt lỗ</span><span><i class="sr"></i>Hỗ trợ/kháng cự</span></div>
+          ${lightsOf(r, "ky_thuat")}${t.loi ? missing(t.loi) : `<p>${esc(t.tin_hieu || "")}</p>`}`;
+      },
+      dien_giai: () => r.explain
+        ? `${explain(r, "ke_hoach", "Kế hoạch hành động")}${explain(r, "rui_ro", "Rủi ro và dấu hiệu nhận định sai")}
+           ${(r.explain.thuat_ngu || []).length ? `<h3>Thuật ngữ</h3><dl class="gloss">${r.explain.thuat_ngu.map((g) => `<dt>${esc(g.tu)}</dt><dd>${esc(g.nghia)}</dd>`).join("")}</dl>` : ""}`
+        : `<div class="upsell"><p>Bản chuyên sâu thêm phần diễn giải dễ hiểu cho từng tab, kế hoạch hành động, rủi ro và thuật ngữ.</p>
+           <button class="primary" id="go-deep">🔎 Xem bản chuyên sâu ${esc(r.symbol)}</button></div>`,
+    };
+    const show = (k) => {
+      document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === k)));
+      $("panel").innerHTML = panels[k]();
+      if (k === "co_ban") { bars($("ch-npat"), r.quarters, "net_profit"); bars($("ch-rev"), r.quarters, "revenue"); }
+      if (k === "ky_thuat") priceChart($("ch-price"), r);
+      const gd = $("go-deep");
+      if (gd) gd.addEventListener("click", () => { $("sym").value = r.symbol; document.querySelector('#search button[data-mode="deep"]').click(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    };
+    document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+    show("tom_tat");
+    $("result").hidden = false;
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function qTable(q) {
+    if (!q || !q.length) return '<p class="muted">Không có dữ liệu.</p>';
+    return `<table><thead><tr><th>Quý</th><th>Doanh thu</th><th>LNST</th><th>LNST YoY</th><th>Biên gộp</th><th>CFO</th></tr></thead><tbody>
+      ${q.map((x) => `<tr><td>${esc(x.q)}</td><td>${fmt(x.revenue, 0)}</td><td>${fmt(x.net_profit, 0)}</td><td>${x.npat_yoy == null ? "–" : fmt(x.npat_yoy, 1) + "%"}</td><td>${x.gm_pct == null ? "–" : fmt(x.gm_pct, 1) + "%"}</td><td>${fmt(x.cfo, 0)}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  // ------------------------------------------------------------ biểu đồ SVG (không thư viện ngoài)
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  function tipAt(box, x, y, html) {
+    let t = box.querySelector(".tip"); if (!t) { t = document.createElement("div"); t.className = "tip"; box.appendChild(t); }
+    t.innerHTML = html; t.hidden = false;
+    const w = box.clientWidth; t.style.left = Math.min(Math.max(x, 70), w - 70) + "px"; t.style.top = y + "px";
+  }
+  const hideTip = (box) => { const t = box.querySelector(".tip"); if (t) t.hidden = true; };
+
+  function bars(box, rows, key) {
+    const data = (rows || []).filter((x) => x[key] !== null && x[key] !== undefined);
+    if (!data.length) { box.innerHTML = '<p class="muted small">Không có dữ liệu.</p>'; return; }
+    const W = 340, H = 150, L = 6, R = 6, T = 16, B = 22;
+    const vals = data.map((x) => x[key]); const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals);
+    const y = (v) => T + (mx - v) / (mx - mn || 1) * (H - T - B);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": key === "revenue" ? "Doanh thu theo quý" : "Lợi nhuận theo quý" }, null);
+    const bw = (W - L - R) / data.length;
+    el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), class: "gridline" }, svg);
+    data.forEach((d, i) => {
+      const v = d[key]; const x = L + i * bw + bw * 0.18; const w = bw * 0.64;
+      const top = Math.min(y(v), y(0)), h = Math.max(1, Math.abs(y(v) - y(0)));
+      el("rect", { x, y: top, width: w, height: h, rx: 4, class: "bar " + (v < 0 ? "fneg" : "f1") }, svg);
+      if (i === data.length - 1 || i === 0) { const t = el("text", { x: x + w / 2, y: v < 0 ? top + h + 11 : top - 4, "text-anchor": "middle", class: "lbl" }, svg); t.textContent = fmt(v, 0); }
+      const a = el("text", { x: x + w / 2, y: H - 6, "text-anchor": "middle", class: "axis" }, svg); a.textContent = d.q.replace(/^20/, "");
+      const hit = el("rect", { x: L + i * bw, y: 0, width: bw, height: H, class: "hit" }, svg);
+      const on = () => tipAt(box, (x + w / 2) / W * box.clientWidth, top / H * box.clientWidth * H / W,
+        `<b>${esc(d.q)}</b><br>${key === "revenue" ? "Doanh thu" : "LNST"}: ${fmt(v, 0)} tỷ${key === "net_profit" && d.npat_yoy != null ? `<br>So cùng kỳ: ${fmt(d.npat_yoy, 1)}%` : ""}`);
+      hit.addEventListener("pointerenter", on); hit.addEventListener("click", on);
+    });
+    svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch") hideTip(box); });
+    box.innerHTML = ""; box.appendChild(svg);
+  }
+
+  function priceChart(box, r) {
+    const s = (r.chart && r.chart.series) || [];
+    if (s.length < 5) { box.innerHTML = '<p class="muted small">Chưa có chuỗi giá để vẽ (sẽ có ở báo cáo mới).</p>'; return; }
+    const W = 340, H = 220, L = 4, R = 40, T = 10, B = 20;
+    const pl = r.plan; const lv = [];
+    const ent = pl.co_diem_mua && Array.isArray(pl.entry) ? pl.entry : null;
+    const vals = s.flatMap((p) => [p[1], p[2], p[3]]).filter((v) => v != null);
+    let mn = Math.min(...vals), mx = Math.max(...vals);
+    const near = (v) => v != null && v > mn * 0.85 && v < mx * 1.15;
+    if (near(pl.sl)) lv.push(pl.sl); if (ent) lv.push(...ent);
+    if (pl.co_diem_mua && Array.isArray(pl.tp)) lv.push(...pl.tp.filter(near));
+    mn = Math.min(mn, ...lv); mx = Math.max(mx, ...lv); const pad = (mx - mn) * 0.06; mn -= pad; mx += pad;
+    const x = (i) => L + i / (s.length - 1) * (W - L - R); const y = (v) => T + (mx - v) / (mx - mn) * (H - T - B);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Biểu đồ giá 120 phiên với EMA9, WMA45" }, null);
+    for (let k = 0; k <= 3; k++) { const v = mn + (mx - mn) * k / 3; el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "gridline" }, svg); const t = el("text", { x: W - R + 4, y: y(v) + 3, class: "axis" }, svg); t.textContent = fmt(v, 1); }
+    [0, Math.floor(s.length / 2), s.length - 1].forEach((i) => { const t = el("text", { x: x(i), y: H - 5, "text-anchor": i === 0 ? "start" : i === s.length - 1 ? "end" : "middle", class: "axis" }, svg); t.textContent = s[i][0].slice(5).split("-").reverse().join("/"); });
+    if (ent) el("rect", { x: L, width: W - L - R, y: y(Math.max(...ent)), height: Math.max(2, y(Math.min(...ent)) - y(Math.max(...ent))), class: "band" }, svg);
+    const hline = (v, cls, tcls, label) => { if (v == null || v < mn || v > mx) return; el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: cls }, svg); const t = el("text", { x: L + 2, y: y(v) - 3, class: "lbl " + tcls }, svg); t.textContent = label + " " + fmt(v); };
+    ((r.chart.support || []).slice(0, 2)).forEach((v) => hline(v, "ln-sr", "tx-sr", "HT"));
+    ((r.chart.resistance || []).slice(0, 2)).forEach((v) => hline(v, "ln-sr", "tx-sr", "KC"));
+    hline(pl.sl, "ln-sl", "tx-sl", "Cắt lỗ");
+    if (pl.co_diem_mua && Array.isArray(pl.tp)) pl.tp.forEach((v, i) => hline(v, "ln-tp", "tx-tp", "TP" + (i + 1)));
+    const path = (col, cls) => { let d = ""; s.forEach((p, i) => { if (p[col] == null) return; d += (d ? "L" : "M") + x(i).toFixed(1) + " " + y(p[col]).toFixed(1); }); el("path", { d, fill: "none", "stroke-width": col === 1 ? 2 : 1.5, "stroke-linejoin": "round", class: cls }, svg); };
+    path(3, "c3"); path(2, "c2"); path(1, "c1");
+    const lastY = y(s[s.length - 1][1]); const lt = el("text", { x: W - R + 4, y: lastY + 3, class: "lbl t1" }, svg); lt.textContent = fmt(s[s.length - 1][1]);
+    // lớp di tay: đường dọc + chấm + chú thích
+    const cross = el("line", { y1: T, y2: H - B, class: "cross", visibility: "hidden" }, svg);
+    const dots = [1, 2, 3].map((c) => el("circle", { r: 4, class: "hdot c" + c, visibility: "hidden" }, svg));
+    const hit = el("rect", { x: L, y: 0, width: W - L - R, height: H, class: "hit" }, svg);
+    const move = (ev) => {
+      const b = svg.getBoundingClientRect(); const px = (ev.clientX - b.left) / b.width * W;
+      const i = Math.max(0, Math.min(s.length - 1, Math.round((px - L) / (W - L - R) * (s.length - 1)))); const p = s[i];
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+      dots.forEach((dt, k) => { const v = p[k + 1]; if (v == null) { dt.setAttribute("visibility", "hidden"); return; } dt.setAttribute("cx", x(i)); dt.setAttribute("cy", y(v)); dt.setAttribute("visibility", "visible"); });
+      tipAt(box, x(i) / W * b.width, y(p[1]) / H * b.height, `<b>${esc(p[0].split("-").reverse().join("/"))}</b><br>Giá: ${fmt(p[1])}<br>EMA9: ${fmt(p[2])} · WMA45: ${fmt(p[3])}<br>KL: ${fmt(p[4], 0)}`);
+    };
+    hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
+    svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "touch") return; hideTip(box); cross.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); });
+    box.innerHTML = ""; box.appendChild(svg);
+  }
+
+  // ------------------------------------------------------------ khởi động
+  call("/web/api/config").then(({ body }) => {
+    if (body.disclaimer) $("disc").textContent = body.disclaimer;
+    if (body.data_note) $("datanote").textContent = body.data_note;
+    if (!body.enabled) { $("gate").hidden = false; $("gate-msg").textContent = "Webapp chưa được bật trên máy chủ."; return; }
+    if (code) enter(); else showGate("");
+  }).catch(() => showGate("Không kết nối được máy chủ, thử tải lại trang."));
+})();

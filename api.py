@@ -5,6 +5,7 @@ API dữ liệu cho n8n, đúng hợp đồng trong /n8n/HUONG_DAN.md:
     GET /analyze?symbol=FPT     header X-API-Key: <DATA_API_KEY>
     GET /health                 (không cần khóa, dùng để ping giữ Render không ngủ)
     POST /telegram/<bí mật>     webhook bot Telegram (bot.py), tự đăng ký khi có TELEGRAM_BOT_TOKEN
+    GET  /  và /web/...         webapp cho nhóm nhỏ (web.py, thư mục web/)
 
 Chạy:   DATA_API_KEY=xxx python api.py         (PORT mặc định 8000, Render tự đặt PORT)
 Chỉ dùng thư viện chuẩn của Python, khởi động nhanh, không cần FastAPI.
@@ -22,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 import bot
 import fetch_data as fd
+import web
 
 API_KEY = os.getenv("DATA_API_KEY", "")
 CACHE_TTL = int(os.getenv("RESULT_CACHE_TTL", "600"))   # 10 phút
@@ -82,6 +84,7 @@ def to_contract(s: dict) -> tuple[int, dict]:
                 "high_20d": ta["high_20d"], "low_20d": ta["low_20d"],
                 "high_60d": ta["high_60d"], "low_60d": ta["low_60d"], "high_52w": ta["high_52w"],
                 "low_52w": ta["low_52w"]} if has_price else {"loi": ta.get("error")}),
+        "chart": ta.get("chart"),  # chỉ webapp dùng; agents.build_inputs không gửi cho AI
         "meta": s.get("meta", {}),
     }
     return 200, body
@@ -115,7 +118,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):  # noqa: N802
         u = urlparse(self.path)
-        if u.path in ("/", "/health"):
+        if u.path == "/health":
+            return self._send(200, {"ok": True})
+        if web.handle_get(self, u.path):  # webapp: trang + /web/api/*
+            return
+        if u.path == "/":
             return self._send(200, {"ok": True})
         if u.path != "/analyze":
             return self._send(404, {"ok": False, "error": "NOT_FOUND"})
@@ -131,7 +138,18 @@ class Handler(BaseHTTPRequestHandler):
             code, body = 500, {"ok": False, "error": "INTERNAL", "message": str(e)[:150]}
         self._send(code, body)
 
-    def do_POST(self):  # noqa: N802  (webhook Telegram)
+    def do_HEAD(self):  # noqa: N802  (dịch vụ ping như cron-job.org, UptimeRobot hay dùng HEAD)
+        self.send_response(200 if urlparse(self.path).path in ("/", "/health") else 404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_OPTIONS(self):  # noqa: N802  (CORS cho webapp đặt ở tên miền khác)
+        if not web.handle_options(self, urlparse(self.path).path):
+            self._send(404, {"ok": False, "error": "NOT_FOUND"})
+
+    def do_POST(self):  # noqa: N802  (webhook Telegram + API webapp)
+        if web.handle_post(self, urlparse(self.path).path):
+            return
         if not bot.enabled() or urlparse(self.path).path != bot.WEBHOOK_PATH:
             return self._send(404, {"ok": False, "error": "NOT_FOUND"})
         if not hmac.compare_digest(self.headers.get("X-Telegram-Bot-Api-Secret-Token", ""),

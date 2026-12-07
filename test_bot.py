@@ -1,0 +1,100 @@
+"""Chạy thử bot.py offline: giả lập Telegram, Gemini và dữ liệu. python test_bot.py"""
+import json, os, sys, threading, time, urllib.request
+os.environ.update(TELEGRAM_BOT_TOKEN="123:abc", GEMINI_API_KEY="k", ALLOWED_CHAT_IDS="42", SHOW_TIMING="true")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bot  # noqa: E402
+
+sent, calls = [], []
+MODE = {"cio": "ok", "macro": "ok"}
+
+def fake_post(url, body, headers=None, timeout=10):
+    calls.append(url)
+    if "api.telegram.org" in url:
+        if url.endswith("/sendMessage"):
+            sent.append(body["text"])
+        return 200, {"ok": True}
+    sys_prompt = body["systemInstruction"]["parts"][0]["text"]
+    agent = next(k for k, v in bot.PROMPTS.items() if v == sys_prompt)
+    time.sleep(0.3)
+    if agent == "macro" and MODE["macro"] == "timeout":
+        raise TimeoutError("The read operation timed out")
+    if MODE.get("quota"):
+        return 429, {"error": {"message": "quota"}}
+    if agent == "cio":
+        if MODE["cio"] == "fail":
+            return 500, {"error": {"message": "boom"}}
+        txt = "<b>📊 FPT – MUA</b>\nRSI < 30 & giá > EMA9\n" + "từ " * 300
+    else:
+        txt = {"fa": '{"diem_bctc":8,"dinh_gia":"Hợp lý","co_do":["nợ vay tăng"]}',
+               "macro": '```json\n{"tac_dong":"Tích cực","yeu_to":["lãi suất thấp"]}\n```',
+               "ta": '{"xu_huong":"Tăng","dong_tien":"Vào","entry":[100,102],"sl":96,"tp":[115,120]}'}[agent]
+    return 200, {"candidates": [{"content": {"parts": [{"text": "nghĩ", "thought": True}, {"text": txt}]}}]}
+
+bot._post_json = fake_post
+DATA = {"ok": True, "symbol": "FPT", "exchange": "HOSE", "name": "FPT", "price": {"close": 101},
+        "fa": {"quarters": [{"q": "2026Q3"}], "ratios": {"roe": 25}}, "valuation": {"pe_5y_avg": 18},
+        "ta": {"close": 101, "rsi14": 55}}
+def data_fn(sym):
+    return (200, {**DATA, "symbol": sym}) if sym == "FPT" else (404, {"ok": False})
+
+def upd(text, chat=42, uid=[0]):
+    uid[0] += 1
+    return {"update_id": uid[0], "message": {"chat": {"id": chat}, "text": text}}
+
+fails = 0
+def check(name, cond, info=""):
+    global fails
+    print(("OK  " if cond else "LỖI ") + name, info if not cond else "")
+    fails += not cond
+
+def run(text, chat=42):
+    sent.clear(); bot.handle_update(upd(text, chat), data_fn); return sent[-1] if sent else None
+
+check("mã sai", "không phải mã" in run("xin chao"))
+check("/start", run("/start") == bot.HELP)
+check("chat lạ bị bỏ qua", run("FPT", chat=7) is None)
+check("mã không tồn tại", "Không tìm thấy" in run("ZZZ"))
+t0 = time.time(); r = run("fpt"); dt = time.time() - t0
+check("báo cáo đủ", r and r.startswith("<b>📊 FPT"), r)
+check("3 agent chạy song song", dt < 1.0, f"{dt:.2f}s")
+check("escape HTML", "RSI &lt; 30 &amp; giá &gt; EMA9" in r)
+check("cắt 220 từ", len(r.split()) <= 225, len(r.split()))
+MODE["macro"] = "timeout"; MODE["cio"] = "fail"
+r = run("FPT")
+check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "R:R 1:2.8" in r and "Vĩ mô" not in r, r)
+MODE.update(macro="ok", cio="ok", quota=True)
+check("hết hạn mức", "hạn mức" in run("FPT"))
+MODE["quota"] = False
+bot.ALLOWED.clear()
+check("chưa đặt ALLOWED_CHAT_IDS -> báo chat id", "<code>99</code>" in run("FPT", chat=99))
+bot.ALLOWED.add("42")
+check("ta_check SL quá 7%", bot.ta_check({"entry": [100, 102], "sl": 90, "tp": [110]})["dat_sl"] is False)
+check("ta_check entry null", bot.ta_check({"entry": None, "sl": 90, "tp": 110}) is None)
+
+# Webhook qua HTTP thật của api.py
+import api  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+srv = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+api.analyze = data_fn
+port = srv.server_address[1]
+def post(path, body, secret):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(),
+                                 method="POST", headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+    try:
+        return urllib.request.urlopen(req, timeout=5).status
+    except urllib.error.HTTPError as e:
+        return e.code
+check("webhook sai secret -> 401", post(bot.WEBHOOK_PATH, upd("FPT"), "x") == 401)
+check("webhook sai đường dẫn -> 404", post("/telegram/abc", upd("FPT"), bot.WEBHOOK_SECRET) == 404)
+sent.clear(); t0 = time.time()
+code = post(bot.WEBHOOK_PATH, upd("FPT"), bot.WEBHOOK_SECRET)
+check("webhook trả 200 ngay", code == 200 and time.time() - t0 < 0.3, f"{code} {time.time()-t0:.2f}")
+time.sleep(1.5)
+check("webhook xử lý nền và gửi báo cáo", sent and sent[-1].startswith("<b>📊 FPT"))
+u = upd("FPT"); sent.clear()
+bot.handle_update(u, data_fn); bot.handle_update(u, data_fn)
+check("không xử lý trùng update", len(sent) == 1)
+srv.shutdown()
+print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
+sys.exit(1 if fails else 0)

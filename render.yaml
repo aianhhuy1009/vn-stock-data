@@ -10,5 +10,11 @@ services:
     envVars:
       - key: DATA_API_KEY
         generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_CHAT_IDS
+        sync: false
       - key: PYTHON_VERSION
         value: "3.12.8"

@@ -1,4 +1,27 @@
-# Tầng dữ liệu (0 token)
+# Bot phân tích cổ phiếu VN + tầng dữ liệu
+
+## Bot Telegram (miễn phí, không cần n8n)
+
+`bot.py` chạy ngay trong dịch vụ `api.py` trên Render: Telegram gửi tin tới webhook, bot lấy dữ liệu (0 token),
+gọi 3 agent Gemini song song (FA, Vĩ mô + Google Search, Kỹ thuật), rồi agent CIO (Gemini) viết báo cáo tối đa 220 từ.
+
+Bật bot: trên Render, vào dịch vụ > Environment, thêm 3 biến rồi Save (Render tự deploy lại):
+
+| Biến | Lấy ở đâu |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | @BotFather > /newbot |
+| `GEMINI_API_KEY` | aistudio.google.com/apikey |
+| `ALLOWED_CHAT_IDS` | Để trống lúc đầu, nhắn bất kỳ cho bot, bot trả về chat id của bạn, điền vào đây |
+
+Webhook tự đăng ký khi khởi động (dùng `RENDER_EXTERNAL_URL`). Đường dẫn và secret suy ra từ token.
+
+Đổi model không cần sửa code: `GEMINI_MODEL_FA`, `GEMINI_MODEL_MACRO`, `GEMINI_MODEL_TA`, `GEMINI_MODEL_CIO`
+(mặc định `gemini-3.5-flash-lite`, riêng Vĩ mô `gemini-3.8-flash`), `GEMINI_THINKING` (mặc định `low`),
+`AGENT_TIMEOUT` (12 giây), `CIO_TIMEOUT` (15 giây), `MAX_WORDS` (220), `SHOW_TIMING` (true).
+Mỗi báo cáo tốn 4 lượt gọi Gemini. Hạn mức thật của khóa API xem ở aistudio.google.com/rate-limit.
+Prompt 4 agent nằm trong `prompts/`. Test giả lập: `python test_bot.py`.
+
+## Tầng dữ liệu (0 token)
 
 - `vci_client.py`: gọi thẳng API công khai của Vietcap (VCI), không cần vnstock (gói vnstock đang bị PyPI cách ly).
 - `fetch_data.py`: gom dữ liệu và tính chỉ báo. Chạy thử: `python fetch_data.py FPT --pretty`

@@ -6,18 +6,16 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
-      - name: Đọc mã nguồn vnstock (chỉ đọc, không cài)
+      - name: Đọc mã nguồn VCI cũ trong lịch sử vnstock (chỉ đọc)
         run: |
-          git clone -q --depth 1 https://github.com/thinh-vu/vnstock /tmp/v
-          find /tmp/v -maxdepth 4 -type d | head -40
-          echo "=== URL vietcap ==="
-          grep -rnoE "https?://[a-zA-Z0-9./_-]*(vietcap|vci)[a-zA-Z0-9./_?=-]*" /tmp/v --include=*.py | sort -u | head -60
-          echo "=== file VCI ==="
-          find /tmp/v -path "*vci*" -name "*.py" | head -30
-      - name: In các file VCI quan trọng
-        run: |
-          for f in $(find /tmp/v -path "*vci*" -name "*.py" | grep -E "const|quote|financ|company|listing|trading" | head -8); do
-            echo "################ $f"; sed -n '1,400p' "$f" | grep -vE "^\s*#|^\s*$" | head -220
+          git clone -q --filter=blob:none https://github.com/thinh-vu/vnstock /tmp/v
+          cd /tmp/v
+          C=$(git log --all --format=%H -1 -- vnstock/explorer/vci/const.py)
+          echo "commit: $C  $(git log -1 --format=%cd $C)"
+          git ls-tree -r --name-only $C | grep -i "vci" | head -20
+          for f in const.py quote.py financial.py company.py listing.py; do
+            echo "################ $f"
+            git show "$C:vnstock/explorer/vci/$f" 2>/dev/null | grep -vE "^\s*#|^\s*$" | head -260
           done

@@ -1,0 +1,17 @@
+{
+  "ten": "CIO Tổng hợp",
+  "vai_tro": "Giải xung đột 3 agent theo ma trận, viết báo cáo Telegram",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "temperature": null,
+  "max_output_tokens": 4096,
+  "timeout_s": 15,
+  "google_search": false,
+  "json_output": false,
+  "gioi_han_tu": 220,
+  "env": {
+    "model": "GEMINI_MODEL_CIO",
+    "timeout_s": "CIO_TIMEOUT",
+    "thinking": "GEMINI_THINKING"
+  }
+}

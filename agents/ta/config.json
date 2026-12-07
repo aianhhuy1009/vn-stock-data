@@ -1,0 +1,17 @@
+{
+  "ten": "Kỹ thuật",
+  "vai_tro": "Xu hướng, dòng tiền, Entry/SL<=7%/TP với R:R>=1:2",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "temperature": null,
+  "max_output_tokens": 4096,
+  "timeout_s": 12,
+  "google_search": false,
+  "json_output": true,
+  "gioi_han_tu": 100,
+  "env": {
+    "model": "GEMINI_MODEL_TA",
+    "timeout_s": "AGENT_TIMEOUT",
+    "thinking": "GEMINI_THINKING"
+  }
+}

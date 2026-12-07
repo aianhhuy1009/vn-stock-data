@@ -1,0 +1,17 @@
+{
+  "ten": "FA & Định giá",
+  "vai_tro": "Chấm sức khỏe BCTC 1-10, định giá Rẻ/Hợp lý/Đắt, cờ đỏ theo ngành",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "temperature": null,
+  "max_output_tokens": 4096,
+  "timeout_s": 12,
+  "google_search": false,
+  "json_output": true,
+  "gioi_han_tu": 120,
+  "env": {
+    "model": "GEMINI_MODEL_FA",
+    "timeout_s": "AGENT_TIMEOUT",
+    "thinking": "GEMINI_THINKING"
+  }
+}

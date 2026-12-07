@@ -10,7 +10,8 @@ Biến môi trường bắt buộc:
   GEMINI_API_KEY       khóa lấy ở aistudio.google.com/apikey
   ALLOWED_CHAT_IDS     chat id được dùng bot, cách nhau bằng dấu phẩy.
                        Để trống: bot chỉ trả lời "chat id của bạn là ..." để bạn điền vào.
-Tùy chọn (đổi model không cần sửa code):
+Prompt và thông số từng agent (model, thinking, số token, timeout, Search) nằm trong agents/<ten>/.
+Tùy chọn (ghi đè agents/<ten>/config.json, không cần sửa code):
   GEMINI_MODEL_FA / _MACRO / _TA / _CIO, GEMINI_THINKING (low), GEMINI_SEARCH (true), AGENT_TIMEOUT (12), CIO_TIMEOUT (15),
   MAX_WORDS (220), SHOW_TIMING (true), PUBLIC_URL (mặc định RENDER_EXTERNAL_URL do Render tự đặt).
 Chỉ dùng thư viện chuẩn của Python.
@@ -28,27 +29,21 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+
+import agents
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 ALLOWED = {s.strip() for s in os.getenv("ALLOWED_CHAT_IDS", "").split(",") if s.strip()}
 
-MODEL = {
-    "fa": os.getenv("GEMINI_MODEL_FA", "gemini-3.5-flash-lite"),
-    "macro": os.getenv("GEMINI_MODEL_MACRO", "gemini-3.5-flash-lite"),
-    "ta": os.getenv("GEMINI_MODEL_TA", "gemini-3.5-flash-lite"),
-    "cio": os.getenv("GEMINI_MODEL_CIO", "gemini-3.5-flash-lite"),
-}
-THINKING = os.getenv("GEMINI_THINKING", "low").strip()
-# Model dự phòng khi model chính quá tải (503), lỗi máy chủ, hết hạn mức riêng của model hoặc không tồn tại
+AGENTS = agents.load_all()            # agents/<ten>/: prompt.txt, config.json, schema
+MODEL = {k: a["model"] for k, a in AGENTS.items()}
+PROMPTS = {k: a["prompt"] for k, a in AGENTS.items()}
 # Lần lượt thử khi model chính quá tải (503), lỗi máy chủ, hết hạn mức riêng của model hoặc không tồn tại.
 FALLBACK_MODELS = [m.strip() for m in os.getenv(
     "GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash").split(",") if m.strip()]
 RETRY_CODES = (404, 429, 500, 502, 503, 504)
 SEARCH = os.getenv("GEMINI_SEARCH", "true").lower() != "false"
-AGENT_TIMEOUT = float(os.getenv("AGENT_TIMEOUT", "12"))
-CIO_TIMEOUT = float(os.getenv("CIO_TIMEOUT", "15"))
 MAX_WORDS = int(os.getenv("MAX_WORDS", "220"))
 SHOW_TIMING = os.getenv("SHOW_TIMING", "true").lower() != "false"
 
@@ -56,10 +51,6 @@ SHOW_TIMING = os.getenv("SHOW_TIMING", "true").lower() != "false"
 _h = hashlib.sha256(f"tg-webhook:{TOKEN}".encode()).hexdigest()
 WEBHOOK_PATH = f"/telegram/{_h[:24]}"
 WEBHOOK_SECRET = _h[24:56]
-
-_PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
-PROMPTS = {k: (_PROMPT_DIR / f"{k}.txt").read_text(encoding="utf-8").strip()
-           for k in ("fa", "macro", "ta", "cio")}
 
 VN_TZ = timezone(timedelta(hours=7))
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{2}$")
@@ -171,14 +162,22 @@ def _gemini_call(model: str, body: dict, timeout: float) -> tuple[int, dict]:
     return _post_json(url, body, {"x-goog-api-key": GEMINI_KEY}, timeout=timeout)
 
 
-def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool = True,
-           timeout: float = AGENT_TIMEOUT) -> dict:
-    """Trả về {"ok", "text"/"json", "error", "ms", "quota"?}. Không bao giờ ném lỗi."""
+def gemini(agent: str, payload: dict, *, search: bool | None = None, want_json: bool | None = None,
+           timeout: float | None = None) -> dict:
+    """Trả về {"ok", "text"/"json", "error", "ms", "quota"?}. Không bao giờ ném lỗi.
+    Mặc định lấy search/want_json/timeout từ agents/<agent>/config.json."""
     t0 = time.time()
+    cfg = AGENTS[agent]
+    search = cfg["google_search"] if search is None else search
+    want_json = cfg["json_output"] if want_json is None else want_json
+    timeout = cfg["timeout_s"] if timeout is None else timeout
     model = MODEL[agent]
-    gen: dict = {"maxOutputTokens": 4096}
-    if THINKING:
-        gen["thinkingConfig"] = {"thinkingLevel": THINKING}
+    thinking = cfg.get("thinking") or ""
+    gen: dict = {"maxOutputTokens": int(cfg["max_output_tokens"])}
+    if cfg.get("temperature") is not None:
+        gen["temperature"] = cfg["temperature"]
+    if thinking:
+        gen["thinkingConfig"] = {"thinkingLevel": thinking}
     if want_json and not search:
         gen["responseMimeType"] = "application/json"
     body = {"systemInstruction": {"parts": [{"text": PROMPTS[agent]}]},
@@ -215,8 +214,8 @@ def gemini(agent: str, payload: dict, *, search: bool = False, want_json: bool =
             print(f"Bot: {agent} {model} lỗi HTTP {code}, thử {nxt}", flush=True)
             model = nxt
             tried.add(nxt)
-            if THINKING:
-                gen["thinkingConfig"] = {"thinkingLevel": THINKING}
+            if thinking:
+                gen["thinkingConfig"] = {"thinkingLevel": thinking}
             code, res = _gemini_call(model, body, left())
             if code == 400 and "thinking" in json.dumps(res).lower():
                 gen.pop("thinkingConfig", None)
@@ -321,20 +320,8 @@ def analyze_symbol(sym: str, data_fn) -> str:
         return f"⚠️ Nguồn dữ liệu đang lỗi ({html.escape(str(d.get('message') or code)[:80])}). Thử lại sau ít phút."
 
     today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
-    meta = {"ma": sym, "san": d.get("exchange"), "ten": d.get("name"), "nganh": d.get("icb"),
-            "loai": d.get("sector_type"), "gia": d.get("price")}
-    fa_ = d.get("fa") or {}
-    inputs = {
-        "fa": {**meta, "bctc": fa_.get("quarters"), "npat_ttm": fa_.get("npat_ttm"),
-               "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})}},
-        "macro": {**meta, "ngay": today},
-        "ta": {**meta, "ky_thuat": d.get("ta")},
-    }
-    futs = {
-        "fa": _pool.submit(gemini, "fa", inputs["fa"]),
-        "macro": _pool.submit(gemini, "macro", inputs["macro"], search=True),
-        "ta": _pool.submit(gemini, "ta", inputs["ta"]),
-    }
+    inputs = agents.build_inputs(sym, d, today)
+    futs = {k: _pool.submit(gemini, k, inputs[k]) for k in ("fa", "macro", "ta")}
     res = {k: f.result() for k, f in futs.items()}
     out = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
     fa, mac, ta = out["fa"], out["macro"], out["ta"]
@@ -349,10 +336,8 @@ def analyze_symbol(sym: str, data_fn) -> str:
         return f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
 
     chk = ta_check(ta) if "loi" not in ta else None
-    payload = {"ma": sym, "ten": d.get("name"), "san": d.get("exchange"), "gia": d.get("price"),
-               "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
-    left = max(5.0, CIO_TIMEOUT)
-    cio = gemini("cio", payload, want_json=False, timeout=left)
+    payload = agents.cio_input(sym, d, fa, mac, ta, chk)
+    cio = gemini("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     if cio["ok"]:
         text = clip(safe_html(cio["text"]))
     else:

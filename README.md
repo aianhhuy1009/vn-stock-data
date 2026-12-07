@@ -20,7 +20,7 @@ Webhook tự đăng ký khi khởi động (dùng `RENDER_EXTERNAL_URL`). Đư�
 `AGENT_TIMEOUT` (12 giây), `CIO_TIMEOUT` (15 giây), `MAX_WORDS` (220), `SHOW_TIMING` (true).
 Mỗi báo cáo tốn 4 lượt gọi Gemini. Nhắn `/kiemtra` cho bot để xem model nào khóa API của bạn dùng được.
 Đổi tài khoản Gemini: tạo khóa mới ở aistudio.google.com/apikey bằng tài khoản kia, dán vào `GEMINI_API_KEY` trên Render, Save. Hạn mức thật của khóa API xem ở aistudio.google.com/rate-limit.
-Prompt 4 agent nằm trong `prompts/`. Test giả lập: `python test_bot.py`.
+Mỗi agent là một thư mục riêng trong `agents/` (prompt, thông số, schema vào/ra), xem bảng thông số ở `agents/README.md`. Chạy thử từng agent với dữ liệu thật: Actions > "Chạy thử agent". Test giả lập: `python test_bot.py`, `python test_agents.py`.
 
 ## Tầng dữ liệu (0 token)
 

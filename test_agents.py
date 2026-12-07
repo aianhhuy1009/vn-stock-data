@@ -1,0 +1,69 @@
+"""Kiểm tra offline thư mục agents/: cấu hình, schema, prompt khớp khóa, ca thử dữ liệu thật. python test_agents.py"""
+import json, os, sys
+os.environ.update(TELEGRAM_BOT_TOKEN="123:abc", GEMINI_API_KEY="k")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agents, api, bot  # noqa: E401,E402
+from agents import run_case  # noqa: E402
+
+fails = 0
+def check(name, cond, info=""):
+    global fails
+    print(("OK  " if cond else "LỖI ") + name, "" if cond else info)
+    fails += not cond
+
+A = agents.load_all()
+for n, a in A.items():
+    miss = [k for k in ("model", "thinking", "max_output_tokens", "timeout_s", "google_search", "json_output", "gioi_han_tu")
+            if k not in a]
+    check(f"{n}: config đủ trường", not miss, miss)
+    keys = a["output_schema"].get("required", [])
+    check(f"{n}: prompt nhắc đủ khóa đầu ra", all(f'"{k}"' in a["prompt"] for k in keys),
+          [k for k in keys if f'"{k}"' not in a["prompt"]])
+check("chỉ Vĩ mô bật Google Search", [n for n, a in A.items() if a["google_search"]] == ["macro"])
+check("bot dùng đúng prompt trong agents/", bot.PROMPTS == {n: a["prompt"] for n, a in A.items()})
+
+os.environ["GEMINI_MODEL_TA"] = "gemini-thu"; os.environ["AGENT_TIMEOUT"] = "9"; os.environ["GEMINI_THINKING"] = ""
+t = agents.load("ta")
+check("biến môi trường ghi đè config.json", t["model"] == "gemini-thu" and t["timeout_s"] == 9.0 and t["thinking"] == "", t)
+for k in ("GEMINI_MODEL_TA", "AGENT_TIMEOUT", "GEMINI_THINKING"):
+    os.environ.pop(k)
+
+for sym in ("FPT", "VCB", "HPG"):
+    code, d = api.to_contract(run_case.load_case(sym, live=False))
+    check(f"{sym}: ca thử có dữ liệu", code == 200 and d["fa"]["quarters"] and "close" in d["ta"], code)
+    inp = agents.build_inputs(sym, d, "2026-12-07")
+    for n in ("fa", "macro", "ta"):
+        e = agents.validate(inp[n], A[n]["input_schema"])
+        check(f"{sym}: đầu vào {n} đúng schema", not e, e)
+
+good = {
+    "fa": {"nganh": "Ngân hàng", "diem_bctc": 7, "dinh_gia": "Rẻ", "diem_manh": ["NPL thấp"], "co_do": [], "tom_tat": "P/B 1.6"},
+    "macro": {"tac_dong": "Trung tính", "yeu_to": ["Lãi suất ổn định"], "tin_chinh": ["03/12: NHNN giữ lãi suất"], "rui_ro": "Tỷ giá"},
+    "ta": {"xu_huong": "Giảm", "dong_tien": "Ra", "rsi": 33.9, "entry": None, "sl": 48.5, "tp": [50.9, 53.1], "rr": "1:0", "tin_hieu": "Chờ"},
+    "cio": "📊 VCB – QUAN SÁT | Giá 49.65 | Tỷ trọng 0%\n🏢 a\n🌏 b\n📈 c\n🎯 d\n⚖️ e\n⚠️ f",
+}
+for n, v in good.items():
+    e = agents.validate(v, A[n]["output_schema"])
+    check(f"{n}: mẫu đúng qua schema", not e, e)
+bad = agents.validate({"xu_huong": "Tăng mạnh", "dong_tien": "Vào", "entry": [1, 2, 3], "sl": "x", "tp": [], "rr": 2, "tin_hieu": ""},
+                      A["ta"]["output_schema"])
+check("ta: mẫu sai bị bắt (enum, số mục, kiểu)", len(bad) == 3, bad)
+check("cio: thiếu dòng bị bắt", agents.validate("📊 X\n🏢 a", A["cio"]["output_schema"]) != [])
+check("fa: thiếu khóa bị bắt", any("diem_bctc" in x for x in agents.validate({"nganh": "x"}, A["fa"]["output_schema"])))
+check("kỳ vọng: VCB TA phải Giảm", run_case.expect_check("VCB", "ta", {"xu_huong": "Tăng", "entry": [1, 2]}) != []
+      and run_case.expect_check("VCB", "ta", good["ta"]) == [])
+check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 VCB – MUA | Giá") != [])
+
+# Chạy run_case end-to-end với Gemini giả
+def fake(url, body, headers=None, timeout=10):
+    a = next(k for k, v in bot.PROMPTS.items() if v == body["systemInstruction"]["parts"][0]["text"])
+    txt = good[a] if a == "cio" else json.dumps(good[a], ensure_ascii=False)
+    return 200, {"candidates": [{"content": {"parts": [{"text": txt}]}}]}
+bot._post_json = fake
+run_case.out.clear()
+rc = run_case.main(["all", "VCB"])
+log = "\n".join(run_case.out)
+check("run_case all chạy đủ 4 agent", rc == 0 and log.count("✅ đúng schema") == 4 and "⚠️ lệch" not in log, log[-600:])
+
+print("XONG," if not fails else f"{fails} LỖI,", "đã test", "agents/")
+sys.exit(1 if fails else 0)

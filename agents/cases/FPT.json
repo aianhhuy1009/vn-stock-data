@@ -1,0 +1,121 @@
+{
+ "symbol": "FPT",
+ "icb": {
+  "l2": "Công nghệ Thông tin"
+ },
+ "sector_type": "non_bank",
+ "company": {
+  "exchange": "HOSE",
+  "name": "Công ty Cổ phần FPT"
+ },
+ "vci_view": {
+  "rating": "BUY",
+  "target": 64.4,
+  "as_of": "23-Nov-26"
+ },
+ "valuation": {
+  "period": "2026Q3",
+  "pe": 8.54,
+  "pb": 2.06,
+  "ps": 1.46,
+  "ev_ebitda": 8.86,
+  "roe_pct": 26.02,
+  "roa_pct": 13.46,
+  "mcap_bn": 88252.0,
+  "de": 0.71,
+  "net_margin_pct": 17.88,
+  "current_ratio": 1.65,
+  "pe_5y_avg": 19.12,
+  "pe_5y_n": 20,
+  "pb_5y_avg": 4.82,
+  "pb_5y_n": 20
+ },
+ "fin": {
+  "unit": "ty_dong",
+  "quarters": [
+   {
+    "p": "2026Q3",
+    "rev": 13754.0,
+    "npat": 2723.0,
+    "gm_pct": 31.0,
+    "rev_yoy": -20.1,
+    "npat_yoy": 11.8,
+    "assets": 75329.0,
+    "equity": 44039.0,
+    "debt": 16596.0
+   },
+   {
+    "p": "2026Q2",
+    "rev": 13789.0,
+    "npat": 2568.0,
+    "gm_pct": 31.0,
+    "rev_yoy": -17.1,
+    "npat_yoy": 13.7
+   },
+   {
+    "p": "2026Q1",
+    "rev": 12480.0,
+    "npat": 2487.0,
+    "gm_pct": 34.0,
+    "rev_yoy": -22.3,
+    "npat_yoy": 14.4
+   },
+   {
+    "p": "2025Q4",
+    "rev": 20225.0,
+    "npat": 2510.0,
+    "gm_pct": 34.8,
+    "rev_yoy": 14.9,
+    "npat_yoy": 19.8
+   },
+   {
+    "p": "2025Q3",
+    "rev": 17205.0,
+    "npat": 2435.0,
+    "gm_pct": 37.9,
+    "rev_yoy": 8.2,
+    "npat_yoy": 16.6
+   },
+   {
+    "p": "2025Q2",
+    "rev": 16625.0,
+    "npat": 2257.0,
+    "gm_pct": 36.2,
+    "rev_yoy": 9.0,
+    "npat_yoy": 20.4
+   }
+  ],
+  "npat_ttm": 10288.0
+ },
+ "ta": {
+  "date": "2026-12-07",
+  "close": 47.25,
+  "chg_1d_pct": 0.96,
+  "chg_20d_pct": -4.85,
+  "ema9": 46.11,
+  "wma45": 48.58,
+  "ema9_slope_5d_pct": 0.84,
+  "cross_5d": null,
+  "rsi14": 46.1,
+  "vol": 11991700,
+  "vol_ma20": 12779291,
+  "vol_ratio": 0.94,
+  "high_52w": 95.28,
+  "low_52w": 43.06,
+  "support": [
+   46.63,
+   44.1
+  ],
+  "resistance": [
+   47.65,
+   48.44
+  ],
+  "trend": "di_ngang"
+ },
+ "meta": {
+  "src": "VCI",
+  "api": "vci",
+  "price_unit": "nghin_dong",
+  "ms": 2469
+ }
+}

@@ -1,0 +1,120 @@
+{
+ "symbol": "HPG",
+ "icb": {
+  "l2": "Tài nguyên Cơ bản"
+ },
+ "sector_type": "non_bank",
+ "company": {
+  "exchange": "HOSE",
+  "name": "Công ty Cổ phần Tập đoàn Hòa Phát"
+ },
+ "vci_view": {
+  "rating": "BUY",
+  "target": 33.0,
+  "as_of": "18-Nov-26"
+ },
+ "valuation": {
+  "period": "2026Q3",
+  "pe": 6.15,
+  "pb": 1.13,
+  "ps": 0.78,
+  "ev_ebitda": 6.36,
+  "roe_pct": 19.69,
+  "roa_pct": 10.17,
+  "mcap_bn": 168859.0,
+  "de": 0.9,
+  "net_margin_pct": 12.77,
+  "current_ratio": 1.11,
+  "pe_5y_avg": 16.51,
+  "pe_5y_n": 18,
+  "pb_5y_avg": 1.61,
+  "pb_5y_n": 20
+ },
+ "fin": {
+  "unit": "ty_dong",
+  "quarters": [
+   {
+    "p": "2026Q3",
+    "rev": 62214.0,
+    "npat": 8217.0,
+    "gm_pct": 19.2,
+    "rev_yoy": 70.9,
+    "npat_yoy": 106.0,
+    "assets": 283450.0,
+    "equity": 149568.0,
+    "debt": 105737.0
+   },
+   {
+    "p": "2026Q2",
+    "rev": 55159.0,
+    "npat": 6371.0,
+    "gm_pct": 19.0,
+    "rev_yoy": 53.6,
+    "npat_yoy": 49.7
+   },
+   {
+    "p": "2026Q1",
+    "rev": 52901.0,
+    "npat": 8994.0,
+    "gm_pct": 15.8,
+    "rev_yoy": 40.6,
+    "npat_yoy": 168.9
+   },
+   {
+    "p": "2025Q4",
+    "rev": 46176.0,
+    "npat": 3864.0,
+    "gm_pct": 13.9,
+    "rev_yoy": 33.9,
+    "npat_yoy": 37.6
+   },
+   {
+    "p": "2025Q3",
+    "rev": 36407.0,
+    "npat": 3988.0,
+    "gm_pct": 16.7,
+    "rev_yoy": 7.2,
+    "npat_yoy": 31.9
+   },
+   {
+    "p": "2025Q2",
+    "rev": 35911.0,
+    "npat": 4256.0,
+    "gm_pct": 18.4,
+    "rev_yoy": -9.2,
+    "npat_yoy": 28.2
+   }
+  ],
+  "npat_ttm": 27446.0
+ },
+ "ta": {
+  "date": "2026-12-07",
+  "close": 20.1,
+  "chg_1d_pct": 0.5,
+  "chg_20d_pct": -5.19,
+  "ema9": 20.14,
+  "wma45": 20.6,
+  "ema9_slope_5d_pct": -0.48,
+  "cross_5d": null,
+  "rsi14": 43.2,
+  "vol": 11587900,
+  "vol_ma20": 14830725,
+  "vol_ratio": 0.78,
+  "high_52w": 26.51,
+  "low_52w": 19.6,
+  "support": [
+   19.73
+  ],
+  "resistance": [
+   20.98,
+   21.8
+  ],
+  "trend": "giam"
+ },
+ "meta": {
+  "src": "VCI",
+  "api": "vci",
+  "price_unit": "nghin_dong",
+  "ms": 1987
+ }
+}

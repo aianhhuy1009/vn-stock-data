@@ -1,16 +1,19 @@
 # Bot phân tích cổ phiếu VN + tầng dữ liệu
 
-## Bot Telegram (miễn phí, không cần n8n)
+## Bot Telegram (không cần n8n)
 
 `bot.py` chạy ngay trong dịch vụ `api.py` trên Render: Telegram gửi tin tới webhook, bot lấy dữ liệu (0 token),
-gọi 3 agent Gemini song song (FA, Vĩ mô + Google Search, Kỹ thuật), rồi agent CIO (Gemini) viết báo cáo tối đa 220 từ.
+gọi 3 agent song song (FA, Vĩ mô + tìm tin, Kỹ thuật), rồi agent CIO viết báo cáo tối đa 220 từ.
+Có `ANTHROPIC_API_KEY` thì dùng Claude (Haiku 5.5 cho 3 agent, Sonnet 5.5 cho CIO, Vĩ mô tìm tin bằng web search của Claude);
+agent nào lỗi hoặc hết credit thì tự chạy lại bằng Gemini. Không có khóa Claude thì chạy toàn Gemini như cũ.
 
 Bật bot: trên Render, vào dịch vụ > Environment, thêm 3 biến rồi Save (Render tự deploy lại):
 
 | Biến | Lấy ở đâu |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | @BotFather > /newbot |
-| `GEMINI_API_KEY` | aistudio.google.com/apikey |
+| `ANTHROPIC_API_KEY` | platform.claude.com > API keys (trả trước, nạp tối thiểu 5 USD) |
+| `GEMINI_API_KEY` | aistudio.google.com/apikey (dự phòng; cần ít nhất 1 trong 2 khóa) |
 | `ALLOWED_CHAT_IDS` | Để trống lúc đầu, nhắn bất kỳ cho bot, bot trả về chat id của bạn, điền vào đây |
 
 Webhook tự đăng ký khi khởi động (dùng `RENDER_EXTERNAL_URL`). Đường dẫn và secret suy ra từ token.
@@ -20,7 +23,10 @@ Webhook tự đăng ký khi khởi động (dùng `RENDER_EXTERNAL_URL`). Đư�
 `AGENT_TIMEOUT` (12 giây), `CIO_TIMEOUT` (15 giây), `MAX_WORDS` (220), `SHOW_TIMING` (true).
 Mỗi báo cáo tốn 4 lượt gọi Gemini. Nhắn `/kiemtra` cho bot để xem model nào khóa API của bạn dùng được.
 Đổi tài khoản Gemini: tạo khóa mới ở aistudio.google.com/apikey bằng tài khoản kia, dán vào `GEMINI_API_KEY` trên Render, Save. Hạn mức thật của khóa API xem ở aistudio.google.com/rate-limit.
-Prompt 4 agent nằm trong `prompts/`. Test giả lập: `python test_bot.py`.
+Claude: `LLM_PROVIDER` (`auto` mặc định, `claude` = không lùi về Gemini, `gemini` = tắt Claude), `CLAUDE_MODEL_FA/_MACRO/_TA/_CIO`
+(mặc định `claude-haiku-5-5`, CIO `claude-sonnet-5-5`; đặt CIO thành `claude-haiku-5-5` để rẻ hơn), `CLAUDE_EFFORT` (`low`),
+`CLAUDE_SEARCH_MAX_USES` (2 lượt tìm/báo cáo, 0,01 USD/lượt), `CLAUDE_TIMEOUT_MACRO` (20 giây vì có tìm tin). Ước tính khoảng 0,03 đến 0,05 USD/báo cáo.
+Mỗi agent là một thư mục riêng trong `agents/` (prompt, thông số, schema vào/ra), xem bảng thông số ở `agents/README.md`. Chạy thử từng agent với dữ liệu thật: Actions > "Chạy thử agent". Test giả lập: `python test_bot.py`, `python test_agents.py`.
 
 ## Tầng dữ liệu (0 token)
 

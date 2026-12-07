@@ -1,0 +1,22 @@
+{
+  "ten": "Vĩ mô & Tin tức",
+  "vai_tro": "Tác động lãi suất, tỷ giá, hàng hóa và tin 30 ngày lên ngành/mã",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "temperature": null,
+  "max_output_tokens": 4096,
+  "timeout_s": 12,
+  "google_search": true,
+  "json_output": true,
+  "gioi_han_tu": 120,
+  "claude_model": "claude-haiku-5-5",
+  "claude_effort": "low",
+  "claude_max_tokens": 6000,
+  "claude_search_max_uses": 2,
+  "claude_timeout_s": 20,
+  "env": {
+    "model": "GEMINI_MODEL_MACRO",
+    "timeout_s": "AGENT_TIMEOUT",
+    "thinking": "GEMINI_THINKING"
+  }
+}

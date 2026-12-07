@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "required": [
+    "nganh",
+    "diem_bctc",
+    "dinh_gia",
+    "diem_manh",
+    "co_do",
+    "tom_tat"
+  ],
+  "maxWords": 120,
+  "properties": {
+    "nganh": {
+      "type": "string"
+    },
+    "diem_bctc": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "dinh_gia": {
+      "type": "string",
+      "enum": [
+        "Rẻ",
+        "Hợp lý",
+        "Đắt"
+      ]
+    },
+    "diem_manh": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "maxWords": 25
+      }
+    },
+    "co_do": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxWords": 25
+      }
+    },
+    "tom_tat": {
+      "type": "string",
+      "maxWords": 25
+    }
+  }
+}

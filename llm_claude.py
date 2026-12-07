@@ -1,0 +1,139 @@
+"""
+Gọi Claude (Anthropic API) cho 4 agent. Trả về cùng dạng với bot.gemini():
+  {"ok": bool, "json"|"text": ..., "error": str, "ms": int, "quota"?: bool, "provider": "claude", "model": str}
+Không bao giờ ném lỗi, để bot.py tự lùi về Gemini khi Claude lỗi.
+
+Cấu hình mỗi agent đọc từ agents/<ten>/config.json (khóa claude_*), biến môi trường ghi đè:
+  ANTHROPIC_API_KEY                      khóa API (console: platform.claude.com)
+  CLAUDE_MODEL_FA / _MACRO / _TA / _CIO  model (mặc định Haiku 5.5, CIO Sonnet 5.5)
+  CLAUDE_EFFORT                          low | medium | high (mặc định low: nhanh, ít token)
+  CLAUDE_SEARCH_MAX_USES                 số lượt web search tối đa của agent Vĩ mô (mặc định 2, $0.01/lượt)
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+
+try:
+    import anthropic
+except ImportError:  # chưa cài: bot vẫn chạy bằng Gemini
+    anthropic = None
+
+API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+DEFAULT_MODEL = {"fa": "claude-haiku-5-5", "macro": "claude-haiku-5-5",
+                 "ta": "claude-haiku-5-5", "cio": "claude-sonnet-5-5"}
+EFFORT = os.getenv("CLAUDE_EFFORT", "").strip()
+SEARCH_MAX_USES = int(os.getenv("CLAUDE_SEARCH_MAX_USES", "2"))
+# Sonnet 5.5 hỗ trợ fallback phía máy chủ khi bộ lọc an toàn từ chối (refusal)
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+FALLBACK_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
+
+_client = None
+
+
+def enabled() -> bool:
+    return bool(API_KEY and anthropic)
+
+
+def client():
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic(api_key=API_KEY, max_retries=1)
+    return _client
+
+
+def model_for(agent: str, cfg: dict) -> str:
+    return (os.getenv(f"CLAUDE_MODEL_{agent.upper()}", "").strip()
+            or cfg.get("claude_model") or DEFAULT_MODEL[agent])
+
+
+def _err_text(e: Exception) -> tuple[str, bool]:
+    """(thông báo ngắn tiếng Việt, có phải lỗi hạn mức/tiền không)."""
+    msg = str(getattr(e, "message", "") or e)
+    status = getattr(e, "status_code", None)
+    if "credit balance" in msg.lower():
+        return "hết credit Claude (nạp thêm ở platform.claude.com)", True
+    if status == 401:
+        return "ANTHROPIC_API_KEY sai hoặc đã bị thu hồi", False
+    if status == 429:
+        return "Claude giới hạn tốc độ (429)", True
+    if status in (500, 529) or "overloaded" in msg.lower():
+        return "Claude quá tải", False
+    if isinstance(e, anthropic.APITimeoutError) or "timed out" in msg.lower():
+        return "timeout", False
+    if isinstance(e, anthropic.APIConnectionError):
+        return "mất kết nối tới Claude", False
+    return (f"HTTP {status} " if status else "") + msg[:80], False
+
+
+def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, want_json: bool,
+         timeout: float, parse_json) -> dict:
+    t0 = time.time()
+    model = model_for(agent, cfg)
+    base = {"provider": "claude", "model": model}
+    if not enabled():
+        return {**base, "ok": False, "error": "chưa cài Claude", "ms": 0}
+    effort = EFFORT or cfg.get("claude_effort") or "low"
+    kw: dict = {
+        "model": model,
+        "max_tokens": int(cfg.get("claude_max_tokens") or 8000),
+        "system": prompt,
+        "messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False, default=str)}],
+        "output_config": {"effort": effort},
+    }
+    if search:
+        kw["tools"] = [{"type": "web_search_20260318", "name": "web_search",
+                        "max_uses": int(cfg.get("claude_search_max_uses") or SEARCH_MAX_USES),
+                        "user_location": {"type": "approximate", "country": "VN",
+                                          "timezone": "Asia/Ho_Chi_Minh"}}]
+    use_fallbacks = model in FALLBACK_MODELS
+    try:
+        c = client().with_options(timeout=timeout)
+        if use_fallbacks:
+            r = c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
+        else:
+            r = c.messages.create(**kw)
+        # Web search chạy vòng lặp phía máy chủ; nếu chạm giới hạn vòng thì tiếp tục 1 lần
+        if r.stop_reason == "pause_turn" and timeout - (time.time() - t0) > 4:
+            kw["messages"] = kw["messages"] + [{"role": "assistant", "content": r.content}]
+            c = client().with_options(timeout=max(3.0, timeout - (time.time() - t0)))
+            r = (c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
+                 if use_fallbacks else c.messages.create(**kw))
+    except Exception as e:  # noqa: BLE001
+        msg, quota = _err_text(e)
+        out = {**base, "ok": False, "error": msg, "ms": int((time.time() - t0) * 1000)}
+        if quota:
+            out["quota"] = True
+        return out
+    ms = int((time.time() - t0) * 1000)
+    if r.stop_reason == "refusal":
+        return {**base, "ok": False, "error": "Claude từ chối trả lời", "ms": ms}
+    text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
+    searches = getattr(getattr(r.usage, "server_tool_use", None), "web_search_requests", 0) or 0
+    u = r.usage
+    print(f"Bot: claude {agent} {getattr(r, 'model', model)} in={u.input_tokens} out={u.output_tokens} "
+          f"search={searches} stop={r.stop_reason} {ms}ms", flush=True)
+    if not want_json:
+        return {**base, "ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms}
+    j = parse_json(text)
+    if not j:
+        print(f"Bot: claude {agent} JSON lỗi (stop={r.stop_reason}): {text[:300]!r}", flush=True)
+        return {**base, "ok": False, "error": f"JSON lỗi ({r.stop_reason})", "ms": ms}
+    return {**base, "ok": True, "json": j, "ms": ms}
+
+
+def ping(model: str, search: bool = False) -> str:
+    """Cho lệnh /kiemtra: 1 lượt gọi rất ngắn."""
+    t0 = time.time()
+    kw: dict = {"model": model, "max_tokens": 1024, "output_config": {"effort": "low"},
+                "messages": [{"role": "user", "content": "Trả lời đúng 1 chữ: OK"}]}
+    tag = model + (" + web search" if search else "")
+    if search:
+        kw["tools"] = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 1}]
+        kw["messages"] = [{"role": "user", "content": "Tìm 1 tin về chỉ số VN-Index hôm nay, trả lời 1 câu."}]
+    try:
+        r = client().with_options(timeout=25).messages.create(**kw)
+    except Exception as e:  # noqa: BLE001
+        return f"❌ {tag}: {_err_text(e)[0]}"
+    return f"✅ {tag}: OK ({time.time() - t0:.1f}s)"

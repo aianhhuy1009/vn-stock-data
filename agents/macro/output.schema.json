@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "required": [
+    "tac_dong",
+    "yeu_to",
+    "tin_chinh",
+    "rui_ro"
+  ],
+  "maxWords": 100,
+  "properties": {
+    "tac_dong": {
+      "type": "string",
+      "enum": [
+        "Thuận lợi",
+        "Trung tính",
+        "Bất lợi"
+      ]
+    },
+    "yeu_to": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "maxWords": 20
+      }
+    },
+    "tin_chinh": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "pattern": "^\\d{1,2}/\\d{1,2}"
+      }
+    },
+    "rui_ro": {
+      "type": "string",
+      "maxWords": 20
+    }
+  }
+}

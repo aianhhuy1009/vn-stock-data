@@ -1,0 +1,41 @@
+name: Chạy thử agent
+
+# Tinh chỉnh trên điện thoại: sửa agents/<ten>/prompt.txt hoặc config.json trên GitHub,
+# rồi Actions > "Chạy thử agent" > Run workflow. Kết quả xem ở trang Summary của lần chạy.
+# Mỗi PR sửa agents/ cũng tự chạy. Cần secret ANTHROPIC_API_KEY (Claude) và/hoặc GEMINI_API_KEY (Settings > Secrets and variables > Actions). Không có thì chỉ in đầu vào.
+on:
+  pull_request:
+    paths: ["agents/**", "bot.py"]   # PR sửa agent: tự chạy cả chuỗi với 3 mã mẫu (12 lượt gọi Gemini)
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "Agent cần chạy (all = cả chuỗi tới CIO)"
+        type: choice
+        options: [all, fa, macro, ta]
+        default: all
+      symbols:
+        description: "Mã, cách nhau bằng dấu cách"
+        default: "FPT VCB HPG"
+      live:
+        description: "Lấy dữ liệu mới từ VCI (bỏ chọn = dùng bản chụp trong agents/cases)"
+        type: boolean
+        default: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Chạy agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AGENT: ${{ github.event.inputs.agent || 'all' }}
+          SYMBOLS: ${{ github.event.inputs.symbols || 'FPT VCB HPG' }}
+          LIVE: ${{ github.event.inputs.live == 'true' && '--live' || '' }}
+        run: python -m agents.run_case "$AGENT" $SYMBOLS $LIVE

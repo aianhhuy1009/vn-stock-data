@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "required": [
+    "ma",
+    "fa",
+    "vi_mo",
+    "ky_thuat",
+    "kiem_tra_ta",
+    "quyet_dinh"
+  ],
+  "properties": {
+    "ma": {
+      "type": "string"
+    },
+    "ten": {
+      "type": "string"
+    },
+    "san": {
+      "type": "string"
+    },
+    "gia": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "fa": {
+      "type": "object"
+    },
+    "vi_mo": {
+      "type": "object"
+    },
+    "ky_thuat": {
+      "type": "object"
+    },
+    "kiem_tra_ta": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "quyet_dinh": {
+      "type": "object",
+      "required": [
+        "hanh_dong",
+        "ty_trong",
+        "ly_do"
+      ]
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+ "symbol": "VCB",
+ "icb": {
+  "l2": "Ngân hàng"
+ },
+ "sector_type": "bank",
+ "company": {
+  "exchange": "HOSE",
+  "name": "Ngân hàng Thương mại Cổ phần Ngoại thương Việt Nam"
+ },
+ "vci_view": {
+  "rating": "BUY",
+  "target": 73.0,
+  "as_of": "17-Nov-26"
+ },
+ "valuation": {
+  "period": "2026Q3",
+  "pe": 9.98,
+  "pb": 1.64,
+  "ps": 4.51,
+  "roe_pct": 17.36,
+  "roa_pct": 1.61,
+  "mcap_bn": 416113.0,
+  "nim_pct": 2.9,
+  "cir_pct": 31.57,
+  "casa_pct": 33.07,
+  "npl_pct": 0.71,
+  "llr_pct": 243.17,
+  "pe_5y_avg": 14.99,
+  "pe_5y_n": 20,
+  "pb_5y_avg": 2.8,
+  "pb_5y_n": 20
+ },
+ "fin": {
+  "unit": "ty_dong",
+  "quarters": [
+   {
+    "p": "2026Q3",
+    "rev": 25431.0,
+    "npat": 9033.0,
+    "provision": -6184.0,
+    "nii": 20386.0,
+    "cfo": -49548.0,
+    "rev_yoy": 40.9,
+    "npat_yoy": 0.1,
+    "assets": 2682409.0,
+    "equity": 253761.0
+   },
+   {
+    "p": "2026Q2",
+    "rev": 26372.0,
+    "npat": 14542.0,
+    "provision": -503.0,
+    "nii": 19142.0,
+    "cfo": 95598.0,
+    "rev_yoy": 47.6,
+    "npat_yoy": 64.7
+   },
+   {
+    "p": "2026Q1",
+    "rev": 21180.0,
+    "npat": 9457.0,
+    "provision": -2493.0,
+    "nii": 17651.0,
+    "cfo": 35398.0,
+    "rev_yoy": 22.7,
+    "npat_yoy": 8.7
+   },
+   {
+    "p": "2025Q4",
+    "rev": 19329.0,
+    "npat": 8663.0,
+    "provision": -859.0,
+    "nii": 16273.0,
+    "cfo": 9947.0,
+    "rev_yoy": 9.1,
+    "npat_yoy": 1.1
+   },
+   {
+    "p": "2025Q3",
+    "rev": 18052.0,
+    "npat": 9020.0,
+    "provision": -776.0,
+    "nii": 14657.0,
+    "cfo": 81547.0,
+    "rev_yoy": 7.2,
+    "npat_yoy": 5.3
+   },
+   {
+    "p": "2025Q2",
+    "rev": 17868.0,
+    "npat": 8832.0,
+    "provision": -810.0,
+    "nii": 14160.0,
+    "cfo": 37917.0,
+    "rev_yoy": 6.7,
+    "npat_yoy": 8.8
+   }
+  ],
+  "npat_ttm": 41695.0,
+  "cfo_ttm": 91395.0,
+  "cfo_to_npat": 2.19
+ },
+ "ta": {
+  "date": "2026-12-07",
+  "close": 49.65,
+  "chg_1d_pct": -0.3,
+  "chg_20d_pct": -7.37,
+  "ema9": 49.9,
+  "wma45": 52.37,
+  "ema9_slope_5d_pct": -0.99,
+  "cross_5d": null,
+  "rsi14": 33.9,
+  "vol": 3345600,
+  "vol_ma20": 3757010,
+  "vol_ratio": 0.89,
+  "high_20d": 54.7,
+  "low_20d": 48.95,
+  "high_60d": 61.0,
+  "low_60d": 48.95,
+  "high_52w": 78.15,
+  "low_52w": 48.95,
+  "support": [
+   48.95
+  ],
+  "resistance": [
+   50.9,
+   53.08
+  ],
+  "trend": "giam"
+ },
+ "meta": {
+  "src": "VCI",
+  "api": "vci",
+  "price_unit": "nghin_dong",
+  "ms": 1767
+ }
+}

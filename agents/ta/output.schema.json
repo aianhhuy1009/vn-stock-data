@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "required": [
+    "xu_huong",
+    "dong_tien",
+    "entry",
+    "sl",
+    "tp",
+    "tin_hieu"
+  ],
+  "maxWords": 100,
+  "properties": {
+    "xu_huong": {
+      "type": "string",
+      "enum": [
+        "Tăng",
+        "Đi ngang",
+        "Giảm"
+      ]
+    },
+    "dong_tien": {
+      "type": "string",
+      "enum": [
+        "Vào",
+        "Trung tính",
+        "Ra"
+      ]
+    },
+    "rsi": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "entry": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "sl": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "tp": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "rr": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "tin_hieu": {
+      "type": "string",
+      "maxWords": 25
+    }
+  }
+}

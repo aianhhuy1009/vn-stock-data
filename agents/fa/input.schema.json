@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "required": [
+    "ma",
+    "bctc",
+    "dinh_gia"
+  ],
+  "properties": {
+    "ma": {
+      "type": "string"
+    },
+    "san": {
+      "type": "string"
+    },
+    "ten": {
+      "type": "string"
+    },
+    "nganh": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "loai": {
+      "type": "string",
+      "enum": [
+        "bank",
+        "non_bank"
+      ]
+    },
+    "gia": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "bctc": {
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "npat_ttm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "dinh_gia": {
+      "type": "object"
+    },
+    "cfo_ttm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "cfo_to_npat": {
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  }
+}

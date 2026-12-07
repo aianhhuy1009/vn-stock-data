@@ -69,6 +69,7 @@ def _req(url: str, body: dict | None = None, timeout: float = 8.0, retries: int 
 
 class VCIBackend:
     mode = "vci"
+    ratio_fraction = True  # roe, npl... trả dạng phân số
 
     def __init__(self, symbol: str):
         self.symbol = symbol.upper()
@@ -126,6 +127,10 @@ class VCIBackend:
         # VCI trả 0 cho chỉ số không áp dụng (VD CAR, CASA ở công ty thường): coi là trống
         num = [c for c in df.columns if c not in ("Năm", "Kỳ")]
         df[num] = df[num].apply(pd.to_numeric, errors="coerce").replace(0, float("nan"))
+        # VCI để dấu âm cho CIR và tỷ lệ bao phủ nợ xấu: lấy trị tuyệt đối
+        for c in ("CIR", "Bao phủ nợ xấu"):
+            if c in df.columns:
+                df[c] = df[c].abs()
         return df
 
     # --- BCTC --------------------------------------------------------------

@@ -271,8 +271,9 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
                      ("attributable to parent",), ("loi nhuan sau thue",), ("net profit",),
                      ("net income",), exclude=("tang truong", "growth", "%"))
     gp_c = None if bank else _find_col(inc, ("loi nhuan gop",), ("gross profit",))
-    pv_c = _find_col(inc, ("du phong ton that tin dung",), ("du phong rui ro tin dung",),
-                     ("chi phi du phong",), ("provision",)) if bank else None
+    pv_c = _find_col(inc, ("trich lap du phong",), ("du phong ton that tin dung",),
+                     ("du phong rui ro tin dung",), ("chi phi du phong",), ("provision",),
+                     exclude=("truoc khi", "before")) if bank else None
     nii = _to_bn(inc[nii_c]) if bank and nii_c else None
 
     rev = _to_bn(inc[rev_c]) if rev_c else None
@@ -327,7 +328,8 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool) -
     return out
 
 
-def valuation(rt: pd.DataFrame | None, bank: bool) -> dict:
+def valuation(rt: pd.DataFrame | None, bank: bool, frac: bool = False) -> dict:
+    """frac=True: nguồn trả tỷ lệ dạng phân số (0.26 = 26%), luôn nhân 100."""
     if rt is None or rt.empty:
         return {}
     r = _prep_fin(rt).iloc[0]
@@ -337,6 +339,8 @@ def valuation(rt: pd.DataFrame | None, bank: bool) -> dict:
         c = _find_col(df1, *pats)
         if not c or _num(r[c], 6) in (None, 0):
             return None
+        if pct and frac:
+            return _num(float(r[c]) * 100, 2)
         return _to_pct(r[c]) if pct else _num(r[c], nd)
 
     out = {
@@ -498,7 +502,7 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
         "sector_type": "bank" if bank else "non_bank",
         "company": company_info(pf),
         "vci_view": vci_view(pf),
-        "valuation": {**valuation(res.get("rt"), bank), **valuation_hist(res.get("rt"))},
+        "valuation": {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))},
         "fin": financials(res.get("inc"), res.get("bal"), bank),
         "ta": _safe_ta(res.get("px")),
         "meta": {"src": SOURCE, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",

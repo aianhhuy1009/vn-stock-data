@@ -285,28 +285,77 @@ def check_budget(mode: str) -> None:
                                       "Báo cáo đã có trong ngày vẫn xem được.")
 
 
+# Phiên bản code trong khóa đệm (08/12): triển khai bản mới thì báo cáo cũ trong ngày không được dùng lại.
+# Render tự đặt RENDER_GIT_COMMIT cho mỗi lần triển khai.
+VER = (os.getenv("RENDER_GIT_COMMIT") or "dev")[:7]
+
+
+def _phien(d: dict) -> dict:
+    return {"date": (d.get("price") or {}).get("date"),
+            "dang_gd": bool((d.get("ta") or {}).get("phien_dang_giao_dich"))}
+
+
+def con_moi(hit: dict, d: dict | None) -> bool:
+    """Báo cáo trong đệm còn dùng được: cùng phiên giá với dữ liệu hiện tại, và không phải bản làm
+    trong phiên đang giao dịch khi phiên đã đóng cửa. Không lấy được dữ liệu thì vẫn dùng đệm."""
+    if not d:
+        return True
+    cu, moi = hit.get("_phien") or {}, _phien(d)
+    if not cu.get("date") or not moi.get("date"):
+        return True
+    return cu["date"] == moi["date"] and not (cu.get("dang_gd") and not moi["dang_gd"])
+
+
 def report(sym: str, mode: str, user: str, ip: str) -> dict:
     d0 = store.today()
+    k0 = f"rep:{d0}:{VER}"
     uk, ik = f"u:{d0}:{user}", f"ip:{d0}:{_ip_key(ip)}"
     if store.incr(f"{uk}:view", 1, 2 * 86400) > VIEW_PER_DAY:
         raise Deny(429, "VIEW_LIMIT", "Bạn đã xem quá nhiều lượt hôm nay. Mai quay lại nhé!")
+    data: dict = {}
+
+    def du_lieu():
+        """Dữ liệu (không tốn AI, api có đệm 10 phút), lấy 1 lần cho cả kiểm tra đệm và làm báo cáo."""
+        if "d" not in data:
+            import api
+            data["code"], data["d"] = api.analyze(sym)
+        return data["code"], data["d"]
+
+    def hop_le(x):
+        if not x:
+            return None
+        code, d = du_lieu()
+        if con_moi(x, d if code == 200 else None):
+            return x
+        data.setdefault("cu", x)  # bản cũ: chỉ trả khi không làm được bản mới (hết lượt, ngân sách, AI lỗi)
+        return None
 
     def cached():
-        deep = store.get_json(f"rep:{d0}:deep:{sym}")
+        deep = hop_le(store.get_json(f"{k0}:deep:{sym}"))
         if deep:
             return deep          # bản sâu có đủ mọi thứ của bản ngắn
-        return store.get_json(f"rep:{d0}:short:{sym}") if mode == "short" else None
+        return hop_le(store.get_json(f"{k0}:short:{sym}")) if mode == "short" else None
 
     hit = cached()
     if hit:
         return {**public(hit), "cached": True}
+    try:
+        return _lam_moi(sym, mode, user, uk, ik, k0, cached, hop_le, du_lieu)
+    except Deny as e:
+        if data.get("cu") and e.code in (429, 502, 503):
+            return {**public(data["cu"]), "cached": True, "outdated": True,
+                    "outdated_note": "Báo cáo này làm trên dữ liệu phiên trước. " + e.msg}
+        raise
+
+
+def _lam_moi(sym, mode, user, uk, ik, k0, cached, hop_le, du_lieu) -> dict:
     with _locks_guard:
         lock = _locks.setdefault(f"{sym}", threading.Lock())
     with lock:  # 2 người hỏi cùng mã: người sau dùng đệm, không gọi AI lần 2
         hit = cached()
         if hit:
             return {**public(hit), "cached": True}
-        base = store.get_json(f"rep:{d0}:short:{sym}") if mode == "deep" else None
+        base = hop_le(store.get_json(f"{k0}:short:{sym}")) if mode == "deep" else None
         need = "deep" if mode == "deep" else "short"
         est = (EST["deep"] - EST["short"]) if base else EST[need]
         # kiểm tra lượt trước khi tốn tiền
@@ -323,8 +372,7 @@ def report(sym: str, mode: str, user: str, ip: str) -> dict:
         store.add_spend(est, "web")
         spent = 0.0
         try:
-            import api
-            code, d = api.analyze(sym)
+            code, d = du_lieu()
             if code == 404:
                 raise Deny(404, "SYMBOL_NOT_FOUND", f"Không tìm thấy mã {sym} trên HOSE/HNX/UPCOM.")
             if code != 200:
@@ -337,7 +385,9 @@ def report(sym: str, mode: str, user: str, ip: str) -> dict:
                     raise Deny(503, rep.get("error", "AI_ERROR"), rep.get("message", "AI đang lỗi, thử lại sau."))
                 rep["generated_at"] = datetime.now(store.VN_TZ).strftime("%H:%M %d/%m/%Y")
                 rep["mode"] = "short"
-                store.set_json(f"rep:{d0}:short:{sym}", public(rep) | {"_explain_in": rep["_explain_in"]},
+                rep["_phien"] = _phien(d)
+                store.set_json(f"{k0}:short:{sym}", public(rep) | {"_explain_in": rep["_explain_in"],
+                                                                   "_phien": rep["_phien"]},
                                store.secs_to_midnight())
             if mode == "deep":
                 rep, usd = add_deep(rep)
@@ -345,7 +395,8 @@ def report(sym: str, mode: str, user: str, ip: str) -> dict:
                 rep["cost_usd"] = round(rep.get("cost_usd", 0.0) + usd, 5)
                 rep["mode"] = "deep"
                 if rep.get("explain"):
-                    store.set_json(f"rep:{d0}:deep:{sym}", public(rep), store.secs_to_midnight())
+                    store.set_json(f"{k0}:deep:{sym}", public(rep) | {"_phien": rep.get("_phien") or _phien(d)},
+                                   store.secs_to_midnight())
         finally:
             store.add_spend(spent - est, "web")  # trả lại phần giữ chỗ, chỉ tính chi phí thật
         store.incr(f"{uk}:new", 1, 2 * 86400)

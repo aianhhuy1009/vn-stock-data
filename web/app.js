@@ -137,8 +137,9 @@
         <div class="counts">${counts}</div>
         <div class="warnbar">⚠️ <b>Không phải khuyến nghị đầu tư.</b> Chỉ để tham khảo, học cách đọc cổ phiếu.</div>
         <div class="meta"><span class="chip">${r.mode === "deep" ? "Chuyên sâu" : "Báo cáo nhanh"}</span>
-          <span class="chip">Lúc ${esc(r.generated_at || "")}</span>${r.cached ? '<span class="chip">Đã có sẵn trong ngày</span>' : ""}
+          <span class="chip">Lúc ${esc(r.generated_at || "")}</span>${r.cached ? '<span class="chip">Đã có sẵn trong ngày</span>' : ""}${r.price && r.price.date ? `<span class="chip">Giá phiên ${esc(r.price.date)}</span>` : ""}
           ${r.cost_usd !== undefined ? `<span class="chip">Chi phí AI ~${fmt(r.cost_usd, 3)} USD</span>` : ""}</div>
+        ${r.outdated ? `<p class="note">⚠️ ${esc(r.outdated_note || "Báo cáo làm trên dữ liệu phiên trước.")}</p>` : ""}
         ${r.missing && r.missing.length ? `<p class="note">Thiếu: ${esc(r.missing.join("; "))}</p>` : ""}
       </section>
       <nav class="tabs" role="tablist">${tabs.map(([k, t], i) => `<button role="tab" data-tab="${k}" aria-selected="${i === 0}">${t}</button>`).join("")}</nav>

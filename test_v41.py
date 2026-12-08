@@ -529,6 +529,8 @@ check("vòng 3: tin liên quan Thấp không tính",
       _tc([T1, {"ngay": "2026-12-05", "nguon": "VnE", "tieu_de": "Giá vàng tăng", "url": "https://vne.vn/c", "lien_quan": "Thấp"}])["so_tin_hop_le"] == 1)
 check("vòng 3: hai tin độc lập -> tính 2", _tc(TIN)["so_tin_hop_le"] == 2)
 check("vòng 3: BĐS ghi rõ phạm vi chưa gồm tồn kho, người mua trả trước", "tồn kho" in (fre["pham_vi_chua_gom"] or ""))
+check("vòng 3 gđ2: dòng cuối báo cáo BĐS có ghi chú phạm vi",
+      any(x.startswith("🏗") for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fre["pham_vi_chua_gom"]]}})))
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

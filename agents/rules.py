@@ -104,6 +104,9 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
         out.append(f"💰 Chạm SL: lỗ dự kiến ~{nh['lo_du_kien_pct']:g}% tài khoản (giá có thể gap qua SL)")
     if qd.get("nguoi_dang_giu"):
         out.append("👤 <i>" + qd["nguoi_dang_giu"] + "</i>")
+    pv = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith("Phân tích BĐS")]
+    if pv:
+        out.append("🏗 <i>" + html.escape(pv[0], quote=False) + "</i>")
     moc = (kq or {}).get("moc_du_lieu") or {}
     if moc:
         phan = []

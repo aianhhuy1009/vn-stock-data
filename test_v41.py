@@ -554,5 +554,8 @@ check("vòng 5: dòng 🚪 do Python in: điều kiện đã xảy ra đứng tr
       "Rà soát luận điểm khi:</b> đóng cửa dưới hỗ trợ lớn 19.6 (Cảnh báo, cần đánh giá lại" in d5
       and "hoát" not in d5 and "8,217" not in d5, d5)
 
+check("vòng 5: chữ 'thoát' ở dòng khác cũng bị thay ('dòng tiền thoát' -> 'dòng tiền ra')",
+      "hoát" not in rules.sua_cio("📊 X\n• Đóng cửa dưới hỗ trợ 19.6 (kèm dòng tiền thoát/phân phối).", qd5) )
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

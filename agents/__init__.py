@@ -81,9 +81,14 @@ def ky_thuat_code(d: dict) -> dict:
     if "close" not in kt:
         return {"loi": "không có giá"}
     hop_le, loai = [], []
+    vsa = kt.get("vsa") or {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu", "xac_nhan": False}
+    # VSA do Python đọc. Chỉ khi phân phối ĐÃ XÁC NHẬN thì Python loại phương án mua; AI không loại.
+    phan_phoi = vsa.get("goi_y") == ta_engine.VSA_GIAM and vsa.get("xac_nhan")
     for pa in ta_engine.phuong_an(kt):
         t, chk = rules.ke_hoach({"entry": pa["entry"], "sl": pa["sl"]}, kt)
-        if chk and chk["dat_sl"] and chk["dat_rr"] and chk["dat_entry"]:
+        if phan_phoi:
+            loai.append({"id": pa["id"], "loai": pa["loai"], "ly_do": "VSA phân phối đã xác nhận (Python)"})
+        elif chk and chk["dat_sl"] and chk["dat_rr"] and chk["dat_entry"]:
             hop_le.append({**pa, "tp": t.get("tp"), "rr": t.get("rr"), "sl_pct": chk["sl_pct"]})
         else:
             loai.append({"id": pa["id"], "loai": pa["loai"],
@@ -91,7 +96,7 @@ def ky_thuat_code(d: dict) -> dict:
                          f"SL {chk['sl_pct']}%, R:R {chk['rr']}, vùng {chk['entry_rong_pct']}%"})
     hop_le.sort(key=lambda x: -float(str(x["rr"]).split(":")[-1]))
     return {"xu_huong": ta_engine.xu_huong(kt), "dong_tien": ta_engine.dong_tien(kt), "rsi": kt.get("rsi14"),
-            "vsa": kt.get("vsa") or {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu"},
+            "vsa": {**vsa, "vi_tri": ta_engine.vi_tri(kt)},
             "phuong_an": hop_le, "phuong_an_bi_loai": loai, **ta_engine.vung_cho(kt)}
 
 
@@ -105,8 +110,15 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
     out.update(xu_huong=code["xu_huong"], dong_tien=code["dong_tien"], rsi=code["rsi"],
                vung_cho=code.get("vung_cho"), moc_ky_thuat=code.get("moc_ky_thuat"))
     ids = {p["id"]: p for p in code["phuong_an"]}
-    chon = ta.get("phuong_an") if not ai_loi else (code["phuong_an"][0]["id"] if code["phuong_an"] else None)
+    mac_dinh = code["phuong_an"][0]["id"] if code["phuong_an"] else None
+    # AI lỗi hoặc để trống (null) khi có phương án hợp lệ: dùng phương án mặc định của Python
+    # (R:R cao nhất), để quyết định không phụ thuộc cách AI đọc VSA. AI ghi id KHÔNG tồn tại thì
+    # không mua (tránh làm theo một mức giá AI tự bịa).
+    chon = mac_dinh if ai_loi or ta.get("phuong_an") is None else ta.get("phuong_an")
     pa = ids.get(chon)
+    if not ai_loi and ta.get("vsa"):
+        out["vsa_ai"] = ta.get("vsa")  # chỉ để diễn giải
+    out["vsa"] = code["vsa"].get("goi_y")
     if pa:
         out.update(entry=pa["entry"], sl=pa["sl"], tp=pa["tp"], rr=pa["rr"], phuong_an=pa["id"],
                    phuong_an_loai=pa["loai"])

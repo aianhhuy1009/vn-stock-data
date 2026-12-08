@@ -32,7 +32,13 @@ def xu_huong(kt: dict) -> str | None:
     return "Đi ngang"
 
 
+CHUA_XAC_NHAN = "Chưa xác nhận"
+
+
 def dong_tien(kt: dict) -> str | None:
+    """Phiên chưa đóng cửa (trước 15h): khối lượng mới một phần, không kết luận dòng tiền."""
+    if kt.get("phien_dang_giao_dich"):
+        return CHUA_XAC_NHAN
     vr, ch = _n(kt.get("vol_ratio")), _n(kt.get("chg_1d_pct"))
     if vr is None or ch is None:
         return None
@@ -92,14 +98,36 @@ def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5) -> dict:
     gan = [x for x in out if x["_i"] >= len(d) - 10]
     t, g = sum(x["huong"] == "Tăng" for x in gan), sum(x["huong"] == "Giảm" for x in gan)
     if t >= 2 and t > g:
-        goi_y = "Cung cạn, cầu hấp thụ"
+        goi_y = VSA_TANG
     elif g >= 2 and g > t:
-        goi_y = "Cầu yếu, có dấu hiệu phân phối"
+        goi_y = VSA_GIAM
     else:
         goi_y = "Chưa rõ"
     for x in out:
         x.pop("_i")
-    return {"ung_vien": out[::-1][:toi_da], "goi_y": goi_y}
+    gan_nhat = out[-1]["mau"] if out else None
+    return {"ung_vien": out[::-1][:toi_da], "goi_y": goi_y,
+            # xác nhận: đủ 2 phiên cùng chiều trong 10 phiên VÀ phiên khớp mẫu gần nhất cùng chiều đó
+            "xac_nhan": goi_y in (VSA_TANG, VSA_GIAM) and gan_nhat is not None
+            and ((gan_nhat in TANG) == (goi_y == VSA_TANG)),
+            "so_phien_tang": t, "so_phien_giam": g}
+
+
+VSA_TANG, VSA_GIAM = "Cung cạn, cầu hấp thụ", "Cầu yếu, có dấu hiệu phân phối"
+
+
+def vi_tri(kt: dict) -> str | None:
+    """Vị trí giá: sát hỗ trợ, sát kháng cự (cách tối đa 3%) hoặc giữa vùng."""
+    c = _n(kt.get("close"))
+    if not c:
+        return None
+    sup = [v for v in map(_n, kt.get("support") or []) if v and v <= c]
+    res = [v for v in map(_n, kt.get("resistance") or []) if v and v >= c]
+    if sup and (c - max(sup)) / max(sup) * 100 <= SAT_HO_TRO:
+        return "Sát hỗ trợ"
+    if res and (min(res) - c) / c * 100 <= SAT_HO_TRO:
+        return "Sát kháng cự"
+    return "Giữa vùng"
 
 
 # ---------------------------------------------------------------- phương án Entry/SL
@@ -126,7 +154,8 @@ def phuong_an(kt: dict) -> list[dict]:
         out.append({"id": f"A{len(out) + 1}", "loai": "Mua chỉnh về " + ten, "entry": [lo, max(lo, hi)], "sl": sl,
                     "co_so": f"{ten} {v:g}, SL dưới {'đáy 20 phiên' if san != v else ten} {DUOI_HO_TRO:g}%"})
     h20, vr, ch = _n(kt.get("high_20d")), _n(kt.get("vol_ratio")), _n(kt.get("chg_1d_pct"))
-    if h20 and vr and ch and vr >= 1.5 and ch > 0 and close >= h20 * 0.99:
+    # bứt phá cần khối lượng cả phiên: phiên chưa đóng cửa thì không lập phương án B
+    if not kt.get("phien_dang_giao_dich") and h20 and vr and ch and vr >= 1.5 and ch > 0 and close >= h20 * 0.99:
         nen = max([x for x in (_n(kt.get("ema9")), *(_n(s) for s in kt.get("support") or [])) if x and x < close] or [close * 0.95])
         out.append({"id": "B1", "loai": "Mua bứt phá đỉnh 20 phiên", "entry": [round(close * 0.99, 2), round(close, 2)],
                     "sl": round(nen * (1 - DUOI_HO_TRO / 100), 2),

@@ -57,8 +57,8 @@ check("macro: tin thiếu URL bị bắt", agents.validate({**good["macro"], "ti
       A["macro"]["output_schema"]) != [])
 check("ta: chọn phương án A1 hợp lệ", not agents.validate({**good["ta"], "phuong_an": "A1"}, A["ta"]["output_schema"]))
 check("fa: thiếu khóa bị bắt", any("bat_thuong" in x for x in agents.validate({"nganh": "x"}, A["fa"]["output_schema"])))
-check("kỳ vọng: VCB đang giảm thì TA không chọn phương án", run_case.expect_check("VCB", "ta", {"phuong_an": "A1"}) != []
-      and run_case.expect_check("VCB", "ta", good["ta"]) == [])
+check("kỳ vọng: TA không còn bị chấm theo lựa chọn của AI (luật do Python)",
+      run_case.expect_check("VCB", "ta", {"phuong_an": "A1"}) == [])
 check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 X\n⚡ <b>NGẮN HẠN: MUA THĂM DÒ (10%)</b>") != []
       and run_case.expect_check("VCB", "cio", good["cio"]) == [])
 

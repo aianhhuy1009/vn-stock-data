@@ -273,5 +273,33 @@ q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
 ci = _ag.cio_input("ABC", D, {}, {"tac_dong": "Trung tính", "tin_chinh": []}, {}, None, q, kq)
 check("gđ2: CIO nhận 'Chưa đủ bằng chứng' thay vì Trung tính", ci["vi_mo"]["tac_dong"] == "Chưa đủ bằng chứng", ci["vi_mo"])
 
+# ---- giai đoạn 3: dòng tiền trước 15h, VSA do Python, AI chọn id
+print("--- test biên gđ3")
+check("biên: phiên chưa đóng cửa -> dòng tiền 'Chưa xác nhận', không lập phương án bứt phá",
+      ta_engine.dong_tien({**KT, "vol_ratio": 2, "chg_1d_pct": 3, "phien_dang_giao_dich": True}) == "Chưa xác nhận"
+      and not any(p["id"].startswith("B") for p in ta_engine.phuong_an(
+          {**KT, "vol_ratio": 2, "chg_1d_pct": 3, "high_20d": 101, "phien_dang_giao_dich": True})))
+t = agents.gop_ta({"phuong_an": "A7", "vsa": "Tích lũy", "tin_hieu": "x"}, code)
+check("biên: AI chọn id không tồn tại -> không mua", t["entry"] is None, t)
+ta_ok = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"}, t, None,
+                         KT, kq, cham_fa.cham(D, kq), "2026-12-08")
+check("biên: id lạ -> ngắn hạn không có lệnh mua", ta_ok["ngan_han"]["hanh_dong"] not in rules.MUA, ta_ok["ngan_han"])
+t = agents.gop_ta({"phuong_an": None, "vsa": "Phân phối", "tin_hieu": "x"}, code)
+check("biên: AI để null khi có phương án -> Python dùng phương án mặc định", t["phuong_an"] == "A2", t)
+kq_ = []
+for vsa_ai in ("Tích lũy", "Phân phối", "Giảm giá", "Chưa đủ dữ liệu"):
+    t = agents.gop_ta({"phuong_an": "A2", "vsa": vsa_ai, "tin_hieu": "x"}, code)
+    t, chk_ = rules.ke_hoach(t, KT)
+    kq_.append((t["entry"], t["vsa"], rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"},
+                                                        t, chk_, KT, kq, cham_fa.cham(D, kq), "2026-12-08")["ngan_han"]["hanh_dong"]))
+check("biên: AI đọc VSA khác nhau giữa các lần chạy -> cùng entry, cùng nhãn VSA Python, cùng quyết định",
+      len(set(map(str, kq_))) == 1, kq_)
+KTd = {**KT, "vsa": {"ung_vien": [], "goi_y": ta_engine.VSA_GIAM, "xac_nhan": True}}
+cd = agents.ky_thuat_code({"ta": KTd})
+check("biên: VSA phân phối đã xác nhận -> Python loại mọi phương án mua",
+      cd["phuong_an"] == [] and all("VSA" in x["ly_do"] for x in cd["phuong_an_bi_loai"]), cd)
+KTu = {**KT, "vsa": {"ung_vien": [], "goi_y": ta_engine.VSA_GIAM, "xac_nhan": False}}
+check("biên: phân phối chưa xác nhận -> không loại", [p["id"] for p in agents.ky_thuat_code({"ta": KTu})["phuong_an"]] == ["A2"])
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

@@ -174,7 +174,8 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
         out.append({"nhom": "ky_thuat", "ten": "Xu hướng giá", "gia_tri": xh or "–",
                     "muc": {"Tăng": "xanh", "Đi ngang": "vang", "Giảm": "do"}.get(xh, "xam"),
                     "nguong": "giá và EMA9 so với WMA45", "y_nghia": "Tăng khi giá và EMA9 cùng nằm trên WMA45"})
-        out.append({"nhom": "ky_thuat", "ten": "Dòng tiền", "gia_tri": dt or "–",
+        out.append({"nhom": "ky_thuat", "ten": "Dòng tiền",
+                    "gia_tri": "Chưa xác nhận dòng tiền phiên" if dt == "Chưa xác nhận" else (dt or "–"),
                     "muc": {"Vào": "xanh", "Trung tính": "vang", "Ra": "do"}.get(dt, "xam"),
                     "nguong": "khối lượng ≥1,5 lần TB20 kèm giá tăng/giảm", "y_nghia": "Tiền lớn đang mua vào hay bán ra"})
     rsi = _n(((d.get("ta") or {}).get("rsi14")))

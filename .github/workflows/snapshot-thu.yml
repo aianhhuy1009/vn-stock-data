@@ -1,0 +1,21 @@
+name: Ảnh chụp VCI (chạy thử)
+on:
+  push:
+    branches: ["claude/project-thread-ehqie7"]
+    paths: [".github/workflows/snapshot-thu.yml", "tools/snapshot_vci.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/snapshot_vci.py --out snap
+      - run: du -sh snap; du -sh snap/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshot
+          path: snap
+          retention-days: 7

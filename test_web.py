@@ -158,6 +158,31 @@ check("stats cần DATA_API_KEY", req("/web/api/stats")[0] == 401)
 st, s, _ = req("/web/api/stats", headers={"X-API-Key": "khoa-chu"})
 check("stats trả chi tiêu", st == 200 and s["web_usd"]["month"] >= 9.99, s)
 
+# 08/12 (Anh mở HAH trên web thấy bản 05:42 giá 07/12 sau khi triển khai bản mới)
+store._mem.d.clear()
+COST["usd"] = 0.0
+st, a1, _ = req("/web/api/report", {"symbol": "HPG", "mode": "short"}, code="ma-binh-456")
+st, a2, _ = req("/web/api/report", {"symbol": "HPG", "mode": "short"}, code="ma-binh-456")
+check("cùng phiên giá, cùng phiên bản: dùng đệm", a2.get("cached") is True, a2)
+_v = web.VER
+web.VER = "khac123"
+st, a3, _ = req("/web/api/report", {"symbol": "HPG", "mode": "short"}, code="ma-binh-456")
+check("triển khai phiên bản mới: không dùng báo cáo cũ trong ngày", st == 200 and a3.get("cached") is False, a3)
+_fa = api.analyze
+def _ngay_moi(sym):
+    code, d = _fa(sym)
+    d = json.loads(json.dumps(d)); d["price"]["date"] = "2099-01-02"
+    return code, d
+api.analyze = _ngay_moi
+st, a4, _ = req("/web/api/report", {"symbol": "HPG", "mode": "short"}, code="ma-binh-456")
+check("có phiên giá mới hơn bản trong đệm: làm báo cáo mới", st == 200 and a4.get("cached") is False, a4)
+api.analyze = _fa
+check("con_moi: bản làm trong phiên đang giao dịch, nay phiên đã đóng -> làm mới",
+      not web.con_moi({"_phien": {"date": "2026-12-08", "dang_gd": True}},
+                      {"price": {"date": "2026-12-08"}, "ta": {"phien_dang_giao_dich": False}}))
+check("con_moi: không lấy được dữ liệu -> vẫn dùng đệm", web.con_moi({"_phien": {"date": "2026-12-07"}}, None))
+web.VER = _v
+
 # khóa IP nhập sai mã
 store._mem.d.clear()
 for _ in range(10):

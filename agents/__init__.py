@@ -59,7 +59,9 @@ def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:
     }
 
 
-from . import cham_fa, kiem_soat, rules  # noqa: E402
+from . import cham_fa, kiem_soat, rules, xac_minh  # noqa: E402
+
+FETCH = xac_minh.tai  # test thay bằng hàm giả để không gọi mạng
 
 
 def gop_fa(fa: dict, fa_code: dict | None) -> dict:
@@ -86,6 +88,8 @@ def tong_hop(d: dict, fa: dict, mac: dict, ta: dict, kq: dict | None = None,
     chk = None
     if "loi" not in ta:
         ta, chk = rules.ke_hoach(ta, d.get("ta"))
+    # Tin DN nghiêm trọng: Python tải và đối chiếu văn bản gốc trước khi cho phép phủ quyết
+    mac = xac_minh.xac_minh(mac, d.get("symbol") or "", (d.get("company") or {}).get("website"), fetch=FETCH)
     return ta, chk, rules.quyet_dinh(fa, mac, ta, chk, d.get("ta"), kq=kq, fa_code=fa_code, today=today)
 
 

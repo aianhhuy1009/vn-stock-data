@@ -41,10 +41,16 @@ def nhom_nganh(d: dict) -> str:
 
 BIEN_NHIEU = 0.3     # điểm %: dao động biên gộp nhỏ hơn mức này coi là đi ngang
 SAT_NGUONG = {"%": 1.5, "x": 0.1}   # cách ngưỡng trong khoảng này: ghi "sát ngưỡng", không đổi điểm
-# Nhóm cốt lõi: thiếu từ 2 nhóm trở lên thì chưa đủ dữ liệu để kết luận trung-dài hạn
+# Nhóm cốt lõi RIÊNG từng loại ngành (chỉ gồm nhóm thật sự được chấm ở ngành đó).
+# Đủ dữ liệu khi có ít nhất 2/3 số nhóm cốt lõi (làm tròn lên): 5 nhóm thiếu tối đa 1,
+# 3 nhóm thiếu tối đa 1, 2 nhóm (BĐS, Xây dựng) không được thiếu nhóm nào.
 NHOM_COT_LOI = {"bank": ("tang_truong", "chat_luong_tai_san", "hieu_qua"),
-                "khac": ("tang_truong", "hieu_qua", "dong_tien", "don_bay")}
-THIEU_TOI_DA = 1
+                "bds": ("tang_truong", "don_bay"),
+                "khac": ("tang_truong", "bien_gop", "hieu_qua", "dong_tien", "don_bay")}
+
+
+def can_co(n: int) -> int:
+    return -(-2 * n // 3)
 
 
 def cham(d: dict, kq: dict | None = None) -> dict:
@@ -209,11 +215,19 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     if nang:
         diem = min(diem, TRAN_CO_DO)
 
-    cot_loi = NHOM_COT_LOI["bank" if bank else "khac"]
+    loai_nganh = "bank" if bank else "bds" if nhom in ("Bất động sản", "Xây dựng") else "khac"
+    cot_loi = NHOM_COT_LOI[loai_nganh]
     thieu_nhom = [x for x in cot_loi if x not in co_dl]
-    du = len(thieu_nhom) <= THIEU_TOI_DA
+    du = len(cot_loi) - len(thieu_nhom) >= can_co(len(cot_loi))
 
-    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "diem_nhom": rong, "khong_cham": khong,
+    # Chỉ số tham khảo (không chấm điểm, chưa có ngưỡng anh duyệt): đưa cho AI giải thích
+    tham_khao = []
+    if bank:
+        for key, ten_tk in (("nim_pct", "NIM"), ("casa_pct", "CASA"), ("car_pct", "CAR")):
+            x = _n(r.get(key) if r.get(key) is not None else v.get(key))
+            if x is not None:
+                tham_khao.append(f"{ten_tk} {x:g}%")
+    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "tham_khao": tham_khao, "diem_nhom": rong, "khong_cham": khong,
             "du_du_lieu": du, "nhom_thieu": thieu_nhom, "sat_nguong": sat,
             "chat_luong_loi_nhuan": chat_luong(cs, bt, bank, kc, r),
             **dinh_gia(d, kq, npat_g),
@@ -235,12 +249,16 @@ def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
     g = _n(cs.get("npat_ttm_yoy_pct")) if "tang_truong_ttm" not in kc else None
     loai = {x.get("loai") for x in bt}
     if bank:
-        npl = _n(r.get("npl_pct"))
-        if g is None or npl is None:
+        # Ngân hàng KHÔNG dùng CFO/LNST (dòng tiền ngân hàng là tiền gửi, cho vay): xét lãi tăng
+        # có nhờ giảm trích lập không và chất lượng tài sản (NPL, bao phủ nợ xấu).
+        npl, llr = _n(r.get("npl_pct")), _n(r.get("llr_pct"))
+        if g is None or (npl is None and llr is None):
             return "Chưa đủ dữ liệu"
-        if giam_trich_lap(cs, kc) or npl > 2.5:
+        if giam_trich_lap(cs, kc) or (npl is not None and npl > 2.5):
             return "Yếu"
-        return "Tốt" if g > 0 else "Trung bình"
+        if g > 0 and (llr is None or llr >= 80):
+            return "Tốt"
+        return "Trung bình"
     cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy")) or 0
     if g is None or cr is None or "dong_tien" in kc:
         return "Chưa đủ dữ liệu"
@@ -256,19 +274,28 @@ def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
 
 
 def dinh_gia(d: dict, kq: dict, npat_g: float | None) -> dict:
-    """Ngân hàng, BĐS dùng P/B; còn lại P/E; so với trung bình 5 năm. Thiếu thì 'Chưa đủ dữ liệu',
-    không mặc định Hợp lý."""
+    """Ngân hàng, BĐS dùng P/B; còn lại P/E. So với TRUNG VỊ lịch sử của chính doanh nghiệp (VCI, từng quý,
+    đã loại kỳ âm và ngoại lai). Không suy P/B từ P/E, không lấy số ngành thay thế.
+    Tên mốc theo số năm thực có: đủ 20 quý hợp lệ mới gọi "5 năm". Thiếu thì 'Chưa đủ dữ liệu'."""
     nhom = nhom_nganh(d)
     r, v = (d.get("fa") or {}).get("ratios") or {}, d.get("valuation") or {}
-    k, k5, ten = ("pb", "pb_5y_avg", "P/B") if nhom in ("Ngân hàng", "Bất động sản") else ("pe", "pe_5y_avg", "P/E")
-    cur, avg = _n(r.get(k)), _n(v.get(k5))
-    if "dinh_gia" in set(kq.get("khong_cham") or []) or not cur or cur <= 0 or not avg:
-        why = f"{ten} không có ý nghĩa" if not cur or cur <= 0 else f"thiếu {ten} trung bình 5 năm"
+    k, ten = ("pb", "P/B") if nhom in ("Ngân hàng", "Bất động sản") else ("pe", "P/E")
+    cur = _n(r.get(k))
+    med = _n(v.get(f"{k}_hist_med"))
+    base = med if med is not None else _n(v.get(f"{k}_5y_avg"))   # bản dữ liệu cũ chỉ có trung bình
+    n, tong = int(_n(v.get(f"{k}_5y_n")) or 0), int(_n(v.get(f"{k}_hist_tong")) or 0)
+    if "dinh_gia" in set(kq.get("khong_cham") or []) or not cur or cur <= 0 or not base:
+        why = f"{ten} không có ý nghĩa" if not cur or cur <= 0 else f"thiếu {ten} lịch sử của doanh nghiệp"
         return {"dinh_gia": "Chưa đủ dữ liệu", "dinh_gia_so_lieu": why}
-    lech = (cur / avg - 1) * 100
-    so = f"{ten} {cur:g} so với TB 5 năm {avg:g} ({lech:+.0f}%)"
+    nam = "5 năm" if n >= 20 else f"{n / 4:g} năm"
+    loai = "trung vị" if med is not None else "TB"
+    lech = (cur / base - 1) * 100
+    so = (f"{ten} {cur:g} so với {loai} {nam} {base:g} ({lech:+.0f}%)"
+          + (f"; {n}/{tong} quý hợp lệ" if tong else ""))
+    out = {"dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1), "dinh_gia_moc": loai + " " + nam,
+           "dinh_gia_quan_sat": n}
     if lech <= RE_PCT and npat_g is not None and npat_g > 0:
-        return {"dinh_gia": "Rẻ", "dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1)}
+        return {"dinh_gia": "Rẻ", **out}
     if lech > DAT_PCT and (npat_g is None or npat_g < lech):
-        return {"dinh_gia": "Đắt", "dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1)}
-    return {"dinh_gia": "Hợp lý", "dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1)}
+        return {"dinh_gia": "Đắt", **out}
+    return {"dinh_gia": "Hợp lý", **out}

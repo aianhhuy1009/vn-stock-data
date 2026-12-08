@@ -156,12 +156,13 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
     # định giá: ngân hàng, BĐS dùng P/B; còn lại P/E (giống prompt FA)
     use_pb = bank or "bất động sản" in json.dumps(d.get("icb") or {}, ensure_ascii=False).lower()
     k, k5, ten = ("pb", "pb_5y_avg", "P/B") if use_pb else ("pe", "pe_5y_avg", "P/E")
-    cur, avg = _n(r.get(k)), _n(v.get(k5))
+    cur = _n(r.get(k))
+    avg = _n(v.get(f"{k}_hist_med")) if v.get(f"{k}_hist_med") is not None else _n(v.get(k5))  # trung vị nếu có
     lech = (cur / avg - 1) * 100 if cur and avg else None
-    out.append(_light("co_ban", f"{ten} so với TB 5 năm", lech, "{:+.0f}%", _band(lech, -15, 20, False),
+    out.append(_light("co_ban", f"{ten} so với lịch sử", lech, "{:+.0f}%", _band(lech, -15, 20, False),
                       "thấp hơn 15% rẻ · cao hơn 20% đắt",
-                      f"{ten} hiện tại {cur:g} so với trung bình 5 năm {avg:g}" if cur and avg else
-                      "Thiếu trung bình 5 năm"))
+                      f"{ten} hiện tại {cur:g} so với mốc lịch sử {avg:g}" if cur and avg else
+                      "Thiếu lịch sử định giá"))
     if "loi" not in mac:
         tac = mac.get("tac_dong")
         out.append({"nhom": "vi_mo", "ten": "Tác động vĩ mô & ngành", "gia_tri": tac or "–",

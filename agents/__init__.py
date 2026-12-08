@@ -103,7 +103,7 @@ def ky_thuat_code(d: dict) -> dict:
 
 def gop_ta(ta: dict, code: dict | None) -> dict:
     """Ghép: nhãn và mức giá từ Python, AI chỉ chọn phương án (id) và diễn giải VSA.
-    AI chọn id không có trong danh sách hợp lệ thì bỏ qua. AI lỗi thì dùng phương án R:R cao nhất."""
+    AI để trống hoặc chọn id không có trong danh sách hợp lệ thì không mua. AI lỗi thì dùng phương án R:R cao nhất."""
     if not code or "loi" in code:
         return ta
     ai_loi = "loi" in ta
@@ -112,10 +112,9 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
                vung_cho=code.get("vung_cho"), moc_ky_thuat=code.get("moc_ky_thuat"))
     ids = {p["id"]: p for p in code["phuong_an"]}
     mac_dinh = code["phuong_an"][0]["id"] if code["phuong_an"] else None
-    # AI lỗi hoặc để trống (null) khi có phương án hợp lệ: dùng phương án mặc định của Python
-    # (R:R cao nhất), để quyết định không phụ thuộc cách AI đọc VSA. AI ghi id KHÔNG tồn tại thì
-    # không mua (tránh làm theo một mức giá AI tự bịa).
-    chon = mac_dinh if ai_loi or ta.get("phuong_an") is None else ta.get("phuong_an")
+    # Anh chốt 08/12: AI để trống (null) hoặc ghi id không tồn tại thì KHÔNG MUA.
+    # Chỉ khi AI lỗi hẳn (không trả lời) mới dùng phương án R:R cao nhất của Python.
+    chon = mac_dinh if ai_loi else ta.get("phuong_an")
     pa = ids.get(chon)
     if not ai_loi and ta.get("vsa"):
         out["vsa_ai"] = ta.get("vsa")  # chỉ để diễn giải

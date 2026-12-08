@@ -293,7 +293,7 @@ ta_ok = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_t
                          KT, kq, cham_fa.cham(D, kq), "2026-12-08")
 check("biên: id lạ -> ngắn hạn không có lệnh mua", ta_ok["ngan_han"]["hanh_dong"] not in rules.MUA, ta_ok["ngan_han"])
 t = agents.gop_ta({"phuong_an": None, "vsa": "Phân phối", "tin_hieu": "x"}, code)
-check("biên: AI để null khi có phương án -> Python dùng phương án mặc định", t["phuong_an"] == "A2", t)
+check("vòng 2: AI để null khi có phương án -> không mua (anh chốt)", t["phuong_an"] is None and t["entry"] is None, t)
 kq_ = []
 for vsa_ai in ("Tích lũy", "Phân phối", "Giảm giá", "Chưa đủ dữ liệu"):
     t = agents.gop_ta({"phuong_an": "A2", "vsa": vsa_ai, "tin_hieu": "x"}, code)
@@ -432,6 +432,35 @@ for fa_ai in ({"tom_tat": "Lãi tăng đều", "diem_manh": ["ROE cao"], "diem_b
     outs.append((f2["diem_bctc"], f2["dinh_gia"], q2_["ngan_han"]["hanh_dong"], q2_["trung_dai_han"]["hanh_dong"], chk2))
 check("vòng 2: AI FA viết khác, tự chấm khác -> điểm, định giá, hai kết luận, mức giá không đổi",
       outs[0] == outs[1], outs)
+
+# ---- vòng 2, giai đoạn 3: Selling Climax cần phiên xác nhận; đổi cách diễn đạt AI không đổi mức giá
+def _sc(after):
+    m = 60
+    cl = [100.0 - i * 0.3 for i in range(m)]
+    p = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=m + len(after)),
+                      "open": cl + [a[0] for a in after], "high": [c + 1 for c in cl] + [a[1] for a in after],
+                      "low": [c - 1 for c in cl] + [a[2] for a in after], "close": cl + [a[3] for a in after],
+                      "volume": [1000.0] * m + [a[4] for a in after]})
+    return p
+sc_bar = (82.0, 82.5, 76.0, 79.0, 5000.0)          # biên độ lớn, KL lớn, đóng giữa nến, đáy mới
+v1 = ta_engine.vsa_ung_vien(_sc([sc_bar]))
+check("vòng 2: Selling Climax không có phiên sau -> chưa xác nhận, không tính là tín hiệu tăng",
+      v1["ung_vien"] and v1["ung_vien"][0]["huong"] == "Chưa xác nhận", v1)
+v2 = ta_engine.vsa_ung_vien(_sc([sc_bar, (79, 79.5, 75.0, 75.5, 1500.0)]))
+check("vòng 2: Selling Climax rồi giá tiếp tục giảm -> chưa xác nhận đảo chiều",
+      any("tiếp tục giảm" in x["mau"] for x in v2["ung_vien"]), v2)
+v3 = ta_engine.vsa_ung_vien(_sc([sc_bar, (79, 81.0, 78.0, 80.5, 1200.0)]))
+check("vòng 2: Selling Climax có phiên xác nhận -> tín hiệu tăng",
+      any(x["mau"] == "Selling Climax" and x["huong"] == "Tăng" for x in v3["ung_vien"]), v3)
+res = set()
+for ai in ({"phuong_an": "A2", "vsa": "Tích lũy", "vsa_mau": "No Supply", "tin_hieu": "Đẹp, nên mua"},
+           {"phuong_an": "A2", "vsa": "Giảm giá", "vsa_mau": "", "tin_hieu": "Rủi ro cao", "entry": [80, 90], "sl": 10}):
+    t = agents.gop_ta(ai, code)
+    t, chk_ = rules.ke_hoach(t, KT)
+    q_ = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"}, t, chk_, KT, kq,
+                          cham_fa.cham(D, kq), "2026-12-08")
+    res.add(str((t["entry"], t["sl"], t["tp"], t["rr"], t["vsa"], q_["ngan_han"]["hanh_dong"], q_["trung_dai_han"]["hanh_dong"])))
+check("vòng 2: AI TA diễn đạt khác, tự ghi giá khác -> mức giá, VSA Python, hai kết luận không đổi", len(res) == 1, res)
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

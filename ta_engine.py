@@ -57,7 +57,9 @@ GIAM = {"No Demand", "Upthrust", "SOW"}
 def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5) -> dict:
     """px: DataFrame cột time, open, high, low, close, volume (tăng dần theo thời gian).
     Trả {ung_vien[{ngay, mau, huong, so_lieu}], goi_y}. goi_y chỉ khi có ít nhất 2 phiên cùng chiều
-    trong 10 phiên gần nhất, không kết luận từ một cây nến."""
+    trong 10 phiên gần nhất, không kết luận từ một cây nến. "Cùng chiều" = cùng nhóm tăng (No Supply,
+    Stopping Volume, Selling Climax đã xác nhận, SOS) hoặc cùng nhóm giảm (No Demand, Upthrust, SOW);
+    tín hiệu "Chưa xác nhận" không được đếm vào nhóm nào."""
     if px is None or len(px) < n + 20:
         return {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu"}
     d = px.tail(n + 20).reset_index(drop=True)
@@ -92,7 +94,18 @@ def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5) -> dict:
             mau = "No Supply"
         if mau:
             ngay = str(d["time"].iloc[i])[:10] if "time" in d.columns else str(i)
-            out.append({"ngay": ngay, "mau": mau, "huong": "Tăng" if mau in TANG else "Giảm",
+            huong = "Tăng" if mau in TANG else "Giảm"
+            if mau == "Selling Climax":
+                # Bán tháo chỉ thành tín hiệu hấp thụ cung khi có phiên xác nhận trong 3 phiên sau:
+                # có phiên đóng cửa trên giá đóng cửa phiên climax và giá không thủng đáy phiên climax.
+                sau = range(i + 1, min(i + 4, len(d)))
+                if not len(sau):
+                    huong, mau = "Chưa xác nhận", "Selling Climax (chưa có phiên xác nhận)"
+                elif min(lo[j] for j in sau) < lo[i]:
+                    huong, mau = "Chưa xác nhận", "Selling Climax (giá tiếp tục giảm)"
+                elif not any(cl[j] > cl[i] for j in sau):
+                    huong, mau = "Chưa xác nhận", "Selling Climax (chưa có phiên xác nhận)"
+            out.append({"ngay": ngay, "mau": mau, "huong": huong,
                         "so_lieu": f"KL {rv:.1f} lần TB20, biên độ {rs:.1f} lần TB, đóng cửa {pos * 100:.0f}% thân nến",
                         "_i": i})
     gan = [x for x in out if x["_i"] >= len(d) - 10]

@@ -1,0 +1,188 @@
+{
+  "_ghi_chu": "Ngưỡng THỬ NGHIỆM của mục 'dấu hiệu báo trước' (thiết kế v9). Chưa phải luật: chỉ đổi khi qua kiểm định ngoài mẫu và Anh duyệt. Mỗi lần đổi thêm một dòng vào lich_su_doi.",
+  "phien_ban": "2026-12-08.1",
+  "lich_su_doi": [
+    {
+      "ngay": "2026-12-08",
+      "phien_ban": "2026-12-08.1",
+      "ly_do": "Giá trị khởi đầu theo thiết kế v9 mục 4, 5, 6"
+    }
+  ],
+  "lop1": {
+    "phan_vi_tren": 0.9,
+    "phan_vi_duoi": 0.1,
+    "so_lan_mad": 3.0,
+    "moc_quan_sat": {
+      "toi_thieu": 8,
+      "phan_vi": 12,
+      "chinh": 20
+    },
+    "mad_toi_thieu": {
+      "tang_truong_pct": 1.0,
+      "so_ngay": 5.0,
+      "diem_pct": 0.2,
+      "lan": 0.1
+    },
+    "bien_dong_tuyet_doi_toi_thieu": {
+      "tang_truong_pct": 30.0,
+      "so_ngay": 15.0,
+      "diem_pct": 1.0,
+      "lan": 1.0
+    },
+    "ky_goc_nho_pct_tong_tai_san": 1.0
+  },
+  "lop2_quy_mo": {
+    "pct_doanh_thu_4q": 5.0,
+    "pct_tong_tai_san": 2.0
+  },
+  "trong_yeu": {
+    "gia_tri_tien": {
+      "lon": {
+        "pct_doanh_thu_4q": 10.0,
+        "pct_tong_tai_san": 5.0,
+        "pct_von_chu": 10.0,
+        "pct_loi_nhuan_4q": 30.0
+      },
+      "vua": {
+        "pct_doanh_thu_4q": 5.0,
+        "pct_tong_tai_san": 2.0
+      }
+    },
+    "ty_le_loi_nhuan_diem": {
+      "lon": 3.0,
+      "vua": 1.0
+    },
+    "so_ngay": {
+      "lon": 30.0,
+      "vua": 15.0
+    },
+    "ebitda_lai_vay_lan": {
+      "rui_ro_lon_duoi": 1.5,
+      "rui_ro_vua_duoi": 3.0
+    },
+    "no_rong_ebitda_lan": {
+      "rui_ro_lon_tren": 4.0,
+      "rui_ro_vua_tren": 3.0
+    }
+  },
+  "huong_chi_bao": {
+    "_ghi_chu": "phia_kiem: tang | giam | hai_phia (mục 4). tot_khi: tang | giam | khong_mac_dinh (mục 5). don_vi: đơn vị của quan sát (thay đổi so cùng kỳ) để chọn MAD tối thiểu và ngưỡng tuyệt đối.",
+    "ton_kho": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "xdcb": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "nguyen_gia_tscd": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "no_vay": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "phai_thu_kh": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "giam",
+      "don_vi": "tang_truong_pct"
+    },
+    "tra_truoc_kh": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "doanh_thu": {
+      "loai_quan_sat": "quy_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "cfo_ttm": {
+      "loai_quan_sat": "ttm_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "ebit_loi_ttm": {
+      "loai_quan_sat": "ttm_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "ebitda_ttm": {
+      "loai_quan_sat": "ttm_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "bien_gop_ttm": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "diem_pct"
+    },
+    "dio": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "so_ngay"
+    },
+    "ebitda_lai_vay": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "giam",
+      "tot_khi": "tang",
+      "don_vi": "lan"
+    },
+    "no_rong_ebitda": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "tang",
+      "tot_khi": "giam",
+      "don_vi": "lan"
+    },
+    "cfo_no_vay": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "giam",
+      "tot_khi": "tang",
+      "don_vi": "diem_pct"
+    }
+  },
+  "A3": {
+    "cua_so_quy": 2,
+    "xdcb_giam_tu_pct": 30.0,
+    "nguyen_gia_tang_toi_thieu_pct_phan_giam": 70.0
+  },
+  "B1": {
+    "vay_nh_chia_tien_tu": 1.5
+  },
+  "B7": {
+    "ebitda_lai_vay_duoi": 3.0,
+    "no_rong_ebitda_tu": 4.0,
+    "cfo_no_vay_duoi_pct": 10.0,
+    "trai_phieu_tang_tu_pct": 50.0,
+    "trai_phieu_tu_pct_von_chu": 10.0,
+    "lech_dang_thuc_no_vay_toi_da_pct": 1.0
+  },
+  "thue_suat_du_phong_pct": 20.0,
+  "rui_ro_nghiem_trong_telegram": {
+    "_ghi_chu": "Chưa kích hoạt ở giai đoạn 1-3",
+    "kich_hoat": false,
+    "danh_sach": [
+      "B1",
+      "B7",
+      "C2",
+      "D8"
+    ]
+  }
+}

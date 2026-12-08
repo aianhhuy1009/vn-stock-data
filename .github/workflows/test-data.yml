@@ -27,6 +27,8 @@ jobs:
         run: CACHE_OFF=1 python test_offline.py | tail -1
       - name: Test bot Telegram (giả lập)
         run: python test_bot.py
+      - name: Test dấu hiệu báo trước (giả lập, tính tay)
+        run: python test_dau_hieu.py
       - name: Test webapp (giả lập)
         run: python test_web.py
       - name: Test cấu hình agent

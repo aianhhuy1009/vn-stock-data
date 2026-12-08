@@ -178,6 +178,13 @@ def support_resistance(df: pd.DataFrame, lookback=120, k=2, merge_pct=1.5):
 CHART_DAYS = 120
 
 
+def _dang_giao_dich(ngay) -> bool:
+    """Phiên cuối là hôm nay và chưa tới 15h giờ Việt Nam (khối lượng chưa đủ phiên)."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone(timedelta(hours=7)))
+    return str(ngay)[:10] == now.date().isoformat() and now.hour < 15
+
+
 def technicals(px: pd.DataFrame) -> dict:
     px = px.copy()
     px.columns = [_norm(c) for c in px.columns]
@@ -229,7 +236,11 @@ def technicals(px: pd.DataFrame) -> dict:
         "support": sup,
         "resistance": res,
         "trend": trend,
-        "vsa": ta_engine.vsa_ung_vien(px.rename(columns={tcol: "time"})),  # ứng viên VSA 20 phiên (Python)
+        # ứng viên VSA 20 phiên (Python). Phiên hôm nay chưa đóng cửa (trước 15h giờ VN) thì bỏ,
+        # vì khối lượng mới một phần phiên làm sai No Supply/No Demand.
+        "vsa": ta_engine.vsa_ung_vien((px.iloc[:-1] if _dang_giao_dich(px[tcol].iloc[last]) else px)
+                                      .rename(columns={tcol: "time"})),
+        "phien_dang_giao_dich": _dang_giao_dich(px[tcol].iloc[last]),
         # Chuỗi cho biểu đồ webapp (không gửi cho agent): [ngày, đóng cửa, EMA9, WMA45, khối lượng]
         "chart": [[str(px[tcol].iloc[i])[:10], _num(c.iloc[i]), _num(e9.iloc[i]), _num(w45.iloc[i]),
                    int(v.iloc[i]) if pd.notna(v.iloc[i]) else None]

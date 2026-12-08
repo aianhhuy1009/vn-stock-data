@@ -140,5 +140,4 @@ def vung_cho(kt: dict) -> dict:
     sup = sorted([v for v in (_n(s) for s in kt.get("support") or []) if v and v < close], reverse=True)
     low = _n(kt.get("low_60d"))
     ht = sup[0] if sup else low
-    moc = min([x for x in (*sup, low) if x] or [None]) if (sup or low) else None
-    return {"vung_cho": ht, "moc_ky_thuat": round(moc * (1 - DUOI_HO_TRO / 100), 2) if moc else None}
+    return {"vung_cho": ht, "moc_ky_thuat": round(ht * (1 - DUOI_HO_TRO / 100), 2) if ht else None}

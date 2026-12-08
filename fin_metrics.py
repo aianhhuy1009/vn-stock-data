@@ -106,6 +106,8 @@ def tong_hop(hist: list[dict], bank: bool = False) -> dict:
         out["no_vay_vcsh"] = _r(d0 / e0, 2) if d0 is not None and e0 and e0 > 0 else None
     else:
         out["provision_yoy_q"] = [_r(_yoy_abs(hist, "provision", i)) for i in (0, 1)]
+        p0, p4 = _sum(hist, "provision", 0), _sum(hist, "provision", 4)
+        out["provision_ttm_yoy_pct"] = _r(_pct(abs(p0), abs(p4))) if p0 is not None and p4 else None
     out["vcsh"] = _r(_n(hist[0].get("equity")), 0)
     out["lo_quy_gan_nhat"] = (_n(hist[0].get("npat")) or 0) < 0
     return {k: v for k, v in out.items() if v is not None}

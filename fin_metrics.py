@@ -169,6 +169,13 @@ def tong_hop(hist: list[dict], bank: bool = False) -> dict:
         out["cfo_am_lien_quy"] = am if _n(hist[0].get("cfo")) is not None else None
         gm = [_gm(h) for h in hist[:8]]
         out["gm_pct_4q"] = [_r(x) for x in gm[:4]]
+        # Biên gộp: bình quân 2 quý gần nhất so với bình quân 2 quý liền trước, theo lịch, số chưa làm tròn.
+        mp_, top_ = _map(hist), _idx(hist[0]["k"])
+        g4 = [_gm(mp_[top_ - j]) if (top_ - j) in mp_ else None for j in range(4)]
+        if None not in g4:
+            a2, b2 = (g4[0] + g4[1]) / 2, (g4[2] + g4[3]) / 2
+            out["bien_gop_2q"] = {"tb_2q_gan": round(a2, 4), "tb_2q_truoc": round(b2, 4),
+                                  "doi_diem": round(a2 - b2, 4), "ky": [_ky(top_ - j) for j in range(4)]}
         g8 = [x for x in gm if x is not None]
         out["gm_pct_tb_8q"] = _r(sum(g8) / len(g8)) if len(g8) >= 4 else None
         d0 = _n(hist[0].get("debt"))
@@ -197,8 +204,9 @@ QUY_CAN = {"ttm": 4, "ttm_yoy": 8, "cfo_to_npat_8q": 8, "cagr_3y": 16, "cagr_5y"
 
 
 def _gm(h):
+    """Biên gộp %; doanh thu không dương thì không có ý nghĩa (dữ liệu không đồng nhất)."""
     gp, rev = _n(h.get("gp")), _n(h.get("rev"))
-    return gp / rev * 100 if gp is not None and rev else None
+    return gp / rev * 100 if gp is not None and rev and rev > 0 else None
 
 
 def _yoy_abs(hist, key, i):

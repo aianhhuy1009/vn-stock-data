@@ -68,7 +68,8 @@ OK = {"sl_pct": 3, "rr": 2.5, "dat_sl": True, "dat_rr": True}
 BAD = {**OK, "rr": 1.2, "dat_rr": False}
 import datetime as _dt  # noqa: E402
 _HOM_NAY = _dt.date.today().isoformat()
-TIN = [{"ngay": _HOM_NAY, "nguon": "CafeF", "tieu_de": "t", "url": "https://cafef.vn/a"}] * 2  # đủ bằng chứng
+TIN = [{"ngay": _HOM_NAY, "nguon": "CafeF", "tieu_de": "Lãi suất giảm", "url": "https://cafef.vn/a"},
+       {"ngay": _HOM_NAY, "nguon": "VnExpress", "tieu_de": "Tín dụng tăng", "url": "https://vnexpress.net/b"}]  # 2 tin độc lập
 def qd(diem, vm, xh, dt="Trung tính", chk=OK, dg="Hợp lý", rsi=55, tin=TIN):
     return rules.quyet_dinh({"diem_bctc": diem, "dinh_gia": dg}, {"tac_dong": vm, "tin_chinh": tin, "do_tin_cay": "Cao"},
                             {"xu_huong": xh, "dong_tien": dt, "rsi": rsi}, chk)["hanh_dong"]

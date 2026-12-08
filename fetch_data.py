@@ -191,9 +191,9 @@ def technicals(px: pd.DataFrame) -> dict:
         return {"error": f"chỉ có {len(px)} phiên, không đủ tính WMA45"}
 
     c, v = px["close"], px["volume"]
-    # EMA, WMA, RSI, VSA đều tính trên CÙNG một chuỗi OHLCV từ VCI (gap-chart). Chưa xác nhận được VCI có
-    # điều chỉnh giá cho chia tách, cổ tức cổ phiếu hay không, nên dò bước nhảy vượt biên độ sàn
-    # (trên 15%/phiên, mức của UPCOM) trong 60 phiên: có thì gắn cờ để Agent 0 không phân tích kỹ thuật.
+    # EMA, WMA, RSI, VSA đều tính trên CÙNG một chuỗi OHLCV từ VCI (gap-chart), giá đã điều chỉnh sự kiện
+    # quyền (đã dò). Lớp chặn thêm: bước nhảy vượt biên độ sàn (trên 15%/phiên) trong 60 phiên là dữ liệu
+    # bất thường -> gắn cờ để Agent 0 không phân tích kỹ thuật.
     chg = c.pct_change() * 100
     nhay = [{"ngay": str(px[tcol].iloc[i])[:10], "pct": round(float(chg.iloc[i]), 1)}
             for i in range(max(1, len(px) - 60), len(px)) if abs(chg.iloc[i]) > BIEN_DO_TOI_DA]
@@ -217,7 +217,11 @@ def technicals(px: pd.DataFrame) -> dict:
 
     return {
         "gia_nhay_bat_thuong": nhay,
-        "nguon_gia": "VCI gap-chart OHLCV; chưa xác nhận đã điều chỉnh chia tách/cổ tức cổ phiếu",
+        "nguon_gia": "VCI gap-chart OHLCV",
+        # Đã dò 08/12/2026 (CTP thưởng 20%, BKC 28,7%, CEO cổ tức 5%): giá VCI ĐÃ điều chỉnh theo sự kiện quyền
+        # (khớp giá điều chỉnh của SSI), khối lượng KHÔNG nhân hệ số. tools/probe_adjust.py để dò lại.
+        "gia_dieu_chinh": "da_dieu_chinh",
+        "khoi_luong_dieu_chinh": "chua_dieu_chinh",
         "date": str(px[tcol].iloc[last])[:10],
         "close": _num(close),
         "chg_1d_pct": _num((close / c.iloc[last - 1] - 1) * 100),

@@ -64,6 +64,8 @@ SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{2}$")
 HELP = ("Gửi mã cổ phiếu 3 ký tự (VD: FPT, VCB, HPG) để nhận báo cáo phân tích trong khoảng 15 giây.\n"
         "/kiemtra: kiểm tra khóa Claude/Gemini và model nào dùng được.")
 
+KHONG_TIM_KIEM = ("Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
+                  "để tin_chinh rỗng, không bịa tin.")
 _search_off_until = 0.0              # tạm tắt Google Search sau khi bị 429
 _seen: dict[int, float] = {}          # chống xử lý trùng khi Telegram gửi lại
 _seen_lock = threading.Lock()
@@ -193,6 +195,10 @@ def gemini(agent: str, payload: dict, *, search: bool | None = None, want_json: 
     global _search_off_until
     if search and SEARCH and time.time() > _search_off_until:
         body["tools"] = [{"google_search": {}}]
+    elif search:
+        # Muốn tìm kiếm nhưng đang tắt (429 trước đó): báo agent không bịa tin
+        body["contents"][0]["parts"][0]["text"] = json.dumps(
+            {**payload, "ghi_chu": KHONG_TIM_KIEM}, ensure_ascii=False, default=str)
     left = lambda: max(3.0, timeout - (time.time() - t0))  # noqa: E731
     try:
         code, res = _gemini_call(model, body, timeout)
@@ -205,8 +211,7 @@ def gemini(agent: str, payload: dict, *, search: bool | None = None, want_json: 
             _search_off_until = time.time() + 3600  # tạm tắt 1 giờ để khỏi tốn lượt gọi hỏng
             body.pop("tools")
             body["contents"][0]["parts"][0]["text"] = json.dumps(
-                {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
-                                       "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)
+                {**payload, "ghi_chu": KHONG_TIM_KIEM}, ensure_ascii=False, default=str)
             code, res = _gemini_call(model, body, left())
         # Quá tải/lỗi: thử lại model chính sau 1 giây (chỉ với 5xx), rồi lần lượt các model dự phòng
         tried = {model}
@@ -237,16 +242,20 @@ def gemini(agent: str, payload: dict, *, search: bool | None = None, want_json: 
         if code == 503:
             return {"ok": False, "error": f"{model} quá tải (503)", "ms": ms}
         return {"ok": False, "error": f"HTTP {code} {str(res.get('error', {}).get('message', ''))[:80]}", "ms": ms}
-    parts = ((res.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    cand = (res.get("candidates") or [{}])[0]
+    parts = (cand.get("content") or {}).get("parts") or []
     text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    # Tìm kiếm thật sự đã chạy: có công cụ trong lượt gọi cuối VÀ Gemini trả groundingMetadata có truy vấn/nguồn
+    gm = cand.get("groundingMetadata") or {}
+    tim_kiem = bool("tools" in body and (gm.get("webSearchQueries") or gm.get("groundingChunks")))
     if not want_json:
-        return {"ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms}
+        return {"ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms, "tim_kiem": tim_kiem}
     j = parse_json(text)
     if not j:
-        fin = ((res.get("candidates") or [{}])[0].get("finishReason") or "")
+        fin = cand.get("finishReason") or ""
         print(f"Bot: {agent} JSON lỗi (finish={fin}): {text[:300]!r}", flush=True)
         return {"ok": False, "error": f"JSON lỗi{' ' + fin if fin and fin != 'STOP' else ''}", "ms": ms}
-    return {"ok": True, "json": j, "ms": ms}
+    return {"ok": True, "json": j, "ms": ms, "tim_kiem": tim_kiem}
 
 
 def use_claude() -> bool:
@@ -402,6 +411,8 @@ def run_pipeline(sym: str, d: dict) -> dict:
     usd = sum(r.get("usd", 0.0) for r in res.values())
     out = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
     fa, mac, ta = out["fa"], out["macro"], out["ta"]
+    if res["macro"]["ok"] and AGENTS["macro"]["google_search"] and not res["macro"].get("tim_kiem"):
+        mac = agents.rules.vi_mo_khong_tim_kiem(mac)  # không tìm kiếm thì không giữ tin, số liệu AI tự nêu
     print(f"Bot {sym}: agent ms " + ", ".join(f"{k}={r['ms']}{'' if r['ok'] else '!' + r['error']}"
                                               for k, r in res.items()), flush=True)
 

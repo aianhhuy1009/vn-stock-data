@@ -191,5 +191,28 @@ u = upd("FPT"); sent.clear()
 bot.handle_update(u, data_fn); bot.handle_update(u, data_fn)
 check("không xử lý trùng update", len(sent) == 1)
 srv.shutdown()
+# sau triển khai 08/12: Vĩ mô Gemini chỉ coi là đã tìm kiếm khi có groundingMetadata
+_orig_call, _orig_off, _orig_search = bot._gemini_call, bot._search_off_until, bot.SEARCH
+bodies = []
+def _fake(model, body, timeout, gm=None):
+    bodies.append(json.loads(json.dumps(body)))
+    c = {"content": {"parts": [{"text": json.dumps({"tac_dong": "Thuận lợi", "tin_chinh": []})}]}}
+    if gm:
+        c["groundingMetadata"] = gm
+    return 200, {"candidates": [c]}
+bot.SEARCH = True
+bot._search_off_until = 0.0
+bot._gemini_call = lambda m, b, t: _fake(m, b, t, {"webSearchQueries": ["tín dụng"]})
+r1 = bot.gemini("macro", {"ma": "BID"})
+bot._gemini_call = lambda m, b, t: _fake(m, b, t)
+r2 = bot.gemini("macro", {"ma": "BID"})
+bot._search_off_until = time.time() + 3600
+r3 = bot.gemini("macro", {"ma": "BID"})
+check("Gemini có groundingMetadata -> tim_kiem True; có công cụ nhưng không grounding -> False",
+      r1.get("tim_kiem") is True and r2.get("tim_kiem") is False, (r1, r2))
+check("tìm kiếm đang tắt sau 429 -> không gắn công cụ, có ghi_chu không bịa tin, tim_kiem False",
+      r3.get("tim_kiem") is False and "tools" not in bodies[-1] and "không bịa tin" in bodies[-1]["contents"][0]["parts"][0]["text"])
+bot._gemini_call, bot._search_off_until, bot.SEARCH = _orig_call, _orig_off, _orig_search
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

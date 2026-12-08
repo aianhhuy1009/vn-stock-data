@@ -162,12 +162,13 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
     print(f"Bot: claude {agent} {getattr(r, 'model', model)} in={u.input_tokens} out={u.output_tokens} "
           f"search={searches} stop={r.stop_reason} {ms}ms usd={base['usd']:.5f}", flush=True)
     if not want_json:
-        return {**base, "ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms}
+        return {**base, "ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms,
+                "tim_kiem": searches > 0}
     j = parse_json(text)
     if not j:
         print(f"Bot: claude {agent} JSON lỗi (stop={r.stop_reason}): {text[:300]!r}", flush=True)
         return {**base, "ok": False, "error": f"JSON lỗi ({r.stop_reason})", "ms": ms}
-    return {**base, "ok": True, "json": j, "ms": ms}
+    return {**base, "ok": True, "json": j, "ms": ms, "tim_kiem": searches > 0}
 
 
 def ping(model: str, search: bool = False) -> str:

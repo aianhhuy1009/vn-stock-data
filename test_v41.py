@@ -234,5 +234,14 @@ check("biên: số lũy kế thiếu Q2 -> Q3 để trống, không lấy Q3 tr�
 src = pd.DataFrame(rows); before = src.copy(); loai_so_lieu(src, pd.DataFrame(years))
 check("biên: không ghi đè số gốc", src.equals(before))
 
+# ---- giai đoạn 2: mốc dữ liệu cuối báo cáo, vĩ mô thiếu bằng chứng tới CIO
+import agents as _ag
+kqm2 = dict(kq, moc_du_lieu={"bctc_ky": "2026Q3", "bctc_cong_bo": "2026-10-28", "phien_gia": "2026-12-07"})
+dc = rules.dong_cuoi(qd(), kqm2)
+check("gđ2: cuối báo cáo có mốc BCTC và phiên giá", any("2026Q3" in x and "2026-12-07" in x for x in dc), dc)
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
+ci = _ag.cio_input("ABC", D, {}, {"tac_dong": "Trung tính", "tin_chinh": []}, {}, None, q, kq)
+check("gđ2: CIO nhận 'Chưa đủ bằng chứng' thay vì Trung tính", ci["vi_mo"]["tac_dong"] == "Chưa đủ bằng chứng", ci["vi_mo"])
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

@@ -103,6 +103,15 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
         out.append(f"💰 Chạm SL: lỗ dự kiến ~{nh['lo_du_kien_pct']:g}% tài khoản (giá có thể gap qua SL)")
     if qd.get("nguoi_dang_giu"):
         out.append("👤 <i>" + qd["nguoi_dang_giu"] + "</i>")
+    moc = (kq or {}).get("moc_du_lieu") or {}
+    if moc:
+        phan = []
+        if moc.get("bctc_ky"):
+            phan.append("BCTC " + moc["bctc_ky"] + (f" (công bố {moc['bctc_cong_bo']})" if moc.get("bctc_cong_bo") else ""))
+        if moc.get("phien_gia"):
+            phan.append("giá phiên " + moc["phien_gia"] + (" (chưa đóng cửa)" if moc.get("phien_dang_giao_dich") else ""))
+        if phan:
+            out.append("🗓 <i>Dữ liệu: " + html.escape(", ".join(phan), quote=False) + "</i>")
     out.append(MIEN_TRU)
     return out
 

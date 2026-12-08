@@ -95,7 +95,7 @@
       const u = safeUrl(x.url); const t = esc(x.tieu_de);
       return `<span class="muted small">${esc(x.ngay || "")} · ${esc(x.nguon || x.loai || "")}</span> ${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>` : t}${x.tom_tat ? "<br>" + esc(x.tom_tat) : ""}`;
     }
-    if (x.dieu_kien) return `${x.da_xay_ra ? "🔴 <b>Đã xảy ra:</b> " : ""}${esc(x.dieu_kien)}`;
+    if (x.dieu_kien) return `${x.da_xay_ra ? "🔴 <b>Đã xảy ra:</b> " : ""}${esc(x.dieu_kien)}${x.so_lieu ? ` <span class="muted">(${esc(x.so_lieu)})</span>` : ""}`;
     if (x.ky && x.ket_luan) return `<b>${esc(x.ky)}</b> ${esc(x.ly_do || "")} <span class="muted small">(${esc(x.ket_luan)})</span>`;
     return esc(JSON.stringify(x));
   };

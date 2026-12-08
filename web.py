@@ -164,7 +164,9 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
                       "Thiếu trung bình 5 năm"))
     if "loi" not in mac:
         tac = mac.get("tac_dong")
-        out.append({"nhom": "vi_mo", "ten": "Tác động vĩ mô & ngành", "gia_tri": tac or "–",
+        if mac.get("do_tin_cay") == "Thấp" or tac not in ("Thuận lợi", "Trung tính", "Bất lợi"):
+            tac = "Chưa đủ bằng chứng"  # thiếu tin có ngày, nguồn, URL: không ghi Trung tính
+        out.append({"nhom": "vi_mo", "ten": "Tác động vĩ mô & ngành", "gia_tri": tac,
                     "muc": {"Thuận lợi": "xanh", "Trung tính": "vang", "Bất lợi": "do"}.get(tac, "xam"),
                     "nguong": "Thuận lợi · Trung tính · Bất lợi", "y_nghia": "Lãi suất, tỷ giá, giá hàng hóa, tin 30 ngày"})
     if "loi" not in ta:

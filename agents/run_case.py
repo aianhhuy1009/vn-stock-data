@@ -53,8 +53,9 @@ def expect_check(sym: str, agent: str, val) -> list[str]:
                 lech.append(f"co_do nên nhắc một trong {rule}")
         elif k == "khong_chua":
             lines = str(val or "").strip().splitlines()
-            line = next((l for l in lines if "KHUYẾN NGHỊ" in l.upper()), lines[0] if lines else "")
-            act = line.upper().split("KHUYẾN NGHỊ", 1)[-1]
+            tag = "NGẮN HẠN:" if any("NGẮN HẠN:" in l.upper() for l in lines) else "KHUYẾN NGHỊ"
+            line = next((l for l in lines if tag in l.upper()), lines[0] if lines else "")
+            act = line.upper().split(tag, 1)[-1]
             if rule in act:
                 lech.append(f"khuyến nghị không nên có '{rule}': {line[:70]}")
         elif isinstance(val, dict) and val.get(k) not in rule:
@@ -107,7 +108,12 @@ def main(argv: list[str]) -> int:
             say(f"### {sym}: không có dữ liệu (HTTP {code} {d.get('error')})")
             continue
         today = (d.get("price") or {}).get("date") or bot.datetime.now(bot.VN_TZ).strftime("%Y-%m-%d")
-        inputs = agents.build_inputs(sym, d, today)
+        kq = agents.kiem_soat.kiem_tra(d, today)
+        fa_code = agents.cham_fa.cham(d, kq)
+        say(f"### {sym} · Python: Agent 0 {kq['data_quality']} {kq['canh_bao']} · FA {fa_code['diem_bctc']:g}/10, "
+            f"{fa_code['dinh_gia']} ({fa_code.get('dinh_gia_so_lieu')}), lợi nhuận {fa_code['chat_luong_loi_nhuan']}, "
+            f"cờ đỏ nặng {fa_code['co_do_nang_ly_do'] or 'không'}")
+        inputs = agents.build_inputs(sym, d, today, kq, fa_code)
         names = ["fa", "macro", "ta"] if which == "all" else [which]
         if dry:
             for n in names:
@@ -119,10 +125,12 @@ def main(argv: list[str]) -> int:
             report(sym, n, inputs[n], res[n], bot.AGENTS[n])
         if which == "all":
             o = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
-            ta, chk, qd = agents.tong_hop(d, o["fa"], o["macro"], o["ta"])
-            say(f"Code: TP {ta.get('tp')} · kiểm tra {chk} · quyết định {qd['hanh_dong']} ({qd['ty_trong']}): "
-                + "; ".join(qd["ly_do"]))
-            payload = agents.cio_input(sym, d, o["fa"], o["macro"], ta, chk, qd)
+            fa = agents.gop_fa(o["fa"], fa_code)
+            ta, chk, qd = agents.tong_hop(d, fa, o["macro"], o["ta"], kq, fa_code, today)
+            dh = qd.get("trung_dai_han") or {}
+            say(f"Code: TP {ta.get('tp')} · kiểm tra {chk}\n\nNgắn hạn {qd['hanh_dong']} ({qd['ty_trong']}): "
+                + "; ".join(qd["ly_do"]) + f"\n\nTrung-dài hạn {dh.get('hanh_dong')}: " + "; ".join(dh.get("ly_do", [])))
+            payload = agents.cio_input(sym, d, fa, o["macro"], ta, chk, qd, kq)
             cio = bot.run_agent("cio", payload, timeout=max(5.0, bot.AGENTS["cio"]["timeout_s"]))
             report(sym, "cio", payload, cio, bot.AGENTS["cio"])
     summary = os.getenv("GITHUB_STEP_SUMMARY")

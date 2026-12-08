@@ -37,10 +37,14 @@ for sym in ("FPT", "VCB", "HPG"):
         check(f"{sym}: đầu vào {n} đúng schema", not e, e)
 
 good = {
-    "fa": {"nganh": "Ngân hàng", "diem_bctc": 7, "dinh_gia": "Rẻ", "diem_manh": ["NPL thấp"], "co_do": [], "tom_tat": "P/B 1.6"},
-    "macro": {"tac_dong": "Trung tính", "yeu_to": ["Lãi suất ổn định"], "tin_chinh": ["03/12: NHNN giữ lãi suất"], "rui_ro": "Tỷ giá"},
+    "fa": {"nganh": "Ngân hàng", "bat_thuong": [{"ky": "2026Q2", "ly_do": "giảm trích lập", "ket_luan": "Đáng lo"}],
+           "diem_manh": ["NPL thấp"], "co_do": [], "tom_tat": "P/B 1.6"},
+    "macro": {"tac_dong": "Trung tính", "do_tin_cay": "Thấp",
+              "yeu_to": [{"bien_so": "Lãi suất huy động", "so_lieu": "ổn định", "huong": "Trung tính", "tac_dong_den": "NIM"}],
+              "tin_chinh": [{"ngay": "2026-12-03", "nguon": "NHNN", "tieu_de": "NHNN giữ lãi suất", "url": "https://sbv.gov.vn/a"}],
+              "tin_dn": [], "rui_ro": "Tỷ giá"},
     "ta": {"xu_huong": "Giảm", "dong_tien": "Ra", "rsi": 33.9, "entry": None, "sl": 48.5, "tp": [50.9, 53.1], "rr": "1:0", "tin_hieu": "Chờ"},
-    "cio": "📊 <b>BÁO CÁO ĐẦU TƯ: VCB</b> <i>(Ngân hàng)</i>\n🕒 Giá tham chiếu: 49.65\n🎯 <b>KHUYẾN NGHỊ: QUAN SÁT (0%)</b>\n1⃣ a\n2⃣ b\n3⃣ c\n⚠ <b>Rủi ro lớn nhất:</b> d",
+    "cio": "📊 <b>VCB</b> <i>(Ngân hàng)</i> · Giá 49.65\n⚡ <b>NGẮN HẠN: QUAN SÁT (0%)</b>\n🏛 <b>TRUNG-DÀI HẠN: THEO DÕI</b>\n1⃣ a\n2⃣ b\n3⃣ c\n🚪 <b>Thoát dài hạn khi:</b> d",
 }
 for n, v in good.items():
     e = agents.validate(v, A[n]["output_schema"])
@@ -50,11 +54,13 @@ bad = agents.validate({"xu_huong": "Tăng mạnh", "dong_tien": "Vào", "entry":
 check("ta: mẫu sai bị bắt (enum, số mục, kiểu)", len(bad) == 3, bad)
 check("cio: thiếu dòng bị bắt", agents.validate("📊 X\n🏢 a", A["cio"]["output_schema"]) != [])
 check("macro: nhãn cũ Tích cực bị bắt", agents.validate({**good["macro"], "tac_dong": "Tích cực"}, A["macro"]["output_schema"]) != [])
+check("macro: tin thiếu URL bị bắt", agents.validate({**good["macro"], "tin_chinh": [{"ngay": "2026-12-03", "nguon": "x", "tieu_de": "t", "url": "không"}]},
+      A["macro"]["output_schema"]) != [])
 check("ta: rr null hợp lệ", not agents.validate({**good["ta"], "rr": None}, A["ta"]["output_schema"]))
-check("fa: thiếu khóa bị bắt", any("diem_bctc" in x for x in agents.validate({"nganh": "x"}, A["fa"]["output_schema"])))
+check("fa: thiếu khóa bị bắt", any("bat_thuong" in x for x in agents.validate({"nganh": "x"}, A["fa"]["output_schema"])))
 check("kỳ vọng: VCB TA phải Giảm", run_case.expect_check("VCB", "ta", {"xu_huong": "Tăng", "entry": [1, 2]}) != []
       and run_case.expect_check("VCB", "ta", good["ta"]) == [])
-check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 X\n🎯 <b>KHUYẾN NGHỊ: MUA THĂM DÒ (10%)</b>") != []
+check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 X\n⚡ <b>NGẮN HẠN: MUA THĂM DÒ (10%)</b>") != []
       and run_case.expect_check("VCB", "cio", good["cio"]) == [])
 
 # Luật bằng code: chọn TP và ma trận quyết định

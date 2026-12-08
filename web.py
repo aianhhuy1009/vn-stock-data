@@ -106,7 +106,7 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
     diem = None if "loi" in fa else _n(fa.get("diem_bctc"))
     out.append(_light("co_ban", "Điểm sức khỏe BCTC", diem, "{:g}/10",
                       "xanh" if diem and diem >= 7 else "vang" if diem and diem >= 6 else "do",
-                      "≥7 tốt · 6-7 trung bình · dưới 6 yếu", "AI chấm theo bộ tiêu chí ngành, code dùng để ra quyết định"))
+                      "≥7 tốt · 6-7 trung bình · dưới 6 yếu", "Python chấm theo bộ tiêu chí ngành (mỗi nhóm ±1), AI chỉ giải thích"))
     roe = _n(r.get("roe"))
     out.append(_light("co_ban", "ROE (lãi trên vốn chủ)", roe, "{:.1f}%", _band(roe, 15, 10),
                       "trên 15% tốt · dưới 10% yếu", "Mỗi 100 đồng vốn chủ tạo ra bao nhiêu đồng lãi/năm"))
@@ -189,16 +189,16 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
 
 # ---------------------------------------------------------------- dựng báo cáo
 def _color(act: str) -> str:
-    return "xanh" if act.startswith("MUA") or act.startswith("LƯỚT") else "vang" if act == "QUAN SÁT" else "do"
+    if act.startswith("MUA") or act.startswith("LƯỚT") or act == agents.rules.TICH_LUY:
+        return "xanh"
+    if act in ("QUAN SÁT", agents.rules.THEO_DOI, agents.rules.CHO_GIA):
+        return "vang"
+    return "xam" if act == agents.rules.THIEU_DL else "do"
 
 
 def _summary_html(p: dict, sym: str) -> str:
     import bot
-    cio = p["cio"]
-    if cio["ok"]:
-        t = bot.safe_html(agents.rules.ep_khuyen_nghi(cio["text"], p["qd"]))
-    else:
-        t = bot.fallback_report(sym, p["fa"], p["macro"], p["ta"], p["chk"], "CIO " + cio["error"], p["qd"])
+    t = bot.bao_cao(sym, p)
     return t  # chỉ còn thẻ <b> <i> <u> <code> không thuộc tính: an toàn khi chèn vào trang
 
 
@@ -216,7 +216,9 @@ def build_short(sym: str, d: dict) -> dict:
         "ok": True, "symbol": sym, "name": d.get("name"), "exchange": d.get("exchange"),
         "nganh": fa.get("nganh") or (d.get("icb") or {}).get("level1"), "sector_type": d.get("sector_type"),
         "price": d.get("price"),
-        "recommendation": {**qd, "muc": _color(qd["hanh_dong"])},
+        "recommendation": {**qd, "muc": _color(qd["hanh_dong"]),
+                           **({"trung_dai_han": {**qd["trung_dai_han"], "muc": _color(qd["trung_dai_han"]["hanh_dong"])}}
+                              if qd.get("trung_dai_han") else {})},
         "plan": {"entry": ta.get("entry"), "sl": ta.get("sl"), "tp": ta.get("tp"),
                  "sl_pct": (chk or {}).get("sl_pct"), "rr": (chk or {}).get("rr"),
                  "dat": bool(chk and chk["dat_sl"] and chk["dat_rr"]),

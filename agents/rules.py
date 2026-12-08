@@ -87,6 +87,26 @@ def dong_ket_luan(qd: dict) -> list[str]:
     return out
 
 
+MIEN_TRU = "<i>Tham khảo, không phải khuyến nghị đầu tư.</i>"
+
+
+def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
+    """Các dòng cố định code tự thêm vào cuối báo cáo (CIO không phải viết, không bị cắt):
+    cảnh báo dữ liệu, mức lỗ dự kiến, dòng cho người đang nắm giữ, lời miễn trừ."""
+    import html
+    out = []
+    if kq and kq.get("data_quality") == "Cảnh báo" and kq.get("canh_bao"):
+        ly = kq["canh_bao"][0].split(": ", 1)[-1]
+        out.append("⚙️ <i>Dữ liệu: " + html.escape(ly, quote=False) + "</i>")
+    nh = qd.get("ngan_han") or {}
+    if nh.get("lo_du_kien_pct") is not None:
+        out.append(f"💰 Chạm SL: lỗ dự kiến ~{nh['lo_du_kien_pct']:g}% tài khoản (giá có thể gap qua SL)")
+    if qd.get("nguoi_dang_giu"):
+        out.append("👤 <i>" + qd["nguoi_dang_giu"] + "</i>")
+    out.append(MIEN_TRU)
+    return out
+
+
 def ep_khuyen_nghi(text: str, qd: dict) -> str:
     """Nếu CIO viết sai dòng kết luận thì thay bằng quyết định của code; thiếu thì chèn sau tiêu đề.
     Hỗ trợ cả mẫu cũ (một dòng KHUYẾN NGHỊ) và mẫu v4.1 (NGẮN HẠN, TRUNG-DÀI HẠN)."""

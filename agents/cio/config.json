@@ -1,6 +1,6 @@
 {
   "ten": "CIO Tổng hợp",
-  "vai_tro": "Giải xung đột 3 agent theo ma trận, viết báo cáo Telegram",
+  "vai_tro": "Viết lời cho hai kết luận ngắn hạn và trung-dài hạn do rules.py quyết định",
   "model": "gemini-3.5-flash-lite",
   "thinking": "low",
   "temperature": null,
@@ -8,7 +8,7 @@
   "timeout_s": 15,
   "google_search": false,
   "json_output": false,
-  "gioi_han_tu": 220,
+  "gioi_han_tu": 190,
   "claude_model": "claude-sonnet-5-5",
   "claude_effort": "low",
   "claude_max_tokens": 4000,

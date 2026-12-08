@@ -46,6 +46,12 @@
         "ty_trong",
         "ly_do"
       ]
+    },
+    "data_quality": {
+      "type": [
+        "object",
+        "null"
+      ]
     }
   }
 }

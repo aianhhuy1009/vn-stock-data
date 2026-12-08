@@ -45,15 +45,28 @@ def load_all() -> dict[str, dict]:
     return {n: load(n) for n in (*NAMES, *EXTRA)}
 
 
-def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:
-    """Từ dữ liệu api.analyze (hợp đồng n8n) dựng đầu vào cho 3 agent FA, Vĩ mô, Kỹ thuật."""
+def _dq(kq: dict | None) -> dict | None:
+    return {"data_quality": kq["data_quality"], "canh_bao": kq["canh_bao"][:3],
+            "khong_cham": kq["khong_cham"]} if kq else None
+
+
+def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
+                 fa_code: dict | None = None) -> dict[str, dict]:
+    """Từ dữ liệu api.analyze dựng đầu vào 3 agent. v4.1: agent FA chỉ nhận chỉ số tổng hợp
+    (chi_so), các quý bất thường và điểm Python đã chấm; không nhận quý thô."""
+    if kq is None:
+        kq = kiem_soat.kiem_tra(d, today)
+    if fa_code is None:
+        fa_code = cham_fa.cham(d, kq)
     meta = {"ma": sym, "san": d.get("exchange"), "ten": d.get("name"), "nganh": d.get("icb"),
             "loai": d.get("sector_type"), "gia": d.get("price")}
     fa_ = d.get("fa") or {}
+    cham = {k: fa_code.get(k) for k in ("diem_bctc", "dinh_gia", "dinh_gia_so_lieu", "chat_luong_loi_nhuan",
+                                        "tieu_chi", "co_do_nang_ly_do", "khong_cham")}
     return {
-        "fa": {**meta, "bctc": fa_.get("quarters"), "npat_ttm": fa_.get("npat_ttm"),
-               "cfo_ttm": fa_.get("cfo_ttm"), "cfo_to_npat": fa_.get("cfo_to_npat"),
-               "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})}},
+        "fa": {**meta, "chi_so": fa_.get("chi_so") or {}, "bat_thuong": fa_.get("bat_thuong") or [],
+               "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})},
+               "cham_code": cham, "data_quality": _dq(kq)},
         "macro": {**meta, "ngay": today},
         "ta": {**meta, "ky_thuat": d.get("ta")},
     }
@@ -90,9 +103,11 @@ def tong_hop(d: dict, fa: dict, mac: dict, ta: dict, kq: dict | None = None,
 
 
 def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,
-              qd: dict | None = None) -> dict:
+              qd: dict | None = None, kq: dict | None = None) -> dict:
+    fa = {k: v for k, v in fa.items() if k not in ("tieu_chi",)}  # bớt token: CIO không cần từng tiêu chí
+    qd = {k: v for k, v in (qd or {}).items() if k not in ("vi_mo_kiem_tra", "nguoi_dang_giu")} or None
     return {"ma": sym, "ten": d.get("name"), "san": d.get("exchange"), "gia": d.get("price"),
-            "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
+            "data_quality": _dq(kq), "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
 
 
 # ---------------------------------------------------------------- kiểm tra schema (bản rút gọn)

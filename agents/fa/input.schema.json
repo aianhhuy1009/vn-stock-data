@@ -1,65 +1,17 @@
 {
   "type": "object",
-  "required": [
-    "ma",
-    "bctc",
-    "dinh_gia"
-  ],
+  "required": ["ma", "chi_so", "dinh_gia", "cham_code"],
   "properties": {
-    "ma": {
-      "type": "string"
-    },
-    "san": {
-      "type": "string"
-    },
-    "ten": {
-      "type": "string"
-    },
-    "nganh": {
-      "type": [
-        "object",
-        "null"
-      ]
-    },
-    "loai": {
-      "type": "string",
-      "enum": [
-        "bank",
-        "non_bank"
-      ]
-    },
-    "gia": {
-      "type": [
-        "object",
-        "null"
-      ]
-    },
-    "bctc": {
-      "type": [
-        "array",
-        "null"
-      ]
-    },
-    "npat_ttm": {
-      "type": [
-        "number",
-        "null"
-      ]
-    },
-    "dinh_gia": {
-      "type": "object"
-    },
-    "cfo_ttm": {
-      "type": [
-        "number",
-        "null"
-      ]
-    },
-    "cfo_to_npat": {
-      "type": [
-        "number",
-        "null"
-      ]
-    }
+    "ma": {"type": "string"},
+    "san": {"type": ["string", "null"]},
+    "ten": {"type": ["string", "null"]},
+    "nganh": {"type": ["object", "null"]},
+    "loai": {"type": ["string", "null"], "enum": ["bank", "non_bank", null]},
+    "gia": {"type": ["object", "null"]},
+    "chi_so": {"type": "object"},
+    "bat_thuong": {"type": "array"},
+    "dinh_gia": {"type": "object"},
+    "cham_code": {"type": "object", "required": ["diem_bctc", "dinh_gia", "chat_luong_loi_nhuan"]},
+    "data_quality": {"type": ["object", "null"]}
   }
 }

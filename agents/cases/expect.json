@@ -1,5 +1,5 @@
 {
-  "_ghi_chu": "Kỳ vọng suy ra từ dữ liệu ngày 07/12/2026 (đã có CFO, đỉnh/đáy 20, 60 phiên) theo đúng luật trong prompt. Lệch không phải lỗi code, là tín hiệu để xem lại prompt. CIO: kiểm tra dòng KHUYẾN NGHỊ.",
+  "_ghi_chu": "Kỳ vọng suy ra từ dữ liệu ngày 07/12/2026 (đã có CFO, đỉnh/đáy 20, 60 phiên) theo đúng luật trong prompt. Lệch không phải lỗi code, là tín hiệu để xem lại prompt. CIO: kiểm tra dòng KHUYẾN NGHỊ. v4.1: điểm và định giá FA do Python chấm (cham_fa.py), không còn kiểm ở đầu ra AI.",
   "FPT": {
     "ta": {
       "xu_huong": [
@@ -7,10 +7,6 @@
       ]
     },
     "fa": {
-      "dinh_gia": [
-        "Rẻ",
-        "Hợp lý"
-      ],
       "co_do_chua_mot": [
         "CFO",
         "dòng tiền"

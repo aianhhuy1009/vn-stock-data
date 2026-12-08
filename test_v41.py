@@ -171,7 +171,7 @@ check("phương án: chỉ đưa phương án đạt luật, phương án R:R d�
 check("phương án: vùng entry tối đa 2%, SL tối đa 7%",
       all((p["entry"][1] - p["entry"][0]) / p["entry"][0] * 100 <= 2 and p["sl_pct"] <= 7 for p in code["phuong_an"]))
 t = agents.gop_ta({"phuong_an": "A1", "vsa": "Tích lũy", "tin_hieu": "x"}, code)
-check("AI chọn phương án bị loại -> không có entry (không để AI tự tạo giá)", t["entry"] is None and t["vung_cho"] == 99.5, t)
+check("vòng 3: AI ghi phương án bị loại -> bỏ qua, vẫn dùng phương án Python chọn", t["phuong_an"] == "A2" and t["ai_de_xuat_khac"] == "A1", t)
 t = agents.gop_ta({"phuong_an": "A2", "vsa": "Tích lũy", "tin_hieu": "x", "entry": [1, 2]}, code)
 check("AI chọn A2 -> giá lấy từ Python, bỏ giá AI tự viết", t["entry"] == [99.0, 100.48] and t["xu_huong"] == "Tăng", t)
 t = agents.gop_ta({"loi": "timeout"}, code)
@@ -299,13 +299,31 @@ check("biên: phiên chưa đóng cửa -> dòng tiền 'Chưa xác nhận', kh�
       ta_engine.dong_tien({**KT, "vol_ratio": 2, "chg_1d_pct": 3, "phien_dang_giao_dich": True}) == "Chưa xác nhận"
       and not any(p["id"].startswith("B") for p in ta_engine.phuong_an(
           {**KT, "vol_ratio": 2, "chg_1d_pct": 3, "high_20d": 101, "phien_dang_giao_dich": True})))
-t = agents.gop_ta({"phuong_an": "A7", "vsa": "Tích lũy", "tin_hieu": "x"}, code)
-check("biên: AI chọn id không tồn tại -> không mua", t["entry"] is None, t)
-ta_ok = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"}, t, None,
-                         KT, kq, cham_fa.cham(D, kq), "2026-12-08")
-check("biên: id lạ -> ngắn hạn không có lệnh mua", ta_ok["ngan_han"]["hanh_dong"] not in rules.MUA, ta_ok["ngan_han"])
-t = agents.gop_ta({"phuong_an": None, "vsa": "Phân phối", "tin_hieu": "x"}, code)
-check("vòng 2: AI để null khi có phương án -> không mua (anh chốt)", t["phuong_an"] is None and t["entry"] is None, t)
+# vòng 3: Python chọn phương án; AI ghi null / id lạ / id khác / lỗi -> cùng một kết quả
+kqc = set()
+for ai in ({"phuong_an": "A7", "vsa": "Tích lũy", "tin_hieu": "x"}, {"phuong_an": None, "vsa": "Phân phối", "tin_hieu": "x"},
+           {"phuong_an": "A2", "vsa": "Tích lũy", "tin_hieu": "x"}, {"vsa": "Tích lũy", "tin_hieu": "x"}, {"loi": "timeout"}):
+    t = agents.gop_ta(ai, code)
+    t, chk_ = rules.ke_hoach(t, KT)
+    q_ = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"}, t, chk_,
+                          KT, kq, cham_fa.cham(D, kq), "2026-12-08")
+    kqc.add(str((t["phuong_an"], t["entry"], t["sl"], t["rr"], q_["ngan_han"]["hanh_dong"])))
+check("vòng 3: AI null, id lạ, id đúng, không ghi, AI lỗi -> cùng phương án, cùng quyết định", len(kqc) == 1, kqc)
+P = [{"id": "A1", "loai": "Mua chỉnh về EMA9", "entry": [100, 101], "rr": "1:3.0"},
+     {"id": "A2", "loai": "Mua chỉnh về hỗ trợ", "entry": [97, 98], "rr": "1:2.2"},
+     {"id": "A3", "loai": "Mua chỉnh về WMA45", "entry": [95, 96], "rr": "1:4.0"},
+     {"id": "B1", "loai": "Mua bứt phá đỉnh 20 phiên", "entry": [101, 102], "rr": "1:5.0"}]
+ord_ = [p["id"] for p in sorted(P, key=lambda p: agents.thu_tu_phuong_an(p, 102))]
+check("vòng 3: thứ tự ưu tiên: hỗ trợ > WMA45 > EMA9 > bứt phá, dù R:R thấp hơn", ord_ == ["A2", "A3", "A1", "B1"], ord_)
+P2 = [{"id": "A2", "loai": "Mua chỉnh về hỗ trợ", "entry": [95, 96], "rr": "1:3.0"},
+      {"id": "A1", "loai": "Mua chỉnh về hỗ trợ", "entry": [99, 100], "rr": "1:3.0"},
+      {"id": "A3", "loai": "Mua chỉnh về hỗ trợ", "entry": [90, 91], "rr": "1:3.5"}]
+ord2 = [p["id"] for p in sorted(P2, key=lambda p: agents.thu_tu_phuong_an(p, 101))]
+check("vòng 3: cùng loại -> R:R cao trước, rồi gần giá hơn", ord2 == ["A3", "A1", "A2"], ord2)
+P3 = [{"id": "A2", "loai": "Mua chỉnh về hỗ trợ", "entry": [99, 100], "rr": "1:3.0"},
+      {"id": "A1", "loai": "Mua chỉnh về hỗ trợ", "entry": [99, 100], "rr": "1:3.0"}]
+check("vòng 3: hòa hoàn toàn -> phá hòa theo id", sorted(P3, key=lambda p: agents.thu_tu_phuong_an(p, 101))[0]["id"] == "A1")
+check("vòng 3: ky_thuat_code trả phuong_an_chon", code["phuong_an_chon"] == "A2", code.get("phuong_an_chon"))
 kq_ = []
 for vsa_ai in ("Tích lũy", "Phân phối", "Giảm giá", "Chưa đủ dữ liệu"):
     t = agents.gop_ta({"phuong_an": "A2", "vsa": vsa_ai, "tin_hieu": "x"}, code)

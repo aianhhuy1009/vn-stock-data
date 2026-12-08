@@ -76,7 +76,7 @@ def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
 
 def ky_thuat_code(d: dict) -> dict:
     """Engine kỹ thuật Python: xu hướng, dòng tiền, ứng viên VSA và các phương án Entry/SL đã kiểm.
-    Chỉ phương án đạt SL tối đa 7%, R:R từ 2, vùng rộng tối đa 2% mới đưa cho AI chọn."""
+    Chỉ phương án đạt SL tối đa 7%, R:R từ 2, vùng rộng tối đa 2% mới hợp lệ; Python chọn theo thứ tự cố định."""
     import ta_engine
     kt = d.get("ta") or {}
     if "close" not in kt:
@@ -95,29 +95,44 @@ def ky_thuat_code(d: dict) -> dict:
             loai.append({"id": pa["id"], "loai": pa["loai"],
                          "ly_do": "không có kháng cự phía trên làm TP" if not chk else
                          f"SL {chk['sl_pct']}%, R:R {chk['rr']}, vùng {chk['entry_rong_pct']}%"})
-    hop_le.sort(key=lambda x: -float(str(x["rr"]).split(":")[-1]))
-    return {"xu_huong": ta_engine.xu_huong(kt), "dong_tien": ta_engine.dong_tien(kt), "rsi": kt.get("rsi14"),
+    close = float(kt["close"])
+    hop_le.sort(key=lambda x: thu_tu_phuong_an(x, close))
+    for i, p in enumerate(hop_le, 1):
+        p["uu_tien"] = i
+    return {"phuong_an_chon": hop_le[0]["id"] if hop_le else None,
+            "xu_huong": ta_engine.xu_huong(kt), "dong_tien": ta_engine.dong_tien(kt), "rsi": kt.get("rsi14"),
             "vsa": {**vsa, "vi_tri": ta_engine.vi_tri(kt)},
             "phuong_an": hop_le, "phuong_an_bi_loai": loai, **ta_engine.vung_cho(kt)}
 
 
+# Python chọn phương án theo thứ tự cố định (vòng duyệt 3): 1) chất lượng vùng hỗ trợ,
+# 2) R:R cao hơn, 3) entry gần giá hiện tại hơn, 4) phá hòa theo id. AI không chọn, không bỏ chọn.
+CHAT_LUONG_HO_TRO = {"hỗ trợ": 0, "WMA45": 1, "EMA9": 2}  # bứt phá (B) xếp sau cùng = 3
+
+
+def thu_tu_phuong_an(p: dict, close: float) -> tuple:
+    loai = p.get("loai") or ""
+    hang = next((v for k, v in CHAT_LUONG_HO_TRO.items() if loai.endswith(k)), 3)
+    rr = float(str(p.get("rr") or 0).split(":")[-1])
+    hi = float(p["entry"][1])
+    return (hang, -round(rr, 2), round(abs(close - hi) / close * 100, 2), p["id"])
+
+
 def gop_ta(ta: dict, code: dict | None) -> dict:
-    """Ghép: nhãn và mức giá từ Python, AI chỉ chọn phương án (id) và diễn giải VSA.
-    AI để trống hoặc chọn id không có trong danh sách hợp lệ thì không mua. AI lỗi thì dùng phương án R:R cao nhất."""
+    """Ghép: nhãn, mức giá VÀ phương án đều do Python. AI chỉ giải thích (tin_hieu, nhãn VSA diễn giải).
+    AI ghi phuong_an gì (null, id lạ, id khác) cũng không đổi kết quả; AI lỗi cũng ra đúng phương án đó."""
     if not code or "loi" in code:
         return ta
     ai_loi = "loi" in ta
     out = {} if ai_loi else dict(ta)
+    out.pop("phuong_an", None)
     out.update(xu_huong=code["xu_huong"], dong_tien=code["dong_tien"], rsi=code["rsi"],
                vung_cho=code.get("vung_cho"), moc_ky_thuat=code.get("moc_ky_thuat"))
-    ids = {p["id"]: p for p in code["phuong_an"]}
-    mac_dinh = code["phuong_an"][0]["id"] if code["phuong_an"] else None
-    # Anh chốt 08/12: AI để trống (null) hoặc ghi id không tồn tại thì KHÔNG MUA.
-    # Chỉ khi AI lỗi hẳn (không trả lời) mới dùng phương án R:R cao nhất của Python.
-    chon = mac_dinh if ai_loi else ta.get("phuong_an")
-    pa = ids.get(chon)
+    pa = next((p for p in code["phuong_an"] if p["id"] == code.get("phuong_an_chon")), None)
     if not ai_loi and ta.get("vsa"):
         out["vsa_ai"] = ta.get("vsa")  # chỉ để diễn giải
+    if not ai_loi and ta.get("phuong_an") not in (None, code.get("phuong_an_chon")):
+        out["ai_de_xuat_khac"] = ta.get("phuong_an")  # chỉ ghi lại, không dùng
     out["vsa"] = code["vsa"].get("goi_y")
     if pa:
         out.update(entry=pa["entry"], sl=pa["sl"], tp=pa["tp"], rr=pa["rr"], phuong_an=pa["id"],

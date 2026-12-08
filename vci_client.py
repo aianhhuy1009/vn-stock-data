@@ -152,6 +152,10 @@ class VCIBackend:
             return pd.DataFrame()
         df = pd.DataFrame(q)
         df = df[pd.to_numeric(df["lengthReport"], errors="coerce").between(1, 4)].copy()
+        # Giữ nguyên số gốc nguồn trả về (không ghi đè); bản dùng để tính nằm ở df trả ra.
+        if not hasattr(self, "so_goc"):
+            self.so_goc = {}
+        self.so_goc[section] = df.copy()
         # Số riêng từng quý hay lũy kế? Đối chiếu với số cả năm, không đoán theo quý 4.
         if section != "BALANCE_SHEET":
             loai, df = loai_so_lieu(df, pd.DataFrame(d.get("years") or []))
@@ -204,12 +208,16 @@ def loai_so_lieu(qdf: pd.DataFrame, ydf: pd.DataFrame, tol: float = 0.03) -> tup
     if tong / n >= 0.8:
         return "rieng_quy", qdf
     if luy / n >= 0.8:
-        out = qdf.copy()
+        out = qdf.copy()  # bản sao: số gốc qdf không bị ghi đè
         out = out.sort_values(["yearReport", "lengthReport"])
-        for c in cols:
+        ky = pd.to_numeric(out["lengthReport"]).astype(int)
+        ky_truoc = ky.groupby(out["yearReport"]).shift(1)
+        # chỉ trừ khi quý liền trước trong cùng năm có mặt; hở quý thì để trống, không đoán
+        lien = (ky == 1) | (ky_truoc == ky - 1)
+        for c in _fields(out):
             v = pd.to_numeric(out[c], errors="coerce")
             prev = v.groupby(out["yearReport"]).shift(1)
-            out[c] = v - prev.fillna(0)  # quý 1 giữ nguyên, quý sau trừ quý trước
+            out[c] = (v - prev.fillna(0)).where(lien)
         return "luy_ke", out
     return "chua_xac_nhan", qdf
 

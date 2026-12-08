@@ -19,27 +19,57 @@ def _n(x):
         return None
 
 
-def _r(x, nd=1):
+def _r(x, nd=2):
+    """Làm tròn 2 chữ số: đủ để so ngưỡng (14,8% không bị làm tròn thành 15%)."""
     return None if x is None else round(x, nd)
+
+
+def _idx(k: int) -> int:
+    """Mã kỳ 20263 -> số thứ tự quý liên tục (năm*4 + quý - 1)."""
+    return (k // 10) * 4 + (k % 10) - 1
+
+
+def _ky(idx: int) -> str:
+    return f"{idx // 4}Q{idx % 4 + 1}"
 
 
 def lien_tiep(hist: list[dict]) -> bool:
     """Các quý liền nhau, không trùng, không hở (2026Q3, 2026Q2, ...)."""
-    ks = [h["k"] for h in hist]
-    for a, b in zip(ks, ks[1:]):
-        ya, qa, yb, qb = a // 10, a % 10, b // 10, b % 10
-        if not ((ya == yb and qa - qb == 1) or (ya - yb == 1 and qa == 1 and qb == 4)):
-            return False
-    return True
+    ks = [_idx(h["k"]) for h in hist]
+    return all(a - b == 1 for a, b in zip(ks, ks[1:]))
+
+
+def _map(hist):
+    """Tra quý theo số thứ tự lịch; quý trùng thì giữ bản đứng trước (mới nhất)."""
+    m: dict = {}
+    for h in hist:
+        m.setdefault(_idx(h["k"]), h)
+    return m
+
+
+def quy_thieu(hist: list[dict]) -> list[str]:
+    """Các quý bị hở nằm giữa quý cũ nhất và mới nhất."""
+    if not hist:
+        return []
+    m = _map(hist)
+    hi, lo = max(m), min(m)
+    return [_ky(i) for i in range(hi, lo, -1) if i not in m]
 
 
 def _sum(hist, key, start, n=4):
-    """Tổng n quý từ vị trí start; thiếu quý nào thì None (không bù)."""
-    rows = hist[start:start + n]
-    if len(rows) < n:
+    """Tổng n quý LIỀN NHAU theo lịch, bắt đầu cách quý mới nhất `start` quý.
+    Thiếu hoặc hở bất kỳ quý nào thì None (không bù, không ghép quý không liền)."""
+    if not hist:
         return None
-    vals = [_n(h.get(key)) for h in rows]
-    return None if None in vals else sum(vals)
+    m, top = _map(hist), _idx(hist[0]["k"])
+    vals = []
+    for j in range(start, start + n):
+        h = m.get(top - j)
+        v = _n(h.get(key)) if h else None
+        if v is None:
+            return None
+        vals.append(v)
+    return sum(vals)
 
 
 def _pct(a, b):
@@ -55,11 +85,32 @@ def _cagr(a, b, years):
     return ((a / b) ** (1 / years) - 1) * 100
 
 
+def _cung_ky(hist, i, lui=4):
+    """Quý ở vị trí i và quý cách nó đúng `lui` quý theo lịch (tra theo mã kỳ, không theo vị trí)."""
+    if i >= len(hist):
+        return None, None
+    h = hist[i]
+    return h, _map(hist).get(_idx(h["k"]) - lui)
+
+
 def _yoy(hist, key, i):
-    """Quý i so với cùng quý năm trước (i + 4), chỉ khi chuỗi liền nhau."""
-    if i + 4 >= len(hist):
+    """Quý ở vị trí i so với ĐÚNG cùng quý năm trước (tra theo mã kỳ)."""
+    h, g = _cung_ky(hist, i)
+    if h is None or g is None:
         return None
-    return _pct(_n(hist[i].get(key)), _n(hist[i + 4].get(key)))
+    return _pct(_n(h.get(key)), _n(g.get(key)))
+
+
+def _yoy_lich(hist, key, j):
+    """Quý cách quý mới nhất j quý THEO LỊCH so với cùng quý năm trước.
+    Trả (pct, ky, so_nay, so_cu); thiếu quý nào thì pct None."""
+    if not hist:
+        return None, None, None, None
+    m, top = _map(hist), _idx(hist[0]["k"])
+    h, g = m.get(top - j), m.get(top - j - 4)
+    a = _n(h.get(key)) if h else None
+    b = _n(g.get(key)) if g else None
+    return _pct(a, b), _ky(top - j), a, b
 
 
 def tong_hop(hist: list[dict], bank: bool = False) -> dict:
@@ -80,17 +131,26 @@ def tong_hop(hist: list[dict], bank: bool = False) -> dict:
             # CAGR theo năm, tính trên TTM (khác tăng trưởng TTM: đo tốc độ bình quân nhiều năm)
             out[f"{key}_cagr_3y_pct"] = _r(_cagr(cur, _sum(hist, key, 12), 3))
             out[f"{key}_cagr_5y_pct"] = _r(_cagr(cur, _sum(hist, key, 20), 5))
-    for i in (0, 1):
+    # Tăng trưởng từng quý so với cùng quý năm trước, quý gần nhất và quý liền trước theo lịch.
+    for j in (0, 1):
         for key in ("rev", "npat"):
-            out.setdefault(f"{key}_yoy_q", []).append(_r(_yoy(hist, key, i)))
+            pct, ky, a, b = _yoy_lich(hist, key, j)
+            out.setdefault(f"{key}_yoy_q", []).append(_r(pct))
+            if key == "npat":
+                out.setdefault("npat_yoy_q_chi_tiet", []).append(
+                    {"ky": ky, "lnst": _r(a, 0), "lnst_cung_ky": _r(b, 0), "pct": _r(pct, 2)})
+    thieu = quy_thieu(hist)
+    if thieu:
+        out["quy_thieu"] = thieu
     if not bank:
         c, p = out.get("cfo_ttm"), out.get("npat_ttm")
         out["cfo_to_npat"] = _r(c / p, 2) if c is not None and p and p > 0 else None
         c8, p8 = _sum(hist, "cfo", 0, 8), _sum(hist, "npat", 0, 8)
         out["cfo_to_npat_8q"] = _r(c8 / p8, 2) if c8 is not None and p8 and p8 > 0 else None
-        am = 0
-        for h in hist:
-            v = _n(h.get("cfo"))
+        am, mp, top = 0, _map(hist), _idx(hist[0]["k"])
+        while True:
+            h = mp.get(top - am)
+            v = _n(h.get("cfo")) if h else None
             if v is None or v >= 0:
                 break
             am += 1
@@ -100,7 +160,8 @@ def tong_hop(hist: list[dict], bank: bool = False) -> dict:
         g8 = [x for x in gm if x is not None]
         out["gm_pct_tb_8q"] = _r(sum(g8) / len(g8)) if len(g8) >= 4 else None
         d0 = _n(hist[0].get("debt"))
-        d4 = _n(hist[4].get("debt")) if n > 4 else None
+        _, h4 = _cung_ky(hist, 0)
+        d4 = _n(h4.get("debt")) if h4 else None
         e0 = _n(hist[0].get("equity"))
         out["no_vay_4q_pct"] = _r(_pct(d0, d4))
         out["no_vay_vcsh"] = _r(d0 / e0, 2) if d0 is not None and e0 and e0 > 0 else None
@@ -110,7 +171,17 @@ def tong_hop(hist: list[dict], bank: bool = False) -> dict:
         out["provision_ttm_yoy_pct"] = _r(_pct(abs(p0), abs(p4))) if p0 is not None and p4 else None
     out["vcsh"] = _r(_n(hist[0].get("equity")), 0)
     out["lo_quy_gan_nhat"] = (_n(hist[0].get("npat")) or 0) < 0
+    # Số quý LIỀN NHAU mỗi phép tính cần; tách khỏi số quý nguồn trả về (so_quy).
+    out["quy_can"] = QUY_CAN
+    khong = [k for k in (["rev_ttm", "npat_ttm", "npat_ttm_yoy_pct", "npat_cagr_3y_pct", "npat_cagr_5y_pct"]
+                         + ([] if bank else ["cfo_ttm", "cfo_to_npat", "cfo_to_npat_8q"]))
+             if out.get(k) is None]
+    if khong:
+        out["khong_tinh"] = khong
     return {k: v for k, v in out.items() if v is not None}
+
+
+QUY_CAN = {"ttm": 4, "ttm_yoy": 8, "cfo_to_npat_8q": 8, "cagr_3y": 16, "cagr_5y": 24}
 
 
 def _gm(h):
@@ -120,9 +191,10 @@ def _gm(h):
 
 def _yoy_abs(hist, key, i):
     """Như _yoy nhưng so trị tuyệt đối (chi phí dự phòng có thể mang dấu âm)."""
-    if i + 4 >= len(hist):
+    h, g = _cung_ky(hist, i)
+    if h is None or g is None:
         return None
-    a, b = _n(hist[i].get(key)), _n(hist[i + 4].get(key))
+    a, b = _n(h.get(key)), _n(g.get(key))
     return _pct(abs(a), abs(b)) if a is not None and b else None
 
 
@@ -151,18 +223,21 @@ def bat_thuong(hist: list[dict], bank: bool = False, toi_da: int = 4) -> list[di
                 add(4 - i * 0.1, p, "Lãi tăng nhờ giảm trích lập dự phòng",
                     f"dự phòng {pv:+.0f}%, LNST {ny:+.0f}% YoY")
             continue
-        if i + 2 < len(hist):
-            g0, g2 = _gm(h), _gm(hist[i + 2])
+        _, h2 = _cung_ky(hist, i, 2)
+        if h2 is not None:
+            g0, g2 = _gm(h), _gm(h2)
             if g0 is not None and g2 is not None and abs(g0 - g2) > 3:
                 add(2 + abs(g0 - g2) / 10 - i * 0.1, p, "Biên gộp thay đổi mạnh trong 2 quý",
                     f"{g2:.1f}% thành {g0:.1f}%")
-        c1 = _n(hist[i + 1].get("cfo")) if i + 1 < len(hist) else None
+        _, h1 = _cung_ky(hist, i, 1)
+        c1 = _n(h1.get("cfo")) if h1 else None
         c0 = _n(h.get("cfo"))
         if c0 is not None and c1 is not None and c0 < 0 and c1 < 0 and not cfo_da_ghi:
             cfo_da_ghi = True  # chỉ ghi cặp gần nhất
             add(3 - i * 0.1, p, "CFO âm 2 quý liền", f"CFO {c1:,.0f} và {c0:,.0f} tỷ")
-    if not bank and len(hist) > 4:
-        d0, d4 = _n(hist[0].get("debt")), _n(hist[4].get("debt"))
+    _, h4 = _cung_ky(hist, 0)
+    if not bank and h4 is not None:
+        d0, d4 = _n(hist[0].get("debt")), _n(h4.get("debt"))
         e0 = _n(hist[0].get("equity"))
         g = _pct(d0, d4)
         if g is not None and g > 50 and e0 and d0 / e0 > 0.3:

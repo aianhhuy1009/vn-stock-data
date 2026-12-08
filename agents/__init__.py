@@ -62,7 +62,8 @@ def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
             "loai": d.get("sector_type"), "gia": d.get("price")}
     fa_ = d.get("fa") or {}
     cham = {k: fa_code.get(k) for k in ("diem_bctc", "dinh_gia", "dinh_gia_so_lieu", "chat_luong_loi_nhuan",
-                                        "tieu_chi", "co_do_nang_ly_do", "khong_cham")}
+                                        "tieu_chi", "diem_nhom", "co_do_nang_ly_do", "khong_cham",
+                                        "sat_nguong", "tham_khao", "du_du_lieu", "nhom_thieu")}
     return {
         "fa": {**meta, "chi_so": fa_.get("chi_so") or {}, "bat_thuong": fa_.get("bat_thuong") or [],
                "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})},
@@ -130,7 +131,9 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
     return out
 
 
-from . import cham_fa, kiem_soat, rules  # noqa: E402
+from . import cham_fa, kiem_soat, rules, xac_minh  # noqa: E402
+
+FETCH = xac_minh.tai  # test thay bằng hàm giả để không gọi mạng
 
 
 def gop_fa(fa: dict, fa_code: dict | None) -> dict:
@@ -157,12 +160,18 @@ def tong_hop(d: dict, fa: dict, mac: dict, ta: dict, kq: dict | None = None,
     chk = None
     if "loi" not in ta:
         ta, chk = rules.ke_hoach(ta, d.get("ta"))
+    # Tin DN nghiêm trọng: Python tải và đối chiếu văn bản gốc trước khi cho phép phủ quyết
+    mac = xac_minh.xac_minh(mac, d.get("symbol") or "", (d.get("company") or {}).get("website"), fetch=FETCH)
     return ta, chk, rules.quyet_dinh(fa, mac, ta, chk, d.get("ta"), kq=kq, fa_code=fa_code, today=today)
 
 
 def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,
               qd: dict | None = None, kq: dict | None = None) -> dict:
-    fa = {k: v for k, v in fa.items() if k not in ("tieu_chi",)}  # bớt token: CIO không cần từng tiêu chí
+    # bớt token: CIO chỉ cần các tiêu chí đã cộng trừ, dạng ngắn, để giải thích đúng vì sao có điểm đó
+    tc = [f"{t['ten']} ({t['diem']:+d}): {t['so_lieu']}" for t in fa.get("tieu_chi") or []]
+    fa = {k: v for k, v in fa.items() if k not in ("tieu_chi",)}
+    if tc:
+        fa["diem_vi_sao"] = tc
     vmk = (qd or {}).get("vi_mo_kiem_tra") or {}
     if vmk.get("hien_thi") == "Chưa đủ bằng chứng" and "loi" not in mac:
         # thiếu bằng chứng: CIO phải viết "Chưa đủ bằng chứng", không viết Trung tính

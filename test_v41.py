@@ -133,7 +133,8 @@ q = qd(vm="Bất lợi")
 check("vĩ mô Bất lợi: dài hạn THEO DÕI", q["trung_dai_han"]["hanh_dong"] == "THEO DÕI", q["trung_dai_han"])
 q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao",
             "tin_dn": [{"ngay": "2026-12-01", "loai": "Kiểm toán ngoại trừ", "tieu_de": "x",
-                        "muc_do": "Nghiêm trọng", "co_so": "BCTC kiểm toán", "nguon_xac_nhan": "https://hsx.vn/x"}]})
+                        "muc_do": "Nghiêm trọng", "co_so": "BCTC kiểm toán", "nguon_xac_nhan": "https://hsx.vn/x",
+                        "xac_minh": True}]})
 check("tin kiểm toán ngoại trừ đã xác nhận: ngắn hạn tối đa QUAN SÁT, dài hạn THEO DÕI",
       q["ngan_han"]["hanh_dong"] == "QUAN SÁT" and q["trung_dai_han"]["hanh_dong"] == "THEO DÕI", q)
 q = qd(mac={"tac_dong": "Thuận lợi", "tin_chinh": []})
@@ -307,6 +308,130 @@ check("biên: VSA phân phối đã xác nhận -> Python loại mọi phương 
       cd["phuong_an"] == [] and all("VSA" in x["ly_do"] for x in cd["phuong_an_bi_loai"]), cd)
 KTu = {**KT, "vsa": {"ung_vien": [], "goi_y": ta_engine.VSA_GIAM, "xac_nhan": False}}
 check("biên: phân phối chưa xác nhận -> không loại", [p["id"] for p in agents.ky_thuat_code({"ta": KTu})["phuong_an"]] == ["A2"])
+# ================================================================ test vòng duyệt 2 (08/12 chiều)
+print("--- test vòng 2")
+import agents as _agv2  # noqa: E402
+from agents import xac_minh  # noqa: E402
+def _fc(diem, dg="Rẻ", cl="Tốt", nang=False, q2=None):
+    return {"diem_bctc": diem, "dinh_gia": dg, "chat_luong_loi_nhuan": cl, "co_do_nang": nang, "co_do_nang_ly_do": [],
+            "du_du_lieu": True, "npat_yoy_q_chi_tiet": q2 or []}
+KTd = {"close": 50, "support": [48], "low_60d": 45}
+t7 = rules.trung_dai_han(_fc(7), "Trung tính", "Cao", KTd, {}, {}, [])
+t5 = rules.trung_dai_han(_fc(5), "Trung tính", "Cao", KTd, {}, {}, [])
+check("vòng 2: FA 7 -> TÍCH LŨY; FA xuống 5 -> CHƯA PHÙ HỢP (không bị ép về THEO DÕI)",
+      t7["hanh_dong"] == "TÍCH LŨY" and t5["hanh_dong"] == "CHƯA PHÙ HỢP"
+      and t5["dieu_kien_thoat"][0]["da_xay_ra"], (t7, t5))
+qg = [{"ky": "2026Q3", "lnst": 90, "lnst_cung_ky": 100, "pct": -10.0}, {"ky": "2026Q2", "lnst": 95, "lnst_cung_ky": 100, "pct": -5.0}]
+tg = rules.trung_dai_han(_fc(8, q2=qg), "Trung tính", "Cao", KTd, {}, {}, [])
+check("vòng 2: FA 8 nhưng LNST quý giảm 2 quý liền -> THEO DÕI vì luận điểm bị phá vỡ",
+      tg["hanh_dong"] == "THEO DÕI" and "luận điểm" in tg["ly_do"][0], tg)
+t8 = rules.trung_dai_han(_fc(8, dg="Đắt"), "Trung tính", "Cao", KTd, {}, {}, [])
+check("vòng 2: FA 8 Đắt -> CHỜ GIÁ HẤP DẪN", t8["hanh_dong"] == "CHỜ GIÁ HẤP DẪN", t8)
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
+check("vòng 2: FA 8 Rẻ, vĩ mô chưa đủ bằng chứng -> vẫn TÍCH LŨY, lý do không nhắc vĩ mô",
+      q["trung_dai_han"]["hanh_dong"] == "TÍCH LŨY" and not any("vĩ mô" in x for x in q["trung_dai_han"]["ly_do"])
+      and q["trung_dai_han"]["ghi_chu"], q["trung_dai_han"])
+q = qd(mac={"tac_dong": "Bất lợi", "tin_chinh": []})
+check("vòng 2: Bất lợi nhưng chưa đủ bằng chứng -> không loại khỏi TÍCH LŨY",
+      q["trung_dai_han"]["hanh_dong"] == "TÍCH LŨY" and q["vi_mo_kiem_tra"]["hien_thi"] == "Chưa đủ bằng chứng", q)
+q = qd(vm="Bất lợi")
+check("vòng 2: Bất lợi có bằng chứng -> THEO DÕI", q["trung_dai_han"]["hanh_dong"] == "THEO DÕI", q["trung_dai_han"])
+t5b = rules.trung_dai_han(_fc(5), "Trung tính", "Thấp", KTd, {}, {}, [])
+check("vòng 2: FA dưới 6 thì lý do chỉ nêu FA, vĩ mô để ở ghi chú",
+      len(t5b["ly_do"]) == 1 and "FA 5" in t5b["ly_do"][0] and t5b["ghi_chu"], t5b)
+
+# Tin DN: tải và đối chiếu văn bản gốc
+TIN_PL = {"ngay": "2026-12-01", "loai": "Vi phạm pháp lý", "tieu_de": "x", "muc_do": "Nghiêm trọng",
+          "nguon_xac_nhan": "https://www.hsx.vn/tin/1"}
+def fake(text):
+    return lambda url: (text, "" if text else "không tải được trang (URLError)")
+OKTXT = "Quyết định xử phạt vi phạm hành chính đối với Công ty ABC (mã ABC)"
+check("vòng 2: URL HOSE, văn bản đúng mã và sự kiện -> đã xác minh", xac_minh.kiem_tin(TIN_PL, "ABC", fetch=fake(OKTXT))[0])
+check("vòng 2: URL tên miền lạ -> chưa xác minh",
+      not xac_minh.kiem_tin({**TIN_PL, "nguon_xac_nhan": "https://hsx.vn.lua-dao.com/x"}, "ABC", fetch=fake(OKTXT))[0])
+check("vòng 2: văn bản không nhắc mã -> chưa xác minh",
+      not xac_minh.kiem_tin(TIN_PL, "ABC", fetch=fake("Quyết định xử phạt công ty XYZ"))[0])
+check("vòng 2: văn bản không có sự kiện -> chưa xác minh",
+      not xac_minh.kiem_tin(TIN_PL, "ABC", fetch=fake("ABC công bố cổ tức"))[0])
+check("vòng 2: sự kiện đã chấm dứt -> chưa xác minh",
+      not xac_minh.kiem_tin({**TIN_PL, "loai": "Cảnh báo/kiểm soát"}, "ABC",
+                            fetch=fake("ABC được đưa ra khỏi diện cảnh báo"))[0])
+check("vòng 2: không tải được trang -> chưa xác minh", not xac_minh.kiem_tin(TIN_PL, "ABC", fetch=fake(None))[0])
+check("vòng 2: website doanh nghiệp được chấp nhận",
+      xac_minh.mien_hop_le("https://ir.abc.com.vn/a", "www.abc.com.vn") and not xac_minh.mien_hop_le("https://abc.com.vn.x.io/a", "abc.com.vn"))
+Dx = contract(H); Dx["symbol"] = "ABC"; kqx = kiem_soat.kiem_tra(Dx, "2026-12-08"); fcx = cham_fa.cham(Dx, kqx)
+MAC = {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao", "tin_dn": [TIN_PL]}
+TA_OK = {"xu_huong": "Tăng", "dong_tien": "Vào", "rsi": 55, "entry": [49, 50], "sl": 47}
+_agv2.FETCH = fake("Công ty ABC công bố")  # URL thật nhưng nội dung không khớp sự kiện
+_, _, qx = _agv2.tong_hop(Dx, {}, MAC, TA_OK, kqx, fcx, "2026-12-08")
+check("vòng 2: URL đúng tên miền nhưng nội dung không khớp -> không phủ quyết, chỉ cảnh báo",
+      not qx["vi_mo_kiem_tra"]["rui_ro_dn_nang"] and qx["vi_mo_kiem_tra"]["rui_ro_dn_chua_xac_nhan"], qx["vi_mo_kiem_tra"])
+_agv2.FETCH = fake(OKTXT)
+_, _, qx = _agv2.tong_hop(Dx, {}, MAC, TA_OK, kqx, fcx, "2026-12-08")
+check("vòng 2: văn bản gốc khớp -> phủ quyết: ngắn hạn tối đa QUAN SÁT, dài hạn THEO DÕI",
+      qx["vi_mo_kiem_tra"]["rui_ro_dn_nang"] and qx["ngan_han"]["hanh_dong"] not in rules.MUA
+      and qx["trung_dai_han"]["hanh_dong"] == "THEO DÕI", qx)
+_agv2.FETCH = xac_minh.tai
+
+# Ngân hàng không dùng CFO; BĐS nhóm cốt lõi riêng
+Bn = [{k: v for k, v in h.items() if k != "cfo"} for h in hist()]
+for i, h in enumerate(Bn):
+    h["provision"] = -200.0 * (1.04 ** -i)
+Dbn = contract(Bn); Dbn["sector_type"] = "bank"; Dbn["fa"]["chi_so"] = fm.tong_hop(Bn, True)
+Dbn["fa"]["ratios"].update(npl_pct=1.0, llr_pct=150, pb=1.5, nim_pct=3.1); Dbn["valuation"] = {"pb_hist_med": 2.0, "pb_5y_n": 20}
+kqb = kiem_soat.kiem_tra(Dbn, "2026-12-08"); fbn = cham_fa.cham(Dbn, kqb)
+check("vòng 2: ngân hàng thiếu CFO -> không cảnh báo dòng tiền, không trừ, chất lượng không phụ thuộc CFO",
+      "dong_tien" not in kqb["khong_cham"] and fbn["du_du_lieu"] and fbn["chat_luong_loi_nhuan"] == "Tốt"
+      and "NIM 3.1%" in fbn["tham_khao"], (kqb, fbn))
+Re = [{k: v for k, v in h.items() if k != "cfo"} for h in H]
+Dre = contract(Re); Dre["icb"] = {"level1": "Bất động sản"}
+fre = cham_fa.cham(Dre, kiem_soat.kiem_tra(Dre, "2026-12-08"))
+check("vòng 2: BĐS thiếu dòng tiền -> vẫn đủ dữ liệu (dòng tiền không là nhóm cốt lõi của BĐS)",
+      fre["du_du_lieu"] and "dong_tien" not in fre["nhom_thieu"], fre)
+Re2 = [{k: v for k, v in h.items() if k != "debt"} for h in H]
+Dre2 = contract(Re2); Dre2["icb"] = {"level1": "Bất động sản"}
+fre2 = cham_fa.cham(Dre2, kiem_soat.kiem_tra(Dre2, "2026-12-08"))
+check("vòng 2: BĐS thiếu đòn bẩy (1 trong 2 nhóm cốt lõi) -> chưa đủ dữ liệu", not fre2["du_du_lieu"], fre2)
+Dk1 = contract([{k: v for k, v in h.items() if k != "cfo"} for h in H])
+check("vòng 2: ngành khác thiếu 1 trong 5 nhóm -> vẫn đủ", cham_fa.cham(Dk1, kiem_soat.kiem_tra(Dk1, "2026-12-08"))["du_du_lieu"])
+
+# P/B, P/E lịch sử
+Dp = contract(Bn); Dp["sector_type"] = "bank"; Dp["fa"]["chi_so"] = fm.tong_hop(Bn, True)
+Dp["fa"]["ratios"].update(npl_pct=1.0, llr_pct=150, pb=1.5); Dp["valuation"] = {"pe_hist_med": 14, "pe_5y_avg": 14, "pe_5y_n": 20}
+fp = cham_fa.cham(Dp, kiem_soat.kiem_tra(Dp, "2026-12-08"))
+check("vòng 2: ngân hàng thiếu P/B lịch sử (chỉ có P/E) -> Chưa đủ dữ liệu, không suy P/B từ P/E",
+      fp["dinh_gia"] == "Chưa đủ dữ liệu", fp)
+Dq = contract(H); Dq["valuation"] = {"pe_hist_med": 14, "pe_5y_avg": 30, "pe_5y_n": 12, "pe_hist_tong": 14}
+fq = cham_fa.cham(Dq, kiem_soat.kiem_tra(Dq, "2026-12-08"))
+check("vòng 2: so với trung vị, ghi số năm thực tế và số quan sát hợp lệ",
+      "trung vị 3 năm 14" in fq["dinh_gia_so_lieu"] and "12/14 quý hợp lệ" in fq["dinh_gia_so_lieu"], fq["dinh_gia_so_lieu"])
+import fetch_data as _fd  # noqa: E402
+rt = pd.DataFrame({"yearReport": [2026 - i // 4 for i in range(20)], "lengthReport": [4 - i % 4 for i in range(20)],
+                   "P/E": [10, 11, -5, 12, 0, 900, 13, 11, 10, 12, 11, 10, 9, 14, 12, 11, 10, 13, 12, 11]})
+vh = _fd.valuation_hist(rt)
+check("vòng 2: P/E âm, bằng 0, ngoại lai bị loại; có trung vị và số quan sát", vh.get("pe_5y_n") == 17
+      and vh.get("pe_hist_tong") == 20 and vh.get("pe_hist_med") == 11, vh)
+
+# Giá có bước nhảy (chia tách chưa điều chỉnh)
+Ds = contract(H); Ds["ta"]["gia_nhay_bat_thuong"] = [{"ngay": "2026-11-20", "pct": -48.0}]
+kqs = kiem_soat.kiem_tra(Ds, "2026-12-08")
+check("vòng 2: giá nhảy -48% một phiên -> Cảnh báo, không phân tích kỹ thuật",
+      not kqs["technical_valid"] and any("chia tách" in x for x in kqs["canh_bao"]), kqs)
+n_ = 80
+pxs = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=n_), "open": [100.0] * n_, "high": [101.0] * n_,
+                    "low": [99.0] * n_, "close": [100.0] * 50 + [50.0] * 30, "volume": [1000.0] * n_})
+check("vòng 2: fetch_data dò được bước nhảy giá", _fd.technicals(pxs)["gia_nhay_bat_thuong"][0]["pct"] == -50.0)
+
+# Đổi cách diễn đạt của AI: kết quả Python, quyết định, mức giá không đổi
+outs = []
+for fa_ai in ({"tom_tat": "Lãi tăng đều", "diem_manh": ["ROE cao"], "diem_bctc": 3, "dinh_gia": "Đắt"},
+              {"tom_tat": "Doanh nghiệp tốt", "diem_manh": [], "diem_bctc": 10, "dinh_gia": "Rẻ", "co_do": ["x"]}):
+    f2 = _agv2.gop_fa(fa_ai, fcx)
+    _, chk2, q2_ = _agv2.tong_hop(Dx, f2, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"},
+                                  dict(TA_OK), kqx, fcx, "2026-12-08")
+    outs.append((f2["diem_bctc"], f2["dinh_gia"], q2_["ngan_han"]["hanh_dong"], q2_["trung_dai_han"]["hanh_dong"], chk2))
+check("vòng 2: AI FA viết khác, tự chấm khác -> điểm, định giá, hai kết luận, mức giá không đổi",
+      outs[0] == outs[1], outs)
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

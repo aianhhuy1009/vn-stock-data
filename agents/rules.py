@@ -200,15 +200,14 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
     if ok < TIN_TOI_THIEU:
         tin_cay = "Thấp"
     dn = [x for x in (mac.get("tin_dn") or []) if isinstance(x, dict)]
-    # Chỉ tin NGHIÊM TRỌNG, loại nặng, có ngày và URL nguồn xác nhận mới được phủ quyết.
+    # Chỉ tin NGHIÊM TRỌNG, loại nặng, đã được Python xác minh văn bản gốc mới được phủ quyết.
     # Tin nặng chưa xác nhận chỉ cảnh báo, không phủ quyết.
     nang, chua_xn = [], []
     for x in dn:
         if x.get("loai") not in RUI_RO_NANG:
             continue
-        url = str(x.get("nguon_xac_nhan") or x.get("url") or "")
-        d = _parse_ngay(x.get("ngay"))
-        if x.get("muc_do") == "Nghiêm trọng" and url.startswith("http") and d and (t - d).days >= 0:
+        # Chỉ phủ quyết khi Python đã tải và đối chiếu văn bản gốc (agents/xac_minh.py), không dựa nhãn AI
+        if x.get("muc_do") == "Nghiêm trọng" and x.get("xac_minh") is True:
             nang.append(x)
         else:
             chua_xn.append(x)
@@ -217,7 +216,9 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
             "hien_thi": "Chưa đủ bằng chứng" if tin_cay == "Thấp" or not mac.get("tac_dong") else mac["tac_dong"],
             "rui_ro_dn": [f"{x.get('ngay', '')} {x.get('loai', '')}: {x.get('tieu_de', '')}".strip() for x in dn],
             "rui_ro_dn_nang": [x.get("loai") for x in nang],
-            "rui_ro_dn_chua_xac_nhan": [f"{x.get('loai')}: {x.get('tieu_de', '')}" for x in chua_xn]}
+            "rui_ro_dn_chua_xac_nhan": [f"Đáng chú ý, chưa xác nhận văn bản gốc: {x.get('loai')}: {x.get('tieu_de', '')}"
+                                        + (f" ({x['xac_minh_ly_do']})" if x.get("xac_minh_ly_do") else "")
+                                        for x in chua_xn]}
 
 
 def ngan_han(diem, dinh_gia, vm, xh, dt, rsi, chk, kt, co_do_nang, ly_do) -> str:
@@ -283,46 +284,30 @@ def ngan_han(diem, dinh_gia, vm, xh, dt, rsi, chk, kt, co_do_nang, ly_do) -> str
 
 
 def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) -> dict:
-    """Có đáng sở hữu 6-24 tháng không. FA quyết định sở hữu, định giá cho biên an toàn,
-    vĩ mô ngành cho chu kỳ. Thoát khi luận điểm bị phá vỡ (điều kiện bằng số), không thoát vì giá chỉnh 7%."""
+    """Có đáng sở hữu 6-24 tháng không. Xếp nhãn theo MỘT thứ tự ưu tiên (đi từ trên xuống, gặp là dừng):
+      1. Dữ liệu không đủ                                  -> CHƯA ĐỦ DỮ LIỆU
+      2. FA dưới 6                                          -> CHƯA PHÙ HỢP
+      3. FA 6 đến dưới 7                                    -> THEO DÕI
+      4. FA từ 7 nhưng: cờ đỏ nặng, lợi nhuận Yếu/chưa đủ, vĩ mô Bất lợi (có bằng chứng),
+         hoặc luận điểm tăng trưởng bị phá vỡ (điều kiện thoát đã xảy ra) -> THEO DÕI
+      5. FA từ 7, định giá Đắt                              -> CHỜ GIÁ HẤP DẪN
+      6. FA từ 7, định giá chưa đủ dữ liệu                  -> THEO DÕI
+      7. FA từ 7, Rẻ/Hợp lý, lợi nhuận Tốt/Trung bình       -> TÍCH LŨY
+    Điều kiện thoát không ép nhãn: nó là đầu vào của bước 2 (FA dưới 6), bước 4 (cờ đỏ, LNST quý giảm,
+    thủng hỗ trợ kèm dòng tiền Ra), rồi nhãn được xếp lại theo đúng thứ tự trên.
+    Vĩ mô "Chưa đủ bằng chứng" không cộng, không loại; chỉ Bất lợi có bằng chứng mới đưa về THEO DÕI."""
     ly_do: list[str] = []
+    ghi_chu: list[str] = []
+    base = {"dieu_kien_thoat": [], "ky_han": "6-24 tháng", "ghi_chu": ghi_chu}
     if not fa_c or not (kq or {}).get("bctc_valid", True):
-        return {"hanh_dong": THIEU_DL, "ly_do": ["BCTC chưa đủ để đánh giá sở hữu dài hạn"],
-                "dieu_kien_thoat": [], "ky_han": "6-24 tháng"}
+        return {"hanh_dong": THIEU_DL, "ly_do": ["BCTC chưa đủ để đánh giá sở hữu dài hạn"], **base}
     if fa_c.get("du_du_lieu") is False:
         return {"hanh_dong": THIEU_DL,
                 "ly_do": ["thiếu nhóm tiêu chí cốt lõi: " + ", ".join(fa_c.get("nhom_thieu") or [])
-                          + "; điểm gốc 5 không đủ căn cứ để kết luận"],
-                "dieu_kien_thoat": [], "ky_han": "6-24 tháng"}
+                          + "; điểm gốc 5 không đủ căn cứ để kết luận"], **base}
     diem, dg, cl = fa_c["diem_bctc"], fa_c["dinh_gia"], fa_c["chat_luong_loi_nhuan"]
+    nang_ly_do = list(fa_c["co_do_nang_ly_do"]) + list(rui_ro_dn_nang)
     nang = fa_c["co_do_nang"] or bool(rui_ro_dn_nang)
-    if diem < 6:
-        act = CHUA_PHU_HOP
-        ly_do.append(f"FA {diem:g} dưới 6: doanh nghiệp chưa đủ chất lượng để nắm giữ dài")
-    elif nang:
-        act = THEO_DOI
-        ly_do.append("có cờ đỏ nặng: " + "; ".join(fa_c["co_do_nang_ly_do"] + list(rui_ro_dn_nang)))
-    elif diem < 7:
-        act = THEO_DOI
-        ly_do.append(f"FA {diem:g} trung bình: chờ thêm quý tăng trưởng")
-    elif cl in ("Yếu", "Chưa đủ dữ liệu"):
-        act = THEO_DOI
-        ly_do.append(f"FA {diem:g} nhưng chất lượng lợi nhuận {cl}")
-    elif vm == "Bất lợi":
-        act = THEO_DOI
-        ly_do.append(f"FA {diem:g} nhưng chu kỳ ngành đang Bất lợi")
-    elif dg == "Đắt":
-        act = CHO_GIA
-        ly_do.append(f"FA {diem:g} tốt nhưng định giá Đắt ({fa_c.get('dinh_gia_so_lieu')})")
-    elif dg == "Chưa đủ dữ liệu":
-        act = THEO_DOI
-        ly_do.append(f"FA {diem:g} tốt nhưng chưa đủ dữ liệu định giá ({fa_c.get('dinh_gia_so_lieu')})")
-    else:
-        act = TICH_LUY
-        ly_do.append(f"FA {diem:g}, chất lượng lợi nhuận {cl}, định giá {dg}"
-                     + ("" if vm != "Thuận lợi" or tin_cay == "Thấp" else ", ngành Thuận lợi"))
-    if vm and tin_cay == "Thấp":
-        ly_do.append("vĩ mô thiếu bằng chứng, độ tin cậy Thấp")
 
     # Điều kiện thoát theo luận điểm, bằng số. da_xay_ra = đã đúng ngay lúc này.
     kt = kt or {}
@@ -333,18 +318,48 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
         ht = min(sup + ([ht] if ht else []))
     close = _num(kt.get("close"))
     thoat = [
-        {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": diem < 6},
-        {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ, LNST giảm trên 30% 2 quý, nợ vay tăng trên 50%, kiểm toán ngoại trừ)",
-         "da_xay_ra": nang},
+        {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": diem < 6, "so_lieu": f"FA {diem:g}/10"},
+        {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ, LNST giảm trên 30% 2 quý, nợ vay tăng trên 50%, "
+                      "kiểm toán ngoại trừ đã xác minh)", "da_xay_ra": nang},
         _thoat_quy(q2),
     ]
     if ht:
         thoat.append({"dieu_kien": f"Đóng cửa dưới hỗ trợ lớn {ht:g} kèm dòng tiền Ra",
                       "da_xay_ra": bool(close and close < ht and (ta or {}).get("dong_tien") == "Ra")})
-    if any(x["da_xay_ra"] for x in thoat) and act in (TICH_LUY, CHO_GIA):
+    pha_vo = [x for x in thoat[2:] if x["da_xay_ra"]]   # luận điểm tăng trưởng/giá bị phá vỡ
+
+    if diem < 6:
+        act = CHUA_PHU_HOP
+        ly_do.append(f"FA {diem:g} dưới 6: doanh nghiệp chưa đạt chuẩn FA tối thiểu để nắm giữ dài")
+    elif diem < 7:
         act = THEO_DOI
-        ly_do.append("đã chạm điều kiện thoát luận điểm")
-    return {"hanh_dong": act, "ly_do": ly_do, "dieu_kien_thoat": thoat, "ky_han": "6-24 tháng"}
+        ly_do.append(f"FA {diem:g} trung bình: chờ thêm quý tăng trưởng")
+    elif nang:
+        act = THEO_DOI
+        ly_do.append("có cờ đỏ nặng: " + "; ".join(nang_ly_do))
+    elif cl in ("Yếu", "Chưa đủ dữ liệu"):
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} nhưng chất lượng lợi nhuận {cl}")
+    elif vm == "Bất lợi" and tin_cay != "Thấp":
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} nhưng chu kỳ ngành đang Bất lợi")
+    elif pha_vo:
+        act = THEO_DOI
+        ly_do.append("luận điểm bị phá vỡ: " + "; ".join(x["dieu_kien"] for x in pha_vo))
+    elif dg == "Đắt":
+        act = CHO_GIA
+        ly_do.append(f"FA {diem:g} tốt nhưng định giá Đắt ({fa_c.get('dinh_gia_so_lieu')})")
+    elif dg == "Chưa đủ dữ liệu":
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} tốt nhưng chưa đủ dữ liệu định giá ({fa_c.get('dinh_gia_so_lieu')})")
+    else:
+        act = TICH_LUY
+        ly_do.append(f"FA {diem:g}, chất lượng lợi nhuận {cl}, định giá {dg}"
+                     + (", ngành Thuận lợi" if vm == "Thuận lợi" and tin_cay != "Thấp" else ""))
+    # Ghi chú tách khỏi lý do: không phải nguyên nhân của nhãn
+    if tin_cay == "Thấp":
+        ghi_chu.append("vĩ mô chưa đủ bằng chứng (không cộng, không trừ)")
+    return {**base, "hanh_dong": act, "ly_do": ly_do, "dieu_kien_thoat": thoat}
 
 
 def _thoat_quy(q2: list[dict]) -> dict:
@@ -377,10 +392,11 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
         ly_do.append("FA thiếu nhóm cốt lõi (" + ", ".join(fa_code.get("nhom_thieu") or []) + ")")
     vmk = kiem_vi_mo(mac, today)
     vm = vmk["tac_dong"]
-    # Thuận lợi chỉ được tính khi có bằng chứng; Bất lợi vẫn tính (thận trọng)
-    vm_hl = "Trung tính" if vm == "Thuận lợi" and vmk["do_tin_cay"] == "Thấp" else vm
-    if vm_hl != vm:
-        ly_do.append("vĩ mô Thuận lợi nhưng thiếu bằng chứng: tính như Trung tính")
+    # Thiếu bằng chứng: nhãn của AI (dù Thuận lợi hay Bất lợi) không được dùng để quyết định,
+    # báo cáo ghi "Chưa đủ bằng chứng" và luật đọc như vậy (không cộng, không trừ).
+    vm_hl = "Chưa đủ bằng chứng" if vmk["do_tin_cay"] == "Thấp" else vm
+    if vm in ("Thuận lợi", "Bất lợi") and vm_hl != vm:
+        ly_do.append(f"vĩ mô {vm} nhưng chưa đủ bằng chứng: không tính")
     xh = None if "loi" in ta or (kq and not kq.get("technical_valid", True)) else ta.get("xu_huong")
     dt = ta.get("dong_tien")
     rsi = _num(ta.get("rsi"))

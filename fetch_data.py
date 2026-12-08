@@ -185,6 +185,9 @@ def _dang_giao_dich(ngay) -> bool:
     return str(ngay)[:10] == now.date().isoformat() and now.hour < 15
 
 
+BIEN_DO_TOI_DA = 15.0   # % biên độ sàn rộng nhất (UPCOM); vượt mức này trong 1 phiên = nghi chưa điều chỉnh giá
+
+
 def technicals(px: pd.DataFrame) -> dict:
     px = px.copy()
     px.columns = [_norm(c) for c in px.columns]
@@ -196,6 +199,12 @@ def technicals(px: pd.DataFrame) -> dict:
         return {"error": f"chỉ có {len(px)} phiên, không đủ tính WMA45"}
 
     c, v = px["close"], px["volume"]
+    # EMA, WMA, RSI, VSA đều tính trên CÙNG một chuỗi OHLCV từ VCI (gap-chart). Chưa xác nhận được VCI có
+    # điều chỉnh giá cho chia tách, cổ tức cổ phiếu hay không, nên dò bước nhảy vượt biên độ sàn
+    # (trên 15%/phiên, mức của UPCOM) trong 60 phiên: có thì gắn cờ để Agent 0 không phân tích kỹ thuật.
+    chg = c.pct_change() * 100
+    nhay = [{"ngay": str(px[tcol].iloc[i])[:10], "pct": round(float(chg.iloc[i]), 1)}
+            for i in range(max(1, len(px) - 60), len(px)) if abs(chg.iloc[i]) > BIEN_DO_TOI_DA]
     e9, w45, r14, v20 = ema(c, 9), wma(c, 45), rsi(c, 14), v.rolling(20).mean()
     last = len(px) - 1
     close = float(c.iloc[last])
@@ -215,6 +224,8 @@ def technicals(px: pd.DataFrame) -> dict:
         cross = "cat_len" if diff[-1] > 0 else "cat_xuong"
 
     return {
+        "gia_nhay_bat_thuong": nhay,
+        "nguon_gia": "VCI gap-chart OHLCV; chưa xác nhận đã điều chỉnh chia tách/cổ tức cổ phiếu",
         "date": str(px[tcol].iloc[last])[:10],
         "close": _num(close),
         "chg_1d_pct": _num((close / c.iloc[last - 1] - 1) * 100),
@@ -382,11 +393,13 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
             q.update({k: v for k, v in bal_map.get(p, {}).items() if v is not None})
         out["quarters"].append({k: v for k, v in q.items() if v is not None})
 
-    store = hist[:N_STORE + 4]
-    out["so_quy"] = min(len(hist), N_STORE)          # số quý thực có, không mặc định 20
+    store = hist[:N_STORE + 4]  # tối đa 24 quý: 20 quý = 5 năm, thêm 4 quý để có TTM ở mốc gốc (CAGR 5 năm)
+    out["so_quy_luu"] = len(store)
+    out["so_quy_hop_le"] = fm.so_quy_hop_le(store)   # quý liền nhau tính từ quý mới nhất, có doanh thu và LNST
+    out["so_quy"] = min(len(hist), N_STORE)          # tương thích hợp đồng cũ
     out["lien_tiep"] = fm.lien_tiep(store)
     out["chi_so"] = fm.tong_hop(store, bank)
-    out["chi_so"]["so_quy"] = out["so_quy"]
+    out["chi_so"].update(so_quy=out["so_quy"], so_quy_luu=out["so_quy_luu"], so_quy_hop_le=out["so_quy_hop_le"])
     out["so_quy_nguon"] = so_quy_nguon
     out["chi_so"]["so_quy_nguon"] = so_quy_nguon
     out["bat_thuong"] = fm.bat_thuong(store, bank)
@@ -448,7 +461,10 @@ def valuation(rt: pd.DataFrame | None, bank: bool, frac: bool = False) -> dict:
 
 
 def valuation_hist(rt: pd.DataFrame | None, n=20) -> dict:
-    """Trung bình P/E, P/B 5 năm (20 quý) từ bảng ratio, bỏ giá trị âm/ngoại lai."""
+    """P/E, P/B lịch sử từ bảng chỉ số quý của VCI (statistics-financial: VCI tự tính P/E, P/B từng quý,
+    Python không suy P/B từ P/E). Lấy tối đa 20 quý gần nhất, loại kỳ âm, bằng 0 hoặc ngoại lai
+    (P/E trên 100, P/B trên 20), rồi tính trung vị (dùng để so) và trung bình (tham khảo).
+    Trả kèm số quan sát hợp lệ / tổng số quý để báo cáo ghi rõ."""
     if rt is None or rt.empty:
         return {}
     df = _flatten_cols(rt).reset_index(drop=False)
@@ -456,15 +472,19 @@ def valuation_hist(rt: pd.DataFrame | None, n=20) -> dict:
     _, key = _period_labels(df)
     df = df.assign(_k=key.values).sort_values("_k", ascending=False).head(n)
     out = {}
-    for name, pats in (("pe_5y_avg", (("p/e",), ("price_to_earnings",))),
-                       ("pb_5y_avg", (("p/b",), ("price_to_book",)))):
+    for ten, pats, tran in (("pe", (("p/e",), ("price_to_earnings",)), 100),
+                            ("pb", (("p/b",), ("price_to_book",)), 20)):
         c = _find_col(df, *pats)
-        if c:
-            v = pd.to_numeric(df[c], errors="coerce")
-            v = v[(v > 0) & (v < 200)]
-            if len(v) >= 4:
-                out[name] = _num(v.mean())
-                out[name.replace("avg", "n")] = int(len(v))
+        if not c:
+            continue
+        v = pd.to_numeric(df[c], errors="coerce")
+        hop_le = v[(v > 0) & (v <= tran)]
+        out[f"{ten}_hist_tong"] = int(v.notna().sum())
+        if len(hop_le) >= 4:
+            out[f"{ten}_hist_med"] = _num(hop_le.median())
+            out[f"{ten}_5y_avg"] = _num(hop_le.mean())       # giữ tên cũ cho hợp đồng cũ
+            out[f"{ten}_5y_n"] = int(len(hop_le))
+            out[f"{ten}_hist_nguon"] = "VCI statistics-financial, chỉ số từng quý"
     return out
 
 

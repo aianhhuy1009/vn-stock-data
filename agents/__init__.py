@@ -68,8 +68,54 @@ def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
                "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})},
                "cham_code": cham, "data_quality": _dq(kq)},
         "macro": {**meta, "ngay": today},
-        "ta": {**meta, "ky_thuat": d.get("ta")},
+        "ta": {**meta, "ky_thuat": {k: v for k, v in (d.get("ta") or {}).items() if k != "vsa"},
+               "code": ky_thuat_code(d)},
     }
+
+
+def ky_thuat_code(d: dict) -> dict:
+    """Engine kỹ thuật Python: xu hướng, dòng tiền, ứng viên VSA và các phương án Entry/SL đã kiểm.
+    Chỉ phương án đạt SL tối đa 7%, R:R từ 2, vùng rộng tối đa 2% mới đưa cho AI chọn."""
+    import ta_engine
+    kt = d.get("ta") or {}
+    if "close" not in kt:
+        return {"loi": "không có giá"}
+    hop_le, loai = [], []
+    for pa in ta_engine.phuong_an(kt):
+        t, chk = rules.ke_hoach({"entry": pa["entry"], "sl": pa["sl"]}, kt)
+        if chk and chk["dat_sl"] and chk["dat_rr"] and chk["dat_entry"]:
+            hop_le.append({**pa, "tp": t.get("tp"), "rr": t.get("rr"), "sl_pct": chk["sl_pct"]})
+        else:
+            loai.append({"id": pa["id"], "loai": pa["loai"],
+                         "ly_do": "không có kháng cự phía trên làm TP" if not chk else
+                         f"SL {chk['sl_pct']}%, R:R {chk['rr']}, vùng {chk['entry_rong_pct']}%"})
+    hop_le.sort(key=lambda x: -float(str(x["rr"]).split(":")[-1]))
+    return {"xu_huong": ta_engine.xu_huong(kt), "dong_tien": ta_engine.dong_tien(kt), "rsi": kt.get("rsi14"),
+            "vsa": kt.get("vsa") or {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu"},
+            "phuong_an": hop_le, "phuong_an_bi_loai": loai, **ta_engine.vung_cho(kt)}
+
+
+def gop_ta(ta: dict, code: dict | None) -> dict:
+    """Ghép: nhãn và mức giá từ Python, AI chỉ chọn phương án (id) và diễn giải VSA.
+    AI chọn id không có trong danh sách hợp lệ thì bỏ qua. AI lỗi thì dùng phương án R:R cao nhất."""
+    if not code or "loi" in code:
+        return ta
+    ai_loi = "loi" in ta
+    out = {} if ai_loi else dict(ta)
+    out.update(xu_huong=code["xu_huong"], dong_tien=code["dong_tien"], rsi=code["rsi"])
+    ids = {p["id"]: p for p in code["phuong_an"]}
+    chon = ta.get("phuong_an") if not ai_loi else (code["phuong_an"][0]["id"] if code["phuong_an"] else None)
+    pa = ids.get(chon)
+    if pa:
+        out.update(entry=pa["entry"], sl=pa["sl"], tp=pa["tp"], rr=pa["rr"], phuong_an=pa["id"],
+                   phuong_an_loai=pa["loai"])
+    else:
+        out.update(entry=None, sl=code.get("moc_ky_thuat"), tp=None, rr=None, phuong_an=None,
+                   vung_cho=code.get("vung_cho"))
+    if ai_loi:
+        out["tin_hieu"] = f"{code['xu_huong']}, dòng tiền {code['dong_tien']}, VSA: {code['vsa'].get('goi_y')}"
+        out["loi_ai"] = ta["loi"]
+    return out
 
 
 from . import cham_fa, kiem_soat, rules  # noqa: E402

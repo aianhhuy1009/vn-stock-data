@@ -144,5 +144,35 @@ check("LNST TTM giảm 2 kỳ liền -> điều kiện thoát đã xảy ra, dà
       dk and dk[0]["da_xay_ra"] and q["trung_dai_han"]["hanh_dong"] != "TÍCH LŨY", q["trung_dai_han"])
 check("có dòng cố định cho người đang nắm giữ", "giá vốn" in q["nguoi_dang_giu"])
 
+# ---- Engine kỹ thuật (giai đoạn 3)
+import ta_engine  # noqa: E402
+import agents  # noqa: E402
+n = 60
+base = [100.0] * n
+px = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=n), "open": base, "high": [101.0] * n,
+                   "low": [99.0] * n, "close": [100.0 + (i % 2) * 0.2 for i in range(n)], "volume": [1000.0] * n})
+for i in (n - 3, n - 1):  # 2 phiên giảm, biên hẹp, khối lượng cạn: No Supply
+    px.loc[i, ["high", "low", "close", "volume"]] = [100.3, 99.8, 99.9 - (i == n - 1) * 0.1, 400.0 - (i == n - 1) * 50]
+    px.loc[i - 1, "volume"] = 1000.0
+v = ta_engine.vsa_ung_vien(px)
+check("VSA: Python phát hiện No Supply 2 phiên -> gợi ý cung cạn",
+      sum(x["mau"] == "No Supply" for x in v["ung_vien"]) >= 2 and v["goi_y"] == "Cung cạn, cầu hấp thụ", v)
+check("VSA: thiếu nến -> Chưa đủ dữ liệu", ta_engine.vsa_ung_vien(px.head(30))["goi_y"] == "Chưa đủ dữ liệu")
+KT = {"close": 101, "ema9": 100, "wma45": 99, "support": [99.5], "low_20d": 98, "resistance": [110, 115],
+      "high_20d": 108, "vol_ratio": 1.0, "chg_1d_pct": 0.5, "rsi14": 55}
+code = agents.ky_thuat_code({"ta": KT})
+ids = [p["id"] for p in code["phuong_an"]]
+check("phương án: chỉ đưa phương án đạt luật, phương án R:R dưới 2 bị loại",
+      ids == ["A2"] and code["phuong_an_bi_loai"][0]["id"] == "A1", code)
+check("phương án: vùng entry tối đa 2%, SL tối đa 7%",
+      all((p["entry"][1] - p["entry"][0]) / p["entry"][0] * 100 <= 2 and p["sl_pct"] <= 7 for p in code["phuong_an"]))
+t = agents.gop_ta({"phuong_an": "A1", "vsa": "Tích lũy", "tin_hieu": "x"}, code)
+check("AI chọn phương án bị loại -> không có entry (không để AI tự tạo giá)", t["entry"] is None and t["vung_cho"] == 99.5, t)
+t = agents.gop_ta({"phuong_an": "A2", "vsa": "Tích lũy", "tin_hieu": "x", "entry": [1, 2]}, code)
+check("AI chọn A2 -> giá lấy từ Python, bỏ giá AI tự viết", t["entry"] == [99.0, 100.48] and t["xu_huong"] == "Tăng", t)
+t = agents.gop_ta({"loi": "timeout"}, code)
+check("AI lỗi -> Python dùng phương án R:R cao nhất", t["phuong_an"] == "A2" and "tin_hieu" in t, t)
+check("xu hướng Giảm -> không lập phương án", ta_engine.phuong_an({**KT, "close": 95, "ema9": 96}) == [])
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

@@ -1,0 +1,144 @@
+"""
+Engine kỹ thuật bằng Python (0 token, cùng dữ liệu luôn ra cùng kết quả). v4.1 giai đoạn 3.
+
+  xu_huong(kt), dong_tien(kt)   nhãn theo luật (trước đây AI đọc)
+  vsa_ung_vien(px)              ứng viên mẫu VSA trên 20 phiên gần nhất (AI chỉ chọn và diễn giải)
+  phuong_an(kt)                 các phương án Entry/SL lập từ hỗ trợ, EMA9, WMA45, đỉnh 20 phiên
+AI không tự tạo mức giá: chỉ chọn một phương án Python đã kiểm (SL tối đa 7%, R:R từ 2, vùng rộng tối đa 2%).
+"""
+from __future__ import annotations
+
+VSA_PHIEN = 20
+SAT_HO_TRO = 3.0    # % giá cách mức hỗ trợ tối đa để lập phương án mua chỉnh
+RONG = 1.5          # % độ rộng vùng entry lập sẵn (luật cho phép tối đa 2%)
+DUOI_HO_TRO = 1.5   # % đặt SL dưới mức hỗ trợ
+
+
+def _n(x):
+    try:
+        return None if x is None else float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def xu_huong(kt: dict) -> str | None:
+    c, e, w = _n(kt.get("close")), _n(kt.get("ema9")), _n(kt.get("wma45"))
+    if None in (c, e, w):
+        return None
+    if c > w and e > w:
+        return "Tăng"
+    if c < w and e < w:
+        return "Giảm"
+    return "Đi ngang"
+
+
+def dong_tien(kt: dict) -> str | None:
+    vr, ch = _n(kt.get("vol_ratio")), _n(kt.get("chg_1d_pct"))
+    if vr is None or ch is None:
+        return None
+    if vr >= 1.5 and ch > 0:
+        return "Vào"
+    if vr >= 1.5 and ch < 0:
+        return "Ra"
+    return "Trung tính"
+
+
+# ---------------------------------------------------------------- VSA
+TANG = {"No Supply", "Stopping Volume", "Selling Climax", "SOS"}
+GIAM = {"No Demand", "Upthrust", "SOW"}
+
+
+def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5) -> dict:
+    """px: DataFrame cột time, open, high, low, close, volume (tăng dần theo thời gian).
+    Trả {ung_vien[{ngay, mau, huong, so_lieu}], goi_y}. goi_y chỉ khi có ít nhất 2 phiên cùng chiều
+    trong 10 phiên gần nhất, không kết luận từ một cây nến."""
+    if px is None or len(px) < n + 20:
+        return {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu"}
+    d = px.tail(n + 20).reset_index(drop=True)
+    hi, lo, cl, vo = (d[c].astype(float).tolist() for c in ("high", "low", "close", "volume"))
+    sp = [h - l for h, l in zip(hi, lo)]
+    out = []
+    for i in range(len(d) - n, len(d)):
+        vma = sum(vo[i - 20:i]) / 20
+        spa = sum(sp[i - 20:i]) / 20
+        if not vma or not spa or not sp[i]:
+            continue
+        pos = (cl[i] - lo[i]) / sp[i]          # 0 = đóng ở đáy nến, 1 = ở đỉnh
+        up, rv, rs = cl[i] > cl[i - 1], vo[i] / vma, sp[i] / spa
+        thap_hon_2 = vo[i] < vo[i - 1] and vo[i] < vo[i - 2]
+        day20 = lo[i] <= min(lo[i - 20:i])
+        dinh10 = hi[i] > max(hi[i - 10:i])
+        giam5 = cl[i - 1] < cl[i - 6]
+        mau = None
+        if not up and rs > 1.5 and rv > 2 and pos > 0.4 and day20:
+            mau = "Selling Climax"
+        elif not up and rv > 1.8 and pos > 0.5 and giam5:
+            mau = "Stopping Volume"
+        elif dinh10 and pos < 0.3 and rv > 1.3:
+            mau = "Upthrust"
+        elif up and rs > 1.3 and pos > 0.7 and rv > 1.5:
+            mau = "SOS"
+        elif not up and rs > 1.3 and pos < 0.3 and rv > 1.5:
+            mau = "SOW"
+        elif up and rs < 0.7 and thap_hon_2 and rv < 0.8:
+            mau = "No Demand"
+        elif not up and rs < 0.7 and thap_hon_2 and rv < 0.8:
+            mau = "No Supply"
+        if mau:
+            ngay = str(d["time"].iloc[i])[:10] if "time" in d.columns else str(i)
+            out.append({"ngay": ngay, "mau": mau, "huong": "Tăng" if mau in TANG else "Giảm",
+                        "so_lieu": f"KL {rv:.1f} lần TB20, biên độ {rs:.1f} lần TB, đóng cửa {pos * 100:.0f}% thân nến",
+                        "_i": i})
+    gan = [x for x in out if x["_i"] >= len(d) - 10]
+    t, g = sum(x["huong"] == "Tăng" for x in gan), sum(x["huong"] == "Giảm" for x in gan)
+    if t >= 2 and t > g:
+        goi_y = "Cung cạn, cầu hấp thụ"
+    elif g >= 2 and g > t:
+        goi_y = "Cầu yếu, có dấu hiệu phân phối"
+    else:
+        goi_y = "Chưa rõ"
+    for x in out:
+        x.pop("_i")
+    return {"ung_vien": out[::-1][:toi_da], "goi_y": goi_y}
+
+
+# ---------------------------------------------------------------- phương án Entry/SL
+def phuong_an(kt: dict) -> list[dict]:
+    """Lập phương án từ các mức hợp lệ. TP và R:R do rules.ke_hoach tính sau. Xu hướng Giảm: không lập."""
+    if xu_huong(kt) in (None, "Giảm"):
+        return []
+    close = _n(kt.get("close"))
+    low20 = _n(kt.get("low_20d"))
+    muc = []
+    for ten, v in [*(("hỗ trợ", s) for s in (kt.get("support") or [])),
+                   ("EMA9", kt.get("ema9")), ("WMA45", kt.get("wma45"))]:
+        v = _n(v)
+        if v and v <= close and (close - v) / v * 100 <= SAT_HO_TRO:
+            muc.append((ten, v))
+    out, seen = [], []
+    for ten, v in sorted(muc, key=lambda t: -t[1]):
+        if any(abs(v - s) / s * 100 < 1 for s in seen):
+            continue  # gộp các mức sát nhau
+        seen.append(v)
+        lo, hi = round(v, 2), round(min(close, v * (1 + RONG / 100)), 2)
+        san = min([x for x in (v, low20) if x and x <= v * 1.0001 and (v - x) / v * 100 <= 3] or [v])
+        sl = round(san * (1 - DUOI_HO_TRO / 100), 2)
+        out.append({"id": f"A{len(out) + 1}", "loai": "Mua chỉnh về " + ten, "entry": [lo, max(lo, hi)], "sl": sl,
+                    "co_so": f"{ten} {v:g}, SL dưới {'đáy 20 phiên' if san != v else ten} {DUOI_HO_TRO:g}%"})
+    h20, vr, ch = _n(kt.get("high_20d")), _n(kt.get("vol_ratio")), _n(kt.get("chg_1d_pct"))
+    if h20 and vr and ch and vr >= 1.5 and ch > 0 and close >= h20 * 0.99:
+        nen = max([x for x in (_n(kt.get("ema9")), *(_n(s) for s in kt.get("support") or [])) if x and x < close] or [close * 0.95])
+        out.append({"id": "B1", "loai": "Mua bứt phá đỉnh 20 phiên", "entry": [round(close * 0.99, 2), round(close, 2)],
+                    "sl": round(nen * (1 - DUOI_HO_TRO / 100), 2),
+                    "co_so": f"vượt đỉnh 20 phiên {h20:g} với KL {vr:.1f} lần TB20"})
+    return out
+
+
+def vung_cho(kt: dict) -> dict:
+    """Khi chưa có phương án: vùng chờ (hỗ trợ gần nhất dưới giá) và mốc kỹ thuật tham khảo."""
+    close = _n(kt.get("close")) or 0
+    sup = sorted([v for v in (_n(s) for s in kt.get("support") or []) if v and v < close], reverse=True)
+    low = _n(kt.get("low_60d"))
+    ht = sup[0] if sup else low
+    moc = min([x for x in (*sup, low) if x] or [None]) if (sup or low) else None
+    return {"vung_cho": ht, "moc_ky_thuat": round(moc * (1 - DUOI_HO_TRO / 100), 2) if moc else None}

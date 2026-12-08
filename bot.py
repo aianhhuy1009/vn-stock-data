@@ -348,12 +348,14 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
         lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
     if "loi" not in mac:
         lines.append(f"🌏 Vĩ mô: {e(mac.get('tac_dong'))}. {e(lst(mac.get('yeu_to')))}")
-    if "loi" not in ta:
-        ent = "–".join(str(x) for x in ta.get("entry") or ["?"]) if isinstance(ta.get("entry"), list) else e(ta.get("entry"))
-        tp = "/".join(str(x) for x in ta.get("tp") or ["?"]) if isinstance(ta.get("tp"), list) else e(ta.get("tp"))
-        extra = f" (SL -{chk['sl_pct']}%, R:R 1:{chk['rr']})" if chk else ""
-        lines.append(f"📈 TA: {e(ta.get('xu_huong'))}, dòng tiền {e(ta.get('dong_tien'))}. "
-                     f"Entry {e(ent)} | SL {e(ta.get('sl'))} | TP {e(tp)}{extra}")
+    if ta.get("xu_huong"):
+        if isinstance(ta.get("entry"), list):
+            tp = "/".join(str(x) for x in ta.get("tp") or ["?"])
+            extra = f" (SL -{chk['sl_pct']}%, R:R 1:{chk['rr']})" if chk else ""
+            plan = f"Entry {e('–'.join(str(x) for x in ta['entry']))} | SL {e(ta.get('sl'))} | TP {e(tp)}{extra}"
+        else:
+            plan = f"Chưa có điểm mua. Vùng chờ {e(ta.get('vung_cho'))} | Mốc kỹ thuật {e(ta.get('sl'))}"
+        lines.append(f"📈 TA: {e(ta.get('xu_huong'))}, dòng tiền {e(ta.get('dong_tien'))}. {plan}")
     if qd and qd.get("trung_dai_han"):
         th = [x["dieu_kien"] for x in qd["trung_dai_han"].get("dieu_kien_thoat", [])][:2]
         if th:
@@ -404,6 +406,7 @@ def run_pipeline(sym: str, d: dict) -> dict:
         return {"loi": loi, "usd": usd, "res": res}
 
     fa = agents.gop_fa(fa, fa_code)
+    ta = agents.gop_ta(ta, inputs["ta"].get("code"))  # mức giá do Python lập, AI chỉ chọn phương án
     ta, chk, qd = agents.tong_hop(d, fa, mac, ta, kq, fa_code, today)  # hai kết luận: tính bằng code
     payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd, kq)
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))

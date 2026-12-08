@@ -123,6 +123,7 @@ def _cache_put(key, df):
 # ----------------------------------------------------------------------------
 from vci_client import VCIBackend as Backend, apply_labels  # noqa: E402
 import fin_metrics as fm  # noqa: E402
+import ta_engine  # noqa: E402
 
 # ----------------------------------------------------------------------------
 # Chỉ báo kỹ thuật (tự tính, không phụ thuộc thư viện TA)
@@ -228,6 +229,7 @@ def technicals(px: pd.DataFrame) -> dict:
         "support": sup,
         "resistance": res,
         "trend": trend,
+        "vsa": ta_engine.vsa_ung_vien(px.rename(columns={tcol: "time"})),  # ứng viên VSA 20 phiên (Python)
         # Chuỗi cho biểu đồ webapp (không gửi cho agent): [ngày, đóng cửa, EMA9, WMA45, khối lượng]
         "chart": [[str(px[tcol].iloc[i])[:10], _num(c.iloc[i]), _num(e9.iloc[i]), _num(w45.iloc[i]),
                    int(v.iloc[i]) if pd.notna(v.iloc[i]) else None]

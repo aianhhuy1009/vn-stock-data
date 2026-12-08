@@ -2,7 +2,8 @@
   "type": "object",
   "required": [
     "ma",
-    "ky_thuat"
+    "ky_thuat",
+    "code"
   ],
   "properties": {
     "ma": {
@@ -38,6 +39,9 @@
         "object",
         "null"
       ]
+    },
+    "code": {
+      "type": "object"
     }
   }
 }

@@ -126,6 +126,7 @@ def main(argv: list[str]) -> int:
         if which == "all":
             o = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
             fa = agents.gop_fa(o["fa"], fa_code)
+            o["ta"] = agents.gop_ta(o["ta"], inputs["ta"].get("code"))
             ta, chk, qd = agents.tong_hop(d, fa, o["macro"], o["ta"], kq, fa_code, today)
             dh = qd.get("trung_dai_han") or {}
             say(f"Code: TP {ta.get('tp')} · kiểm tra {chk}\n\nNgắn hạn {qd['hanh_dong']} ({qd['ty_trong']}): "

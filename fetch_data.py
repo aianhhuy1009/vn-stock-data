@@ -123,6 +123,7 @@ def _cache_put(key, df):
 # ----------------------------------------------------------------------------
 from vci_client import VCIBackend as Backend, apply_labels  # noqa: E402
 import fin_metrics as fm  # noqa: E402
+import ta_engine  # noqa: E402
 
 # ----------------------------------------------------------------------------
 # Chỉ báo kỹ thuật (tự tính, không phụ thuộc thư viện TA)
@@ -175,6 +176,13 @@ def support_resistance(df: pd.DataFrame, lookback=120, k=2, merge_pct=1.5):
 
 
 CHART_DAYS = 120
+
+
+def _dang_giao_dich(ngay) -> bool:
+    """Phiên cuối là hôm nay và chưa tới 15h giờ Việt Nam (khối lượng chưa đủ phiên)."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone(timedelta(hours=7)))
+    return str(ngay)[:10] == now.date().isoformat() and now.hour < 15
 
 
 BIEN_DO_TOI_DA = 15.0   # % biên độ sàn rộng nhất (UPCOM); vượt mức này trong 1 phiên = nghi chưa điều chỉnh giá
@@ -243,6 +251,11 @@ def technicals(px: pd.DataFrame) -> dict:
         "support": sup,
         "resistance": res,
         "trend": trend,
+        # ứng viên VSA 20 phiên (Python). Phiên hôm nay chưa đóng cửa (trước 15h giờ VN) thì bỏ,
+        # vì khối lượng mới một phần phiên làm sai No Supply/No Demand.
+        "vsa": ta_engine.vsa_ung_vien((px.iloc[:-1] if _dang_giao_dich(px[tcol].iloc[last]) else px)
+                                      .rename(columns={tcol: "time"})),
+        "phien_dang_giao_dich": _dang_giao_dich(px[tcol].iloc[last]),
         # Chuỗi cho biểu đồ webapp (không gửi cho agent): [ngày, đóng cửa, EMA9, WMA45, khối lượng]
         "chart": [[str(px[tcol].iloc[i])[:10], _num(c.iloc[i]), _num(e9.iloc[i]), _num(w45.iloc[i]),
                    int(v.iloc[i]) if pd.notna(v.iloc[i]) else None]
@@ -641,6 +654,20 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     ta = _safe_ta(res.get("px"))
     if "error" not in ta:
         ta.update(khoi_luong_su_kien(res.get("px"), res.get("ev"), "ev" in errs or "ev" not in jobs))
+        if ta.get("vsa_volume_unreliable"):
+            # VSA dựa vào khối lượng: trong 20 phiên sau sự kiện cổ phiếu không đọc VSA
+            ta["vsa"] = {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu", "xac_nhan": False,
+                         "so_phien_tang": 0, "so_phien_giam": 0, "ly_do": ta.get("khoi_luong_ghi_chu")}
+        elif ta.get("su_kien_co_phieu"):
+            # sự kiện đã qua 20 phiên nhưng còn trong 40 phiên: dò lại VSA, bỏ phiên mẫu có TB20 vắt qua sự kiện
+            px_ = res["px"].copy()
+            px_.columns = [_norm(c) for c in px_.columns]
+            tc_ = "time" if "time" in px_.columns else px_.columns[0]
+            px_ = px_.sort_values(tc_).reset_index(drop=True)
+            if ta.get("phien_dang_giao_dich"):
+                px_ = px_.iloc[:-1]
+            ta["vsa"] = ta_engine.vsa_ung_vien(px_.rename(columns={tc_: "time"}),
+                                               su_kien=[x["ngay"] for x in ta["su_kien_co_phieu"]])
     val = {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))}
 
     def src(keys, ky=None, cong_bo=None, ok=True):

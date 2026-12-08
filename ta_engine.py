@@ -39,6 +39,8 @@ def dong_tien(kt: dict) -> str | None:
     """Phiên chưa đóng cửa (trước 15h): khối lượng mới một phần, không kết luận dòng tiền."""
     if kt.get("phien_dang_giao_dich"):
         return CHUA_XAC_NHAN
+    if kt.get("vsa_volume_unreliable"):  # 20 phiên sau sự kiện cổ phiếu: khối lượng chưa điều chỉnh
+        return CHUA_XAC_NHAN
     vr, ch = _n(kt.get("vol_ratio")), _n(kt.get("chg_1d_pct"))
     if vr is None or ch is None:
         return None
@@ -168,7 +170,7 @@ def phuong_an(kt: dict) -> list[dict]:
                     "co_so": f"{ten} {v:g}, SL dưới {'đáy 20 phiên' if san != v else ten} {DUOI_HO_TRO:g}%"})
     h20, vr, ch = _n(kt.get("high_20d")), _n(kt.get("vol_ratio")), _n(kt.get("chg_1d_pct"))
     # bứt phá cần khối lượng cả phiên: phiên chưa đóng cửa thì không lập phương án B
-    if not kt.get("phien_dang_giao_dich") and h20 and vr and ch and vr >= 1.5 and ch > 0 and close >= h20 * 0.99:
+    if not kt.get("phien_dang_giao_dich") and not kt.get("vsa_volume_unreliable") and h20 and vr and ch and vr >= 1.5 and ch > 0 and close >= h20 * 0.99:
         nen = max([x for x in (_n(kt.get("ema9")), *(_n(s) for s in kt.get("support") or [])) if x and x < close] or [close * 0.95])
         out.append({"id": "B1", "loai": "Mua bứt phá đỉnh 20 phiên", "entry": [round(close * 0.99, 2), round(close, 2)],
                     "sl": round(nen * (1 - DUOI_HO_TRO / 100), 2),

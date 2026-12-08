@@ -648,6 +648,10 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     ta = _safe_ta(res.get("px"))
     if "error" not in ta:
         ta.update(khoi_luong_su_kien(res.get("px"), res.get("ev"), "ev" in errs or "ev" not in jobs))
+        if ta.get("vsa_volume_unreliable"):
+            # VSA dựa vào khối lượng: trong 20 phiên sau sự kiện cổ phiếu không đọc VSA
+            ta["vsa"] = {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu", "xac_nhan": False,
+                         "so_phien_tang": 0, "so_phien_giam": 0, "ly_do": ta.get("khoi_luong_ghi_chu")}
     val = {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))}
 
     def src(keys, ky=None, cong_bo=None, ok=True):

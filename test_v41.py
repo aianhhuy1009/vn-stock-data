@@ -592,5 +592,11 @@ check("vòng 4: dòng Cờ đỏ chỉ in cờ đỏ Python, bỏ câu CFO/LNST 
       "Biên gộp co lại" in s4 and "0.49" not in s4, s4)
 check("vòng 4: Python không có cờ đỏ -> 'Không có'", "Cờ đỏ:</i> Không có" in rules.sua_cio(txt, qd4, {"co_do": []}))
 
+# vòng 4 gđ3: khối lượng chưa điều chỉnh -> không kết luận dòng tiền, không lập phương án bứt phá
+KTv = {**KT, "vol_ratio": 2, "chg_1d_pct": 3, "high_20d": 101, "vsa_volume_unreliable": True}
+check("vòng 4: 20 phiên sau sự kiện cổ phiếu -> dòng tiền Chưa xác nhận, không lập bứt phá, vẫn có xu hướng",
+      ta_engine.dong_tien(KTv) == "Chưa xác nhận" and not any(p["id"].startswith("B") for p in ta_engine.phuong_an(KTv))
+      and ta_engine.xu_huong(KTv) == ta_engine.xu_huong(KT))
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

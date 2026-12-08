@@ -95,6 +95,25 @@ check("thiếu P/E 5 năm -> Chưa đủ dữ liệu, không mặc định Hợp
 fl = cham_fa.cham(contract(H2), kiem_soat.kiem_tra(contract(H2), "2026-12-08"))
 check("quý lỗ -> cờ đỏ nặng, điểm tối đa 6", fl["co_do_nang"] and fl["diem_bctc"] <= 6, fl)
 
+# ---- Ngân hàng: một quý giảm trích lập không đủ kết luận lãi kém chất lượng
+B = hist()
+for i, h in enumerate(B):
+    h["provision"] = -200.0 * (1.04 ** -i)
+B[1]["provision"] = -50.0  # quý trước giảm mạnh, quý này bình thường
+Db = contract(B); Db["sector_type"] = "bank"; Db["fa"]["ratios"].update(npl_pct=1.0, llr_pct=150, pb=1.5)
+Db["fa"]["chi_so"] = fm.tong_hop(B, True); Db["valuation"] = {"pb_5y_avg": 2.0, "pb_5y_n": 20}
+fb = cham_fa.cham(Db, kiem_soat.kiem_tra(Db, "2026-12-08"))
+check("ngân hàng: một quý giảm trích lập -> không trừ điểm, chất lượng không Yếu",
+      fb["chat_luong_loi_nhuan"] == "Tốt" and not any("trích lập" in t["ten"] for t in fb["tieu_chi"]), fb)
+for h in B:
+    h["provision"] = -50.0
+for h in B[4:8]:
+    h["provision"] = -200.0
+Db["fa"]["chi_so"] = fm.tong_hop(B, True)
+fb = cham_fa.cham(Db, kiem_soat.kiem_tra(Db, "2026-12-08"))
+check("ngân hàng: trích lập 4 quý giảm 75% khi lãi tăng -> trừ điểm, Yếu",
+      fb["chat_luong_loi_nhuan"] == "Yếu" and any("trích lập" in t["ten"] for t in fb["tieu_chi"]), fb)
+
 # ---- Hai kết luận
 TIN = [{"ngay": "2026-12-05", "nguon": "CafeF", "tieu_de": "t", "url": "https://cafef.vn/a"}] * 2
 OK = {"sl_pct": 5.0, "rr": 2.5, "dat_sl": True, "dat_rr": True, "dat_entry": True, "entry_rong_pct": 1}

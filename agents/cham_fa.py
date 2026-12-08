@@ -84,8 +84,9 @@ def cham(d: dict, kq: dict | None = None) -> dict:
             add("ROE cao", +1, f"ROE {roe:.1f}%")
         elif roe < 10:
             add("ROE thấp", -1, f"ROE {roe:.1f}%")
-        if "Lãi tăng nhờ giảm trích lập dự phòng" in loai_bt:
-            add("Lãi tăng nhờ giảm trích lập", -1, "dự phòng giảm trên 30% YoY khi LNST tăng")
+        if giam_trich_lap(cs, kc):
+            add("Lãi tăng nhờ giảm trích lập", -1,
+                f"dự phòng 4 quý {cs['provision_ttm_yoy_pct']:+.0f}%, LNST 4 quý {cs['npat_ttm_yoy_pct']:+.0f}%")
         elif len(ny) >= 2 and None not in ny[:2]:
             if ny[0] > 0 and ny[1] > 0:
                 add("LNST tăng 2 quý liền", +1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
@@ -167,6 +168,12 @@ def cham(d: dict, kq: dict | None = None) -> dict:
             "npat_ttm_yoy_pct_ky_truoc": _n(cs.get("npat_ttm_yoy_pct_ky_truoc")) if "tang_truong_ttm" not in kc else None}
 
 
+def giam_trich_lap(cs: dict, kc: set) -> bool:
+    """Ngân hàng: lãi 4 quý tăng trong khi trích lập 4 quý giảm trên 30% (một quý lệch không đủ kết luận)."""
+    pv, g = _n(cs.get("provision_ttm_yoy_pct")), _n(cs.get("npat_ttm_yoy_pct"))
+    return "tang_truong_ttm" not in kc and pv is not None and g is not None and pv < -30 and g > 0
+
+
 def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
     """Tốt: lợi nhuận tăng, CFO hỗ trợ, biên ổn định. Trung bình: tăng nhưng dòng tiền chưa đồng thuận.
     Yếu: CFO âm kéo dài hoặc bất thường lớn. Không kết luận Yếu chỉ vì CFO một quý thấp."""
@@ -176,7 +183,7 @@ def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
         npl = _n(r.get("npl_pct"))
         if g is None or npl is None:
             return "Chưa đủ dữ liệu"
-        if "Lãi tăng nhờ giảm trích lập dự phòng" in loai or npl > 2.5:
+        if giam_trich_lap(cs, kc) or npl > 2.5:
             return "Yếu"
         return "Tốt" if g > 0 else "Trung bình"
     cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy")) or 0

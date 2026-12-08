@@ -705,5 +705,23 @@ check("08/12: có điều kiện đã xảy ra -> 'Cần rà soát luận điể
       r7 == "🚪 <b>Cần rà soát luận điểm:</b> Xuất hiện cờ đỏ nặng (đã xảy ra: nợ vay tăng trên 50% trong 4 quý)."
             " Theo dõi thêm nếu sau này: FA xuống dưới 6", r7)
 
+# 08/12 (ảnh HAH): dòng 👤 chỉ nhắc mốc SL khi báo cáo có; VSA viết tên kèm nghĩa, phiên, giá
+check("08/12: QUAN SÁT có mốc kỹ thuật -> 👤 nêu đúng mốc đó, không nói 'Mốc SL trong báo cáo'",
+      "Mốc kỹ thuật 45.2 (dòng ⏸)" in rules.nguoi_dang_giu("QUAN SÁT", {"moc_ky_thuat": 45.2})
+      and "Mốc SL trong báo cáo" not in rules.nguoi_dang_giu("QUAN SÁT", {"moc_ky_thuat": 45.2}))
+check("08/12: không có mốc nào -> 'Báo cáo này chưa có mốc SL'",
+      rules.nguoi_dang_giu("ĐỨNG NGOÀI", {}).endswith("Báo cáo này chưa có mốc SL."))
+check("08/12: có Entry -> 👤 nêu mốc SL cụ thể",
+      "Mốc SL 42 trong báo cáo" in rules.nguoi_dang_giu("MUA THĂM DÒ", {"entry": [44, 45], "sl": 42}))
+ta_v = {"vsa": "Cung cạn, cầu hấp thụ", "vsa_gan_nhat": {"ngay": "2026-12-05", "mau": "SOS", "huong": "Tăng", "gia": 46.9,
+        "so_lieu": "KL 2.1 lần TB20, biên độ 1.6 lần TB, đóng cửa 90% thân nến"}}
+cio_v = "📊 HAH\n3⃣ <b>KỸ THUẬT (Giảm, dòng tiền Vào)</b>\n• Dòng tiền vào, SOS gần hỗ trợ."
+sv = rules.sua_cio(cio_v, {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, None, ta_v)
+check("08/12: VSA: AI viết tắt SOS -> 'SOS (lực cầu mạnh)'; Python thêm dòng có phiên, giá, KL",
+      "SOS (lực cầu mạnh) gần hỗ trợ" in sv and "Mẫu VSA gần nhất: SOS (lực cầu mạnh), phiên 2026-12-05, đóng cửa 46.9, KL 2.1 lần TB20" in sv, sv)
+
+sv2 = rules.sua_cio(cio_v, {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, None, dict(ta_v, vung_cho=46.85, moc_ky_thuat=45.2))
+check("08/12: AI bỏ sót dòng ⏸ -> Python chèn dưới mục KỸ THUẬT", "⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 46.85 | Mốc kỹ thuật: 45.2" in sv2, sv2)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

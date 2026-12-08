@@ -120,7 +120,7 @@ def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5, su_kien: list[str] | N
                     huong, mau = "Chưa xác nhận", "Selling Climax (giá tiếp tục giảm)"
                 elif not any(cl[j] > cl[i] for j in sau):
                     huong, mau = "Chưa xác nhận", "Selling Climax (chưa có phiên xác nhận)"
-            out.append({"ngay": ngay, "mau": mau, "huong": huong,
+            out.append({"ngay": ngay, "mau": mau, "huong": huong, "gia": round(float(cl[i]), 2),
                         "so_lieu": f"KL {rv:.1f} lần TB20, biên độ {rs:.1f} lần TB, đóng cửa {pos * 100:.0f}% thân nến",
                         "_i": i})
     gan = [x for x in out if x["_i"] >= len(d) - 10]

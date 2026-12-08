@@ -134,6 +134,8 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
     if not ai_loi and ta.get("phuong_an") not in (None, code.get("phuong_an_chon")):
         out["ai_de_xuat_khac"] = ta.get("phuong_an")  # chỉ ghi lại, không dùng
     out["vsa"] = code["vsa"].get("goi_y")
+    uv = code["vsa"].get("ung_vien") or []
+    out["vsa_gan_nhat"] = uv[0] if uv else None  # phiên khớp mẫu gần nhất (ung_vien mới nhất trước)
     if pa:
         out.update(entry=pa["entry"], sl=pa["sl"], tp=pa["tp"], rr=pa["rr"], phuong_an=pa["id"],
                    phuong_an_loai=pa["loai"])

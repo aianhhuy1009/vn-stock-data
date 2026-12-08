@@ -35,8 +35,44 @@ CHO_GIA = "CHỜ GIÁ HẤP DẪN"           # đáng sở hữu nhưng đang đ
 THEO_DOI = "THEO DÕI"                 # chưa đủ điều kiện sở hữu, theo dõi thêm
 CHUA_PHU_HOP = "CHƯA PHÙ HỢP"         # FA yếu
 THIEU_DL = "CHƯA ĐỦ DỮ LIỆU"
-NGUOI_DANG_GIU = ("Nếu đang nắm giữ: quản trị theo giá vốn và kế hoạch cắt lỗ riêng. "
-                  "Mốc SL trong báo cáo là mốc kỹ thuật tham khảo.")
+NGUOI_DANG_GIU = "Nếu đang nắm giữ: quản trị theo giá vốn và kế hoạch cắt lỗ riêng."
+
+
+def nguoi_dang_giu(act: str, ta: dict | None) -> str:
+    """Dòng 👤 chỉ nhắc mốc SL khi báo cáo thật sự in mốc đó (08/12, ảnh HAH): có Entry thì nêu SL,
+    không mua thì nêu mốc kỹ thuật đã in ở dòng ⏸, không có mốc nào thì không nhắc."""
+    ta = ta or {}
+    if act in MUA and ta.get("entry") and _num(ta.get("sl")):
+        return NGUOI_DANG_GIU + f" Mốc SL {_num(ta['sl']):g} trong báo cáo là mốc kỹ thuật tham khảo."
+    mk = _num(ta.get("moc_ky_thuat"))
+    if mk:
+        return NGUOI_DANG_GIU + f" Mốc kỹ thuật {mk:g} (dòng ⏸) chỉ để tham khảo, không phải lệnh cắt lỗ."
+    return NGUOI_DANG_GIU + " Báo cáo này chưa có mốc SL."
+
+
+# Tên mẫu VSA kèm giải nghĩa ngắn (người đọc không cần biết thuật ngữ)
+VSA_NGHIA = {
+    "Selling Climax": "bán tháo cao trào", "Stopping Volume": "khối lượng lớn chặn đà giảm",
+    "Upthrust": "kéo lên rồi bị bán xuống", "SOS": "lực cầu mạnh", "SOW": "lực cung mạnh",
+    "No Demand": "cầu cạn", "No Supply": "cung cạn",
+}
+
+
+def dong_vsa(ta: dict | None) -> str | None:
+    """Dòng VSA do Python in: tên đầy đủ, nghĩa, phiên, giá đóng cửa, khối lượng so với TB20."""
+    import html
+    ta = ta or {}
+    uv = ta.get("vsa_gan_nhat")
+    if not isinstance(uv, dict) or not uv.get("mau"):
+        return None
+    ten = str(uv["mau"])
+    goc = next((k for k in VSA_NGHIA if ten.startswith(k)), None)
+    nghia = f" ({VSA_NGHIA[goc]})" if goc else ""
+    gia = f", đóng cửa {_num(uv['gia']):g}" if _num(uv.get("gia")) else ""
+    kl = str(uv.get("so_lieu") or "").split(",")[0]
+    txt = (f"Mẫu VSA gần nhất: {ten}{nghia}, phiên {uv.get('ngay')}{gia}" + (f", {kl}" if kl else "")
+           + f". Tổng hợp 10 phiên: {ta.get('vsa') or 'Chưa rõ'}")
+    return "• " + html.escape(txt, quote=False)
 # Tin doanh nghiệp (agent Vĩ mô, khóa tin_dn[].loai): rủi ro nặng thì tối đa Quan sát / Theo dõi
 RUI_RO_NANG = {"Kiểm toán ngoại trừ", "Vi phạm pháp lý", "Cảnh báo/kiểm soát"}
 
@@ -183,6 +219,21 @@ def dong_ra_soat(qd: dict, toi_da: int = 2) -> str | None:
     return out
 
 
+def _dong_ke_hoach(ta: dict, chk: dict | None, mua: bool) -> str | None:
+    """Dòng 🟢 Entry (khi mua) hoặc ⏸ (khi không mua) do Python in."""
+    ent = ta.get("entry")
+    if mua and isinstance(ent, list) and len(ent) == 2:
+        tp = "/".join(f"{x:g}" for x in ta.get("tp") or [])
+        slp = f" (-{chk['sl_pct']:g}%)" if chk and chk.get("sl_pct") is not None else ""
+        return (f"• 🟢 Entry: {ent[0]:g}–{ent[1]:g} | 🔴 SL: {ta.get('sl')}{slp} | 🟡 TP: {tp}"
+                f" (R:R {ta.get('rr')})")
+    if not mua:
+        vc, mk = ta.get("vung_cho"), ta.get("moc_ky_thuat")
+        return ("• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: " + (f"{vc:g}" if vc is not None else "chưa xác định")
+                + " | Mốc kỹ thuật: " + (f"{mk:g}" if mk is not None else "chưa xác định"))
+    return None
+
+
 def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None) -> str:
     """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
     1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
@@ -214,16 +265,24 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
             lines[i] = ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
                         + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có"))
         if ("⏸" in l or "🟢 Entry" in l) and (ta.get("vung_cho") is not None or ta.get("entry")):
-            ent = ta.get("entry")
-            if mua and isinstance(ent, list) and len(ent) == 2:
-                tp = "/".join(f"{x:g}" for x in ta.get("tp") or [])
-                slp = f" (-{chk['sl_pct']:g}%)" if chk and chk.get("sl_pct") is not None else ""
-                lines[i] = (f"• 🟢 Entry: {ent[0]:g}–{ent[1]:g} | 🔴 SL: {ta.get('sl')}{slp} | 🟡 TP: {tp}"
-                            f" (R:R {ta.get('rr')})")
-            elif not mua:
-                vc, mk = ta.get("vung_cho"), ta.get("moc_ky_thuat")
-                lines[i] = ("• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: " + (f"{vc:g}" if vc is not None else "chưa xác định")
-                            + " | Mốc kỹ thuật: " + (f"{mk:g}" if mk is not None else "chưa xác định"))
+            kh = _dong_ke_hoach(ta, chk, mua)
+            if kh:
+                lines[i] = kh
+    # VSA (08/12, ảnh HAH): AI hay viết tắt "SOS gần...". Viết tên kèm nghĩa; Python in 1 dòng có phiên, giá.
+    for i, l in enumerate(lines):
+        if l.lstrip().startswith("•") and not l.lstrip().startswith("• <i>"):
+            for k, v in VSA_NGHIA.items():
+                l = _re.sub(rf"\b{_re.escape(k)}\b(?!\s*\()", f"{k} ({v})", l, count=1)
+            lines[i] = l
+    h = next((i for i, l in enumerate(lines) if "KỸ THUẬT" in l and not l.lstrip().startswith("•")), None)
+    if h is not None:
+        # AI bỏ sót dòng ⏸/Entry: Python tự chèn, để mốc kỹ thuật luôn có trong báo cáo
+        kh = _dong_ke_hoach(ta, chk, mua) if (ta.get("vung_cho") is not None or ta.get("entry")) else None
+        if kh and not any("⏸" in l or "🟢 Entry" in l for l in lines):
+            lines.insert(h + 1, kh)
+        vsa = dong_vsa(ta)
+        if vsa:
+            lines.insert(h + 1, vsa)
     # không dùng chữ "thoát" ở bất kỳ dòng nào (dễ đọc thành lệnh bán): "dòng tiền thoát" -> "dòng tiền ra"
     out = "\n".join(lines)
     out = _re.sub(r"(?i)dòng tiền thoát", "dòng tiền ra", out)
@@ -554,7 +613,7 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
         nh["lo_ghi_chu"] = (f"Mức lỗ tài khoản dự kiến nếu chạm SL: {TY_TRONG_MAX[act]}% x {chk['sl_pct']:g}% "
                             f"= {lo:.1f}%. Giá có thể gap qua SL nên lỗ thực có thể lớn hơn.")
     dh = trung_dai_han(fa_code, vm_hl, vmk["do_tin_cay"], kt, ta, kq, vmk["rui_ro_dn_nang"]) if fa_code else None
-    out = {"ngan_han": nh, "nguoi_dang_giu": NGUOI_DANG_GIU, "vi_mo_kiem_tra": vmk,
+    out = {"ngan_han": nh, "nguoi_dang_giu": nguoi_dang_giu(act, ta), "vi_mo_kiem_tra": vmk,
            "hanh_dong": act, "ty_trong": TY_TRONG[act], "ly_do": ly_do}
     if dh:
         out["trung_dai_han"] = dh

@@ -118,6 +118,25 @@ def safe_html(t: str) -> str:
     return "".join(p if i % 2 else html.escape(p, quote=False) for i, p in enumerate(parts))
 
 
+def _giu(l: str) -> bool:
+    """Dòng không được bỏ khi rút gọn: tiêu đề, kết luận, Vì sao, Cờ đỏ, dòng do Python in (⏸, Entry, VSA, 🚪)."""
+    t = l.lstrip()
+    return (not t.startswith("•")) or any(k in t for k in ("Vì sao", "Cờ đỏ", "⏸", "🟢", "Mẫu VSA"))
+
+
+def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
+    """Rút gọn theo DÒNG (08/12, ảnh HAH): bỏ cả gạch đầu dòng diễn giải dài nhất của AI cho tới khi vừa,
+    không cắt giữa câu. Chỉ khi vẫn quá dài mới dùng clip."""
+    lines = str(text).strip().split("\n")
+    n = lambda: sum(len(l.split()) for l in lines)  # noqa: E731
+    while n() > limit:
+        bo = [i for i, l in enumerate(lines) if not _giu(l)]
+        if not bo:
+            break
+        lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
+    return clip("\n".join(lines), limit)
+
+
 def clip(text: str, limit: int = MAX_WORDS) -> str:
     out, n = [], 0
     for line in str(text).strip().split("\n"):
@@ -387,7 +406,7 @@ def bao_cao(sym: str, p: dict) -> str:
         # dòng 🚪 do Python in: giữ lại khi cắt chữ (cắt phần giữa, không cắt điều kiện rà soát)
         rs = [l for l in lines if l.lstrip().startswith("🚪")]
         lines = [l for l in lines if not l.lstrip().startswith("🚪")]
-        body = clip(safe_html("\n".join(lines)), con - sum(len(x.split()) for x in rs))
+        body = rut_gon(safe_html("\n".join(lines)), con - sum(len(x.split()) for x in rs))
         if rs:
             body += "\n" + rs[0]
     else:

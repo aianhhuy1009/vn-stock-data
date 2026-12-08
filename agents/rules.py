@@ -148,24 +148,44 @@ def ep_khuyen_nghi(text: str, qd: dict) -> str:
     return "\n".join([*lines[:1], f"🎯 <b>{want1}</b>", *lines[1:]])
 
 
-def sua_cio(text: str, qd: dict, fa: dict | None = None) -> str:
-    """Lớp sửa cuối do code (vòng 4), để báo cáo không phụ thuộc AI viết đúng:
+def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None) -> str:
+    """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
     1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
     2) dòng 🚪 luôn là "Rà soát luận điểm khi", không dùng chữ "thoát";
-    3) dòng "Cờ đỏ" chỉ in cờ đỏ Python (cờ đỏ nặng, tiêu chí bị trừ điểm); không có thì "Không có"."""
+    3) dòng "Cờ đỏ" in đúng hai mục Python tách riêng (vòng 5): "Cờ đỏ nặng" (co_do) và "Điểm trừ chính"
+       (tiêu chí FA bị trừ điểm đầu tiên); không có thì "Không có";
+    4) dòng ⏸ (không có điểm mua) và dòng 🟢 Entry do Python in từ vung_cho, moc_ky_thuat, entry, sl, tp, rr:
+       AI không tự suy ra vùng chờ hay mốc kỹ thuật."""
     import html
     import re as _re
+    e = lambda x: html.escape(str(x), quote=False)  # noqa: E731
     # dòng người nắm giữ, mức lỗ, miễn trừ do code tự thêm (dong_cuoi): bỏ bản AI tự viết để không lặp
     lines = [l for l in ep_khuyen_nghi(text, qd).splitlines()
              if not any(k in l.lower() for k in ("người đang nắm giữ", "miễn trừ", "khuyến nghị đầu tư"))]
+    nh = qd.get("ngan_han") or qd
+    mua = nh.get("hanh_dong") in MUA
+    ta = ta or {}
     for i, l in enumerate(lines):
         if l.lstrip().startswith("🚪") or "thoát dài hạn" in l.lower():
             l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
             l = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
             lines[i] = l
-        if fa is not None and "Cờ đỏ:" in l:
-            cd = [html.escape(str(x), quote=False) for x in (fa.get("co_do") or [])][:2]
-            lines[i] = "• <i>Cờ đỏ:</i> " + ("; ".join(cd) if cd else "Không có")
+        if fa is not None and "Cờ đỏ" in l:
+            cd = [e(x) for x in (fa.get("co_do") or [])][:2]
+            tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
+            lines[i] = ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
+                        + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có"))
+        if ("⏸" in l or "🟢 Entry" in l) and (ta.get("vung_cho") is not None or ta.get("entry")):
+            ent = ta.get("entry")
+            if mua and isinstance(ent, list) and len(ent) == 2:
+                tp = "/".join(f"{x:g}" for x in ta.get("tp") or [])
+                slp = f" (-{chk['sl_pct']:g}%)" if chk and chk.get("sl_pct") is not None else ""
+                lines[i] = (f"• 🟢 Entry: {ent[0]:g}–{ent[1]:g} | 🔴 SL: {ta.get('sl')}{slp} | 🟡 TP: {tp}"
+                            f" (R:R {ta.get('rr')})")
+            elif not mua:
+                vc, mk = ta.get("vung_cho"), ta.get("moc_ky_thuat")
+                lines[i] = ("• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: " + (f"{vc:g}" if vc is not None else "chưa xác định")
+                            + " | Mốc kỹ thuật: " + (f"{mk:g}" if mk is not None else "chưa xác định"))
     return "\n".join(lines)
 
 

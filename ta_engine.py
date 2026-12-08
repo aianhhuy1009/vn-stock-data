@@ -56,19 +56,32 @@ TANG = {"No Supply", "Stopping Volume", "Selling Climax", "SOS"}
 GIAM = {"No Demand", "Upthrust", "SOW"}
 
 
-def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5) -> dict:
+def vsa_ung_vien(px, n: int = VSA_PHIEN, toi_da: int = 5, su_kien: list[str] | None = None) -> dict:
     """px: DataFrame cột time, open, high, low, close, volume (tăng dần theo thời gian).
     Trả {ung_vien[{ngay, mau, huong, so_lieu}], goi_y}. goi_y chỉ khi có ít nhất 2 phiên cùng chiều
     trong 10 phiên gần nhất, không kết luận từ một cây nến. "Cùng chiều" = cùng nhóm tăng (No Supply,
     Stopping Volume, Selling Climax đã xác nhận, SOS) hoặc cùng nhóm giảm (No Demand, Upthrust, SOW);
     tín hiệu "Chưa xác nhận" không được đếm vào nhóm nào."""
+    # Cửa sổ (vòng 5, đã kiểm): cần n + 20 = 40 phiên ĐÃ ĐÓNG CỬA (người gọi bỏ phiên đang giao dịch).
+    # n = 20 phiên gần nhất để dò mẫu; mỗi phiên mẫu i so với TB của 20 phiên TRƯỚC nó (i-20..i-1), không tính chính nó.
+    # su_kien: ngày sự kiện cổ phiếu (khối lượng chưa điều chỉnh). Phiên mẫu mà cửa sổ [i-20, i] vắt qua ngày
+    # sự kiện thì bỏ, vì TB20 trộn khối lượng trước và sau sự kiện.
     if px is None or len(px) < n + 20:
         return {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu"}
     d = px.tail(n + 20).reset_index(drop=True)
+    ngay_d = [str(x)[:10] for x in d["time"]] if "time" in d.columns else None
+    moc = []
+    for s in su_kien or []:
+        if ngay_d:
+            k = next((j for j, x in enumerate(ngay_d) if x >= str(s)[:10]), None)
+            if k is not None:
+                moc.append(k)
     hi, lo, cl, vo = (d[c].astype(float).tolist() for c in ("high", "low", "close", "volume"))
     sp = [h - l for h, l in zip(hi, lo)]
     out = []
     for i in range(len(d) - n, len(d)):
+        if any(i - 20 < k <= i for k in moc):
+            continue  # cửa sổ khối lượng vắt qua sự kiện cổ phiếu
         vma = sum(vo[i - 20:i]) / 20
         spa = sum(sp[i - 20:i]) / 20
         if not vma or not spa or not sp[i]:

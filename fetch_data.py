@@ -258,7 +258,10 @@ def _prep_fin(df: pd.DataFrame) -> pd.DataFrame:
     df["_p"], df["_k"] = lab.values, key.values
     df = df[df["_k"] > 0] if (df["_k"] > 0).any() else df
     # giữ thêm 4 quý để tính YoY và TTM của quý xa nhất
-    return df.sort_values("_k", ascending=False).head(max(N_QUARTERS, N_STORE) + 4).reset_index(drop=True)
+    df = df.sort_values("_k", ascending=False)
+    # kỳ trùng (nguồn trả 2 dòng cùng quý) chỉ giữ dòng đầu, để không cộng một quý hai lần
+    df = df[~df["_k"].duplicated()] if (df["_k"] > 0).all() else df
+    return df.head(max(N_QUARTERS, N_STORE) + 4).reset_index(drop=True)
 
 
 def is_bank(icb: dict) -> bool:
@@ -286,6 +289,7 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
     out = {"unit": "ty_dong", "quarters": []}
     if inc is None or inc.empty:
         return out
+    so_quy_nguon = int(len(inc))  # số dòng quý nguồn trả về, trước khi cắt
     inc = _prep_fin(inc)
 
     if bank:
@@ -370,6 +374,8 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
     out["lien_tiep"] = fm.lien_tiep(store)
     out["chi_so"] = fm.tong_hop(store, bank)
     out["chi_so"]["so_quy"] = out["so_quy"]
+    out["so_quy_nguon"] = so_quy_nguon
+    out["chi_so"]["so_quy_nguon"] = so_quy_nguon
     out["bat_thuong"] = fm.bat_thuong(store, bank)
     # Tương thích hợp đồng cũ
     for k in ("npat_ttm", "cfo_ttm", "cfo_to_npat"):

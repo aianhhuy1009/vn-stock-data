@@ -177,7 +177,8 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
     """Đếm tin hợp lệ (có ngày trong 30 ngày, nguồn, URL). Không đủ bằng chứng thì độ tin cậy Thấp:
     thiếu tin không có nghĩa là Trung tính."""
     if "loi" in mac:
-        return {"tac_dong": None, "do_tin_cay": "Thấp", "so_tin_hop_le": 0, "rui_ro_dn": [], "rui_ro_dn_nang": []}
+        return {"tac_dong": None, "do_tin_cay": "Thấp", "so_tin_hop_le": 0, "hien_thi": "Chưa đủ bằng chứng",
+                "rui_ro_dn": [], "rui_ro_dn_nang": [], "rui_ro_dn_chua_xac_nhan": []}
     t = date.fromisoformat(str(today)[:10]) if today else date.today()
     ok = 0
     for x in mac.get("tin_chinh") or []:
@@ -190,10 +191,24 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
     if ok < TIN_TOI_THIEU:
         tin_cay = "Thấp"
     dn = [x for x in (mac.get("tin_dn") or []) if isinstance(x, dict)]
-    nang = [x for x in dn if x.get("loai") in RUI_RO_NANG]
+    # Chỉ tin NGHIÊM TRỌNG, loại nặng, có ngày và URL nguồn xác nhận mới được phủ quyết.
+    # Tin nặng chưa xác nhận chỉ cảnh báo, không phủ quyết.
+    nang, chua_xn = [], []
+    for x in dn:
+        if x.get("loai") not in RUI_RO_NANG:
+            continue
+        url = str(x.get("nguon_xac_nhan") or x.get("url") or "")
+        d = _parse_ngay(x.get("ngay"))
+        if x.get("muc_do") == "Nghiêm trọng" and url.startswith("http") and d and (t - d).days >= 0:
+            nang.append(x)
+        else:
+            chua_xn.append(x)
     return {"tac_dong": mac.get("tac_dong"), "do_tin_cay": tin_cay, "so_tin_hop_le": ok,
+            # hiển thị: thiếu bằng chứng thì không ghi Trung tính
+            "hien_thi": "Chưa đủ bằng chứng" if tin_cay == "Thấp" or not mac.get("tac_dong") else mac["tac_dong"],
             "rui_ro_dn": [f"{x.get('ngay', '')} {x.get('loai', '')}: {x.get('tieu_de', '')}".strip() for x in dn],
-            "rui_ro_dn_nang": [x.get("loai") for x in nang]}
+            "rui_ro_dn_nang": [x.get("loai") for x in nang],
+            "rui_ro_dn_chua_xac_nhan": [f"{x.get('loai')}: {x.get('tieu_de', '')}" for x in chua_xn]}
 
 
 def ngan_han(diem, dinh_gia, vm, xh, dt, rsi, chk, kt, co_do_nang, ly_do) -> str:
@@ -265,6 +280,11 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     if not fa_c or not (kq or {}).get("bctc_valid", True):
         return {"hanh_dong": THIEU_DL, "ly_do": ["BCTC chưa đủ để đánh giá sở hữu dài hạn"],
                 "dieu_kien_thoat": [], "ky_han": "6-24 tháng"}
+    if fa_c.get("du_du_lieu") is False:
+        return {"hanh_dong": THIEU_DL,
+                "ly_do": ["thiếu nhóm tiêu chí cốt lõi: " + ", ".join(fa_c.get("nhom_thieu") or [])
+                          + "; điểm gốc 5 không đủ căn cứ để kết luận"],
+                "dieu_kien_thoat": [], "ky_han": "6-24 tháng"}
     diem, dg, cl = fa_c["diem_bctc"], fa_c["dinh_gia"], fa_c["chat_luong_loi_nhuan"]
     nang = fa_c["co_do_nang"] or bool(rui_ro_dn_nang)
     if diem < 6:
@@ -297,7 +317,7 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
 
     # Điều kiện thoát theo luận điểm, bằng số. da_xay_ra = đã đúng ngay lúc này.
     kt = kt or {}
-    g0, g1 = _num(fa_c.get("npat_ttm_yoy_pct")), _num(fa_c.get("npat_ttm_yoy_pct_ky_truoc"))
+    q2 = [x for x in (fa_c.get("npat_yoy_q_chi_tiet") or [])[:2] if isinstance(x, dict)]
     ht = _num(kt.get("low_60d"))
     sup = [v for v in map(_num, kt.get("support") or []) if v]
     if sup:
@@ -307,8 +327,7 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
         {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": diem < 6},
         {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ, LNST giảm trên 30% 2 quý, nợ vay tăng trên 50%, kiểm toán ngoại trừ)",
          "da_xay_ra": nang},
-        {"dieu_kien": "LNST 4 quý giảm so với cùng kỳ 2 kỳ liên tiếp",
-         "da_xay_ra": g0 is not None and g1 is not None and g0 < 0 and g1 < 0},
+        _thoat_quy(q2),
     ]
     if ht:
         thoat.append({"dieu_kien": f"Đóng cửa dưới hỗ trợ lớn {ht:g} kèm dòng tiền Ra",
@@ -317,6 +336,19 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
         act = THEO_DOI
         ly_do.append("đã chạm điều kiện thoát luận điểm")
     return {"hanh_dong": act, "ly_do": ly_do, "dieu_kien_thoat": thoat, "ky_han": "6-24 tháng"}
+
+
+def _thoat_quy(q2: list[dict]) -> dict:
+    """LNST từng quý so với ĐÚNG cùng quý năm trước, 2 quý báo cáo liên tiếp, đều có số hợp lệ.
+    Thiếu quý nào thì ghi rõ, không coi là đã xảy ra."""
+    dk = "LNST quý thấp hơn cùng quý năm trước 2 quý báo cáo liên tiếp"
+    hop_le = len(q2) == 2 and all(_num(x.get("pct")) is not None for x in q2)
+    if not hop_le:
+        return {"dieu_kien": dk, "da_xay_ra": False,
+                "so_lieu": "chưa đủ 2 quý liền có số cùng kỳ để kiểm tra"}
+    so = "; ".join(f"{x['ky']}: {x['lnst']:,.0f} so với {x['lnst_cung_ky']:,.0f} tỷ ({x['pct']:+.1f}%)"
+                   for x in q2)
+    return {"dieu_kien": dk, "da_xay_ra": all(x["pct"] < 0 for x in q2), "so_lieu": so}
 
 
 def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None = None,
@@ -331,6 +363,9 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
         dg, nang = fa.get("dinh_gia"), bool(fa.get("co_do_nang"))
     if kq and not kq.get("bctc_valid", True):
         diem = None
+    if fa_code and fa_code.get("du_du_lieu") is False:
+        diem = None
+        ly_do.append("FA thiếu nhóm cốt lõi (" + ", ".join(fa_code.get("nhom_thieu") or []) + ")")
     vmk = kiem_vi_mo(mac, today)
     vm = vmk["tac_dong"]
     # Thuận lợi chỉ được tính khi có bằng chứng; Bất lợi vẫn tính (thận trọng)
@@ -342,6 +377,11 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
     rsi = _num(ta.get("rsi"))
     nang_nh = nang or bool(vmk["rui_ro_dn_nang"])
     act = ngan_han(diem, dg, vm_hl, xh, dt, rsi, chk, kt, nang_nh, ly_do)
+    if act in MUA and kq and kq.get("gia_cu"):
+        act = "QUAN SÁT"
+        ly_do.append(f"giá cũ hơn {5} phiên: không đưa tín hiệu mua")
+    if vmk.get("rui_ro_dn_chua_xac_nhan"):
+        ly_do.append("tin doanh nghiệp chưa xác nhận (chỉ cảnh báo): " + "; ".join(vmk["rui_ro_dn_chua_xac_nhan"][:2]))
     nh = {"hanh_dong": act, "ty_trong": TY_TRONG[act], "ly_do": ly_do, "ky_han": "vài tuần đến 3 tháng"}
     if act in MUA and chk:
         lo = TY_TRONG_MAX[act] * chk["sl_pct"] / 100

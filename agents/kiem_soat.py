@@ -70,8 +70,11 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     elif so_quy < DU_QUY_TTM:
         cb.append(f"bctc: {so_quy} quý, chưa đủ 8 quý để so TTM với TTM trước")
         kc.append("tang_truong_ttm")
-    if fa.get("lien_tiep") is False:
-        cb.append("bctc: các quý không liên tiếp hoặc trùng kỳ, tăng trưởng có thể lệch")
+    if fa.get("lien_tiep") is False or cs.get("quy_thieu"):
+        thieu = ", ".join((cs.get("quy_thieu") or [])[:4])
+        cb.append("bctc: chuỗi quý bị hở" + (f" ({thieu})" if thieu else "")
+                  + "; TTM, CAGR chỉ tính trên đoạn liền nhau, đoạn hở không tính")
+    if bctc_valid and cs.get("npat_ttm_yoy_pct") is None:
         kc.append("tang_truong_ttm")
 
     # 3. Số riêng quý hay lũy kế (vci_client đối chiếu với số cả năm)
@@ -79,7 +82,9 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     if loai == "luy_ke":
         cb.append("bctc: nguồn trả số lũy kế, đã tính số riêng từng quý bằng phép trừ hai kỳ")
     elif loai == "chua_xac_nhan":
-        cb.append("bctc: chưa xác nhận số riêng quý hay lũy kế (không có số cả năm để đối chiếu)")
+        cb.append("bctc: chưa xác nhận số riêng quý hay lũy kế (không có số cả năm để đối chiếu),"
+                  " không chấm tăng trưởng TTM")
+        kc.append("tang_truong_ttm")
 
     # 4. Đơn vị
     roe = _n(r.get("roe"))
@@ -99,13 +104,16 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     if gia_valid and thieu_tk:
         cb.append("ta: thiếu " + ", ".join(thieu_tk) + ", không phân tích kỹ thuật")
     ngay = kt.get("date") or (d.get("price") or {}).get("date")
+    gia_cu = False
     if gia_valid and ngay:
         try:
             cu = _ngay_lam_viec(date.fromisoformat(str(ngay)[:10]), today)
             if cu > GIA_CU_NGAY:
-                cb.append(f"ta.date: phiên cuối {ngay} cũ {cu} ngày làm việc")
+                gia_cu = True
+                cb.append(f"ta.date: phiên cuối {ngay} cũ {cu} ngày làm việc, không đưa tín hiệu mua")
         except ValueError:
-            cb.append(f"ta.date: '{ngay}' sai định dạng")
+            gia_cu = True
+            cb.append(f"ta.date: '{ngay}' sai định dạng, không đưa tín hiệu mua")
 
     q0 = q[0] if q else {}
     if q and q0.get("revenue") is None and q0.get("net_profit") is None:
@@ -148,7 +156,13 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     return {"data_quality": dq, "bctc_valid": bctc_valid, "gia_valid": gia_valid,
             "valuation_valid": valuation_valid, "technical_valid": technical_valid, "so_quy": so_quy,
             "loi_du_lieu": loi, "canh_bao": cb, "khong_cham": sorted(set(kc)),
-            "pham_vi_duoc_phan_tich": pv, "nguon": (d.get("meta") or {}).get("nguon") or {}}
+            "pham_vi_duoc_phan_tich": pv, "nguon": (d.get("meta") or {}).get("nguon") or {},
+            "gia_cu": gia_cu,
+            # mốc dữ liệu để in cuối báo cáo: kỳ BCTC mới nhất, ngày công bố, phiên giá
+            "moc_du_lieu": {k: x for k, x in (("bctc_ky", cs.get("den_ky")), ("bctc_cong_bo", fa.get("cong_bo")),
+                                               ("phien_gia", str(ngay)[:10] if ngay else None),
+                                               ("phien_dang_giao_dich", kt.get("phien_dang_giao_dich")))
+                            if x is not None}}
 
 
 def thong_bao_dung(sym: str, kq: dict) -> str:

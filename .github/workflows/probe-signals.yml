@@ -1,7 +1,7 @@
 name: Dò khoản mục dấu hiệu báo trước
 on:
   push:
-    paths: [".github/workflows/probe-signals.yml", "tools/probe_signals.py"]
+    paths: [".github/workflows/probe-signals.yml", "tools/probe_signals.py", "tools/probe_signals2.py"]
   workflow_dispatch:
 jobs:
   probe:
@@ -9,4 +9,4 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/probe_signals.py FPT VCB HPG VHM HAH NLG
+      - run: python3 tools/probe_signals2.py FPT VCB HPG VHM HAH NLG

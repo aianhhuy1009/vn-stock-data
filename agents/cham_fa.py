@@ -1,0 +1,212 @@
+"""
+Chấm FA và định giá bằng Python (0 token, mỗi lần chạy ra cùng một kết quả).
+AI (agent FA) chỉ giải thích bất thường, nêu điểm mạnh, cờ đỏ; không đổi điểm và nhãn ở đây.
+
+cham(d, kq) -> {
+  nhom, diem_bctc (1-10), tieu_chi[{ten, diem: +1|-1, so_lieu}], khong_cham[],
+  chat_luong_loi_nhuan: Tốt|Trung bình|Yếu|Chưa đủ dữ liệu,
+  dinh_gia: Rẻ|Hợp lý|Đắt|Chưa đủ dữ liệu, dinh_gia_so_lieu,
+  co_do_nang (bool), co_do_nang_ly_do[]
+}
+Luật: bắt đầu 5 điểm, mỗi NHÓM tiêu chí cộng hoặc trừ tối đa 1 điểm (một rủi ro chỉ trừ một lần).
+Cờ đỏ nặng: điểm tối đa 6. Ngưỡng chép từ prompt v4 anh đã duyệt.
+"""
+from __future__ import annotations
+
+DIEM_GOC = 5.0
+TRAN_CO_DO = 6.0
+RE_PCT = -15.0    # thấp hơn TB 5 năm ít nhất 15% (và LNST TTM còn tăng) = Rẻ
+DAT_PCT = 20.0    # cao hơn TB 5 năm trên 20% mà LNST không tăng tương ứng = Đắt
+
+
+def _n(x):
+    try:
+        return None if x is None else float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def nhom_nganh(d: dict) -> str:
+    if d.get("sector_type") == "bank":
+        return "Ngân hàng"
+    icb = " ".join(str(x) for x in (d.get("icb") or {}).values() if x).lower()
+    for key, ten in (("bất động sản", "Bất động sản"), ("xây dựng", "Xây dựng"),
+                     ("chứng khoán", "Chứng khoán"), ("dịch vụ tài chính", "Chứng khoán"),
+                     ("công nghệ", "Công nghệ"), ("bán lẻ", "Bán lẻ")):
+        if key in icb:
+            return ten
+    return "Sản xuất" if icb else "Khác"
+
+
+def cham(d: dict, kq: dict | None = None) -> dict:
+    kq = kq or {}
+    kc = set(kq.get("khong_cham") or [])
+    fa = d.get("fa") or {}
+    cs = fa.get("chi_so") or {}
+    r = fa.get("ratios") or {}
+    v = d.get("valuation") or {}
+    nhom = nhom_nganh(d)
+    bank = nhom == "Ngân hàng"
+    tc: list[dict] = []
+    khong: list[str] = []
+
+    def add(ten, diem, so_lieu):
+        tc.append({"ten": ten, "diem": diem, "so_lieu": so_lieu})
+
+    npat_g = _n(cs.get("npat_ttm_yoy_pct")) if "tang_truong_ttm" not in kc else None
+    rev_g = _n(cs.get("rev_ttm_yoy_pct")) if "tang_truong_ttm" not in kc else None
+    ny = [_n(x) for x in (cs.get("npat_yoy_q") or [])]
+    ry = [_n(x) for x in (cs.get("rev_yoy_q") or [])]
+    roe = _n(r.get("roe")) if "roe" not in kc else None
+    bt = fa.get("bat_thuong") or []
+    loai_bt = {x.get("loai") for x in bt}
+
+    # ---------------------------------------------------------------- tiêu chí theo ngành
+    if bank:
+        npl, llr, cir = _n(r.get("npl_pct")), _n(r.get("llr_pct")), _n(r.get("cir_pct") or v.get("cir_pct"))
+        if npl is None:
+            khong.append("nợ xấu")
+        elif npl < 1.5:
+            add("Nợ xấu thấp", +1, f"NPL {npl:g}%")
+        elif npl > 2.5:
+            add("Nợ xấu cao", -1, f"NPL {npl:g}%")
+        if llr is None:
+            khong.append("bao phủ nợ xấu")
+        elif llr > 100:
+            add("Bao phủ nợ xấu tốt", +1, f"LLR {llr:.0f}%")
+        elif llr < 80:
+            add("Bao phủ nợ xấu mỏng", -1, f"LLR {llr:.0f}%")
+        if cir is not None and abs(cir) < 35:
+            add("Chi phí hoạt động thấp", +1, f"CIR {abs(cir):.0f}%")
+        if roe is None:
+            khong.append("ROE")
+        elif roe > 15:
+            add("ROE cao", +1, f"ROE {roe:.1f}%")
+        elif roe < 10:
+            add("ROE thấp", -1, f"ROE {roe:.1f}%")
+        if "Lãi tăng nhờ giảm trích lập dự phòng" in loai_bt:
+            add("Lãi tăng nhờ giảm trích lập", -1, "dự phòng giảm trên 30% YoY khi LNST tăng")
+        elif len(ny) >= 2 and None not in ny[:2]:
+            if ny[0] > 0 and ny[1] > 0:
+                add("LNST tăng 2 quý liền", +1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
+            elif ny[0] < 0 and ny[1] < 0:
+                add("LNST giảm 2 quý liền", -1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
+        else:
+            khong.append("tăng trưởng LNST")
+    else:
+        if nhom in ("Bất động sản", "Xây dựng"):
+            if npat_g is None:
+                khong.append("tăng trưởng LNST TTM")
+            elif npat_g > 0:
+                add("LNST 4 quý tăng", +1, f"TTM {npat_g:+.0f}%")
+            if len(ry) >= 2 and None not in ry[:2] and ry[0] < -30 and ry[1] < -30:
+                add("Doanh thu giảm sâu 2 quý", -1, f"{ry[1]:+.0f}%, {ry[0]:+.0f}% YoY")
+        else:
+            if npat_g is None:
+                khong.append("tăng trưởng LNST TTM")
+            elif npat_g > 15:
+                add("LNST 4 quý tăng mạnh", +1, f"TTM {npat_g:+.0f}%")
+            elif rev_g is not None and rev_g > 0 and npat_g < 0:
+                add("Doanh thu tăng nhưng LNST giảm", -1, f"doanh thu {rev_g:+.0f}%, LNST {npat_g:+.0f}% (TTM)")
+            elif npat_g < -15:
+                add("LNST 4 quý giảm", -1, f"TTM {npat_g:+.0f}%")
+            gm = [_n(x) for x in (cs.get("gm_pct_4q") or [])[:3]]
+            if len(gm) == 3 and None not in gm:
+                if gm[0] > gm[1] > gm[2]:
+                    add("Biên gộp mở rộng 2 quý", +1, f"{gm[2]:g}% thành {gm[0]:g}%")
+                elif gm[0] < gm[1] < gm[2] and gm[2] - gm[0] >= 1:
+                    add("Biên gộp co 2 quý", -1, f"{gm[2]:g}% thành {gm[0]:g}%")
+            if roe is None:
+                khong.append("ROE")
+            elif roe > 15:
+                add("ROE cao", +1, f"ROE {roe:.1f}%")
+        # đòn bẩy
+        dv = _n(cs.get("no_vay_vcsh")) if "no_vay" not in kc else None
+        if dv is None:
+            khong.append("nợ vay/VCSH")
+        elif dv > 1.5:
+            add("Đòn bẩy cao", -1, f"nợ vay/VCSH {dv:.2f}")
+        elif dv < 0.8 and nhom in ("Bất động sản", "Xây dựng"):
+            add("Đòn bẩy thấp", +1, f"nợ vay/VCSH {dv:.2f}")
+        # dòng tiền: một nhóm, không kết luận từ một quý
+        cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy"))
+        if "dong_tien" in kc or cr is None:
+            khong.append("dòng tiền")
+        elif cr > 1:
+            add("Dòng tiền kinh doanh tốt", +1, f"CFO/LNST {cr:.2f}")
+        elif (am or 0) >= 2 or (cr < 0.5 and (cr8 is None or cr8 < 0.5)):
+            add("Dòng tiền yếu", -1, f"CFO/LNST {cr:.2f} (8 quý {cr8 if cr8 is not None else '?'})"
+                + (f", âm {am:.0f} quý liền" if am and am >= 2 else ""))
+
+    # ---------------------------------------------------------------- cờ đỏ nặng
+    nang: list[str] = []
+    if cs.get("lo_quy_gan_nhat"):
+        nang.append("quý gần nhất lỗ")
+    if len(ny) >= 2 and None not in ny[:2] and ny[0] < -30 and ny[1] < -30:
+        nang.append(f"LNST giảm trên 30% YoY 2 quý liền ({ny[1]:+.0f}%, {ny[0]:+.0f}%)")
+    if "Nợ vay tăng trên 50% trong 4 quý" in loai_bt:
+        nang.append("nợ vay tăng trên 50% trong 4 quý")
+    if not bank and "LNST tăng đột biến khi doanh thu không tăng tương ứng" in loai_bt:
+        x = next(b for b in bt if b["loai"].startswith("LNST tăng đột biến"))
+        if x["ky"] == (cs.get("den_ky") or x["ky"]):
+            nang.append("LNST tăng trên 100% khi doanh thu không tăng tương ứng")
+    vcsh = _n(cs.get("vcsh"))
+    if vcsh is not None and vcsh <= 0:
+        nang.append("vốn chủ sở hữu âm")
+
+    diem = DIEM_GOC + sum(t["diem"] for t in tc)
+    diem = max(1.0, min(10.0, diem))
+    if nang:
+        diem = min(diem, TRAN_CO_DO)
+
+    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "khong_cham": khong,
+            "chat_luong_loi_nhuan": chat_luong(cs, bt, bank, kc, r),
+            **dinh_gia(d, kq, npat_g),
+            "co_do_nang": bool(nang), "co_do_nang_ly_do": nang,
+            "npat_ttm_yoy_pct": npat_g,
+            "npat_ttm_yoy_pct_ky_truoc": _n(cs.get("npat_ttm_yoy_pct_ky_truoc")) if "tang_truong_ttm" not in kc else None}
+
+
+def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
+    """Tốt: lợi nhuận tăng, CFO hỗ trợ, biên ổn định. Trung bình: tăng nhưng dòng tiền chưa đồng thuận.
+    Yếu: CFO âm kéo dài hoặc bất thường lớn. Không kết luận Yếu chỉ vì CFO một quý thấp."""
+    g = _n(cs.get("npat_ttm_yoy_pct")) if "tang_truong_ttm" not in kc else None
+    loai = {x.get("loai") for x in bt}
+    if bank:
+        npl = _n(r.get("npl_pct"))
+        if g is None or npl is None:
+            return "Chưa đủ dữ liệu"
+        if "Lãi tăng nhờ giảm trích lập dự phòng" in loai or npl > 2.5:
+            return "Yếu"
+        return "Tốt" if g > 0 else "Trung bình"
+    cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy")) or 0
+    if g is None or cr is None or "dong_tien" in kc:
+        return "Chưa đủ dữ liệu"
+    if am >= 3 or (cr < 0 and (cr8 is None or cr8 < 0.3)) or \
+            "LNST tăng đột biến khi doanh thu không tăng tương ứng" in loai:
+        return "Yếu"
+    gm = [x for x in (_n(v) for v in (cs.get("gm_pct_4q") or [])) if x is not None]
+    tb = _n(cs.get("gm_pct_tb_8q"))
+    bien_on = not gm or tb is None or abs(gm[0] - tb) <= 3
+    if g > 0 and cr >= 0.8 and bien_on:
+        return "Tốt"
+    return "Trung bình"
+
+
+def dinh_gia(d: dict, kq: dict, npat_g: float | None) -> dict:
+    """Ngân hàng, BĐS dùng P/B; còn lại P/E; so với trung bình 5 năm. Thiếu thì 'Chưa đủ dữ liệu',
+    không mặc định Hợp lý."""
+    nhom = nhom_nganh(d)
+    r, v = (d.get("fa") or {}).get("ratios") or {}, d.get("valuation") or {}
+    k, k5, ten = ("pb", "pb_5y_avg", "P/B") if nhom in ("Ngân hàng", "Bất động sản") else ("pe", "pe_5y_avg", "P/E")
+    cur, avg = _n(r.get(k)), _n(v.get(k5))
+    if "dinh_gia" in set(kq.get("khong_cham") or []) or not cur or cur <= 0 or not avg:
+        why = f"{ten} không có ý nghĩa" if not cur or cur <= 0 else f"thiếu {ten} trung bình 5 năm"
+        return {"dinh_gia": "Chưa đủ dữ liệu", "dinh_gia_so_lieu": why}
+    lech = (cur / avg - 1) * 100
+    so = f"{ten} {cur:g} so với TB 5 năm {avg:g} ({lech:+.0f}%)"
+    if lech <= RE_PCT and npat_g is not None and npat_g > 0:
+        return {"dinh_gia": "Rẻ", "dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1)}
+    if lech > DAT_PCT and (npat_g is None or npat_g < lech):
+        return {"dinh_gia": "Đắt", "dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1)}
+    return {"dinh_gia": "Hợp lý", "dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1)}

@@ -36,7 +36,8 @@ import numpy as np
 import pandas as pd
 
 SOURCE = "VCI"
-N_QUARTERS = int(os.getenv("N_QUARTERS", "6"))       # 4-8 quý, mặc định 6
+N_QUARTERS = int(os.getenv("N_QUARTERS", "8"))       # số quý xuất ra bảng/biểu đồ webapp
+N_STORE = int(os.getenv("N_STORE", "20"))             # số quý dùng để tính chỉ số (tối đa nguồn có)
 PRICE_DAYS = int(os.getenv("PRICE_DAYS", "400"))      # ngày lịch, ~270 phiên: đủ cho WMA45 + 52 tuần
 CALL_TIMEOUT = float(os.getenv("CALL_TIMEOUT", "8"))  # giây cho mỗi lệnh gọi dữ liệu
 CACHE_DIR = os.getenv("CACHE_DIR", "/tmp/vn_cache")
@@ -121,6 +122,7 @@ def _cache_put(key, df):
 # Nguồn dữ liệu: gọi thẳng API VCI (xem vci_client.py)
 # ----------------------------------------------------------------------------
 from vci_client import VCIBackend as Backend, apply_labels  # noqa: E402
+import fin_metrics as fm  # noqa: E402
 
 # ----------------------------------------------------------------------------
 # Chỉ báo kỹ thuật (tự tính, không phụ thuộc thư viện TA)
@@ -255,8 +257,8 @@ def _prep_fin(df: pd.DataFrame) -> pd.DataFrame:
     lab, key = _period_labels(df)
     df["_p"], df["_k"] = lab.values, key.values
     df = df[df["_k"] > 0] if (df["_k"] > 0).any() else df
-    # giữ thêm 4 quý để tính YoY, chỉ xuất N_QUARTERS quý
-    return df.sort_values("_k", ascending=False).head(N_QUARTERS + 4).reset_index(drop=True)
+    # giữ thêm 4 quý để tính YoY và TTM của quý xa nhất
+    return df.sort_values("_k", ascending=False).head(max(N_QUARTERS, N_STORE) + 4).reset_index(drop=True)
 
 
 def is_bank(icb: dict) -> bool:
@@ -328,6 +330,17 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
 
     cfo = cfo_by_period(cf)
     keys = inc["_k"].tolist()
+    hist = []  # toàn bộ quý (tối đa N_STORE + 4), mới nhất trước: để Python tính chỉ số
+    for i, p in enumerate(inc["_p"]):
+        h = {"p": p, "k": int(keys[i])}
+        for name, ser in (("rev", rev), ("npat", npat), ("gp", gp), ("provision", pv), ("nii", nii)):
+            if ser is not None and pd.notna(ser.iloc[i]):
+                h[name] = float(ser.iloc[i])
+        if p in cfo:
+            h["cfo"] = cfo[p]
+        h.update({k: v for k, v in bal_map.get(p, {}).items() if v is not None})
+        hist.append(h)
+
     for i, p in enumerate(inc["_p"][:N_QUARTERS]):
         q = {"p": p}
         if rev is not None:
@@ -348,19 +361,24 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
             for name, ser in (("rev", rev), ("npat", npat)):
                 if ser is not None and pd.notna(ser.iloc[j]) and ser.iloc[j] > 0:
                     q[f"{name}_yoy"] = _num((ser.iloc[i] / ser.iloc[j] - 1) * 100, 1)
-        if i == 0:  # bảng CĐKT chỉ lấy quý mới nhất cho gọn token
+        if i == 0:  # bảng CĐKT chỉ lấy quý mới nhất cho gọn
             q.update({k: v for k, v in bal_map.get(p, {}).items() if v is not None})
         out["quarters"].append({k: v for k, v in q.items() if v is not None})
 
-    # LNST 4 quý gần nhất (TTM)
-    if npat is not None and len(npat.dropna()) >= 4:
-        out["npat_ttm"] = _num(npat.iloc[:4].sum(), 0)
-    # CFO 4 quý gần nhất, chỉ khi đủ đúng 4 quý trùng kỳ với BCKQKD
-    last4 = inc["_p"].tolist()[:4]
-    if len(last4) == 4 and all(p in cfo for p in last4):
-        out["cfo_ttm"] = _num(sum(cfo[p] for p in last4), 0)
-        if out.get("npat_ttm") and out["npat_ttm"] > 0:
-            out["cfo_to_npat"] = _num(out["cfo_ttm"] / out["npat_ttm"], 2)
+    store = hist[:N_STORE + 4]
+    out["so_quy"] = min(len(hist), N_STORE)          # số quý thực có, không mặc định 20
+    out["lien_tiep"] = fm.lien_tiep(store)
+    out["chi_so"] = fm.tong_hop(store, bank)
+    out["chi_so"]["so_quy"] = out["so_quy"]
+    out["bat_thuong"] = fm.bat_thuong(store, bank)
+    # Tương thích hợp đồng cũ
+    for k in ("npat_ttm", "cfo_ttm", "cfo_to_npat"):
+        if out["chi_so"].get(k) is not None:
+            out[k] = out["chi_so"][k]
+    if "_loai_so" in inc.columns:
+        out["loai_so"] = str(inc["_loai_so"].iloc[0])
+    if "_cong_bo" in inc.columns and pd.notna(inc["_cong_bo"].iloc[0]):
+        out["cong_bo"] = str(inc["_cong_bo"].iloc[0])[:10]
     return out
 
 
@@ -475,17 +493,31 @@ def icb_info(pf: pd.DataFrame | None) -> dict:
 # ----------------------------------------------------------------------------
 # Điểm vào chính
 # ----------------------------------------------------------------------------
+def _cache_time(key) -> float:
+    try:
+        return os.path.getmtime(os.path.join(CACHE_DIR, key + ".pkl"))
+    except OSError:
+        return time.time()
+
+
 def _safe(fn, key, ttl):
+    """Trả (dữ liệu, lỗi, thời điểm lấy từ nguồn)."""
     cached = _cache_get(key, ttl)
     if cached is not None:
-        return cached, None
+        return cached, None, _cache_time(key)
     try:
         df = fn()
         if df is not None and len(df):
             _cache_put(key, df)
-        return df, None
+        return df, None, time.time()
     except Exception as e:  # noqa: BLE001
-        return None, f"{type(e).__name__}: {str(e)[:120]}"
+        return None, f"{type(e).__name__}: {str(e)[:120]}", time.time()
+
+
+def _iso(ts: float) -> str:
+    """Giờ Việt Nam, dạng 2026-12-08T09:15:00+07:00."""
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone(timedelta(hours=7))).isoformat(timespec="seconds")
 
 
 def _safe_ta(px) -> dict:
@@ -515,12 +547,12 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
         jobs["cf"] = (be.cashflow, TTL_FUND)
     if hasattr(be, "labels"):
         jobs["lab"] = (lambda: pd.Series(be.labels()), 7 * 24 * 3600)
-    res, errs = {}, {}
+    res, errs, got = {}, {}, {}
     with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
         futs = {k: ex.submit(_safe, fn, f"{sym}_{k}_{SOURCE}", ttl) for k, (fn, ttl) in jobs.items()}
         for k, f in futs.items():
             try:
-                res[k], err = f.result(timeout=CALL_TIMEOUT)
+                res[k], err, got[k] = f.result(timeout=CALL_TIMEOUT)
             except Exception as e:  # timeout
                 res[k], err = None, f"timeout>{CALL_TIMEOUT}s" if not str(e) else str(e)[:120]
             if err:
@@ -534,16 +566,35 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     icb = icb_info(pf)
     bank = is_bank(icb) or bool(isinstance(pf, pd.DataFrame) and len(pf) and "is_bank" in pf
                                 and bool(pf["is_bank"].iloc[0]))
+    fin = financials(res.get("inc"), res.get("bal"), bank, res.get("cf"))
+    ta = _safe_ta(res.get("px"))
+    val = {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))}
+
+    def src(keys, ky=None, cong_bo=None, ok=True):
+        """Nguồn từng nhóm dữ liệu. Thiếu thì ghi thiếu, không thay bằng nguồn khác."""
+        ts = [got[k] for k in keys if k in got and res.get(k) is not None]
+        return {"nguon": SOURCE if ok and ts else None, "lay_luc": _iso(min(ts)) if ts else None,
+                "ky": ky, "cong_bo": cong_bo, "thieu": not (ok and ts)}
+
+    nguon = {
+        "gia": src(["px"], ky=ta.get("date"), ok="error" not in ta),
+        "bctc": src(["inc", "bal", "cf"], ky=fin.get("chi_so", {}).get("den_ky"), cong_bo=fin.get("cong_bo"),
+                    ok=bool(fin.get("quarters"))),
+        "dinh_gia": src(["rt"], ky=val.get("period"), ok=bool(val)),
+        "ho_so": src(["pf"], ok=bool(icb)),
+        "tin_tuc": {"nguon": "web search (agent Vĩ mô)", "lay_luc": None, "ky": "30 ngày", "cong_bo": None,
+                    "thieu": None},
+    }
     out = {
         "symbol": sym,
         "icb": icb,
         "sector_type": "bank" if bank else "non_bank",
         "company": company_info(pf),
         "vci_view": vci_view(pf),
-        "valuation": {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))},
-        "fin": financials(res.get("inc"), res.get("bal"), bank, res.get("cf")),
-        "ta": _safe_ta(res.get("px")),
-        "meta": {"src": SOURCE, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",
+        "valuation": val,
+        "fin": fin,
+        "ta": ta,
+        "meta": {"src": SOURCE, "nguon": nguon, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",
                  "ms": int((time.time() - t0) * 1000)},
     }
     if errs:

@@ -44,6 +44,21 @@ Model dự phòng chung khi model chính lỗi 503/429/404/5xx: `GEMINI_FALLBACK
 - Luật hạ bậc: định giá Đắt, SL/R:R không đạt (code kiểm tra), RSI trên 70, cờ đỏ nặng.
 - Biến ghi đè: `GEMINI_MODEL_CIO`, `CIO_TIMEOUT`, `GEMINI_THINKING`.
 
+## v4.1 (08/12/2026): Python tính và quyết định, AI phân tích và diễn đạt
+
+Luồng: lấy dữ liệu VCI (20 quý BCTC, 40 quý P/E) → **Agent 0** `kiem_soat.py` → **chấm FA** `cham_fa.py` → 3 agent AI → `rules.py` → CIO viết lời.
+
+- `fin_metrics.py` (gốc repo): TTM, TTM trước, tăng trưởng TTM, CAGR 3 và 5 năm (tách khỏi TTM), CFO/LNST 4 và 8 quý, biên gộp, nợ vay, các quý bất thường. AI chỉ nhận kết quả này, không nhận quý thô.
+- `vci_client.loai_so_lieu`: so 4 quý với số cả năm. Lũy kế thì trừ hai kỳ ra số riêng quý; không đối chiếu được thì ghi "chưa xác nhận", không đoán theo quý 4.
+- Nguồn từng nhóm dữ liệu ở `meta.nguon` (`nguon`, `lay_luc`, `ky`, `cong_bo`, `thieu`). Thiếu thì ghi thiếu, không thay nguồn khác.
+- **Agent 0** (`kiem_soat.kiem_tra`): Đạt / Cảnh báo / Không đạt. Không đạt thì dừng, không gọi AI. Cảnh báo thì `khong_cham` liệt kê phần không được chấm (VD thiếu CFO thì không chấm dòng tiền; dưới 8 quý thì không so TTM).
+- **Chấm FA** (`cham_fa.cham`): 5 điểm gốc, mỗi nhóm tiêu chí cộng hoặc trừ tối đa 1. Cờ đỏ nặng thì tối đa 6. Định giá 4 nhãn: Rẻ / Hợp lý / Đắt / **Chưa đủ dữ liệu**. Chất lượng lợi nhuận: Tốt / Trung bình / Yếu / Chưa đủ dữ liệu. Điểm này ghi đè điểm của agent FA.
+- **Hai kết luận** (`rules.quyet_dinh`) cho cùng một bộ dữ liệu, nhà đầu tư tự chọn:
+  - Ngắn hạn (vài tuần đến 3 tháng): ma trận cũ + phủ quyết: cờ đỏ nặng, dòng tiền Ra, Đắt hạ một bậc, không có entry hoặc SL trên 7% hoặc R:R dưới 2 hoặc vùng entry rộng trên 2%, RSI trên 70 hạ một bậc, trên 75 tối đa Quan sát. FA từ 6 khi hạ bậc thì bỏ qua Lướt sóng. Có mức lỗ tài khoản dự kiến = tỷ trọng cao nhất × % SL, kèm nhắc giá có thể gap.
+  - Trung-dài hạn (6-24 tháng): TÍCH LŨY / CHỜ GIÁ HẤP DẪN / THEO DÕI / CHƯA PHÙ HỢP / CHƯA ĐỦ DỮ LIỆU, kèm điều kiện thoát bằng số (FA dưới 6, cờ đỏ nặng, LNST 4 quý giảm 2 kỳ liền, thủng hỗ trợ lớn kèm dòng tiền Ra) và cờ "đã xảy ra".
+  - Vĩ mô "Thuận lợi" chỉ được tính khi có ít nhất 2 tin có ngày, nguồn, URL trong 30 ngày; thiếu thì độ tin cậy Thấp. Tin doanh nghiệp loại Kiểm toán ngoại trừ, Vi phạm pháp lý, Cảnh báo/kiểm soát: ngắn hạn tối đa Quan sát, dài hạn tối đa Theo dõi.
+  - Không có ô vị thế cá nhân; dòng cố định cho người đang nắm giữ: quản trị theo giá vốn, SL trong báo cáo là mốc kỹ thuật tham khảo.
+
 ## Luật tính bằng code (`rules.py`, 0 token)
 
 Giữa 3 agent và CIO, code làm những phần cần chính xác tuyệt đối:

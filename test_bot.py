@@ -40,8 +40,10 @@ def fake_post(url, body, headers=None, timeout=10):
 
 bot._post_json = fake_post
 DATA = {"ok": True, "symbol": "FPT", "exchange": "HOSE", "name": "FPT", "price": {"close": 101},
-        "fa": {"quarters": [{"q": "2026Q3"}], "ratios": {"roe": 25}}, "valuation": {"pe_5y_avg": 18},
-        "ta": {"close": 101, "rsi14": 55}}
+        "fa": {"quarters": [{"q": f"2026Q{i}", "revenue": 100, "net_profit": 20} for i in (3, 2, 1)]
+               + [{"q": "2025Q4", "revenue": 100, "net_profit": 20}], "so_quy": 4,
+               "ratios": {"roe": 25}}, "valuation": {"pe_5y_avg": 18},
+        "icb": {"level1": "Công nghệ"}, "ta": {"close": 101, "rsi14": 55, "ema9": 100, "wma45": 99}}
 def data_fn(sym):
     return (200, {**DATA, "symbol": sym}) if sym == "FPT" else (404, {"ok": False})
 

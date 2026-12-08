@@ -338,7 +338,7 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
     lst = lambda v: "; ".join(str(i) for i in (v or [])[:2])  # noqa: E731
     lines = [f"<b>📊 {sym}</b> – báo cáo nhanh (dự phòng: {e(reason)})"]
     if qd:
-        lines.append(f"🎯 <b>KHUYẾN NGHỊ: {e(qd['hanh_dong'])} ({e(qd['ty_trong'])})</b>")
+        lines += agents.rules.dong_ket_luan(qd)  # chỉ chứa chữ do code viết, không cần escape
     if "loi" not in fa:
         lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
     if "loi" not in mac:
@@ -358,6 +358,11 @@ def run_pipeline(sym: str, d: dict) -> dict:
     """3 agent song song -> luật code (rules.py) -> CIO. Dùng chung cho Telegram và webapp.
     Trả {res, fa, macro, ta, chk, qd, cio, usd} hoặc {"loi": thông báo HTML, "usd"} khi cả 3 agent lỗi."""
     today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    kq = agents.kiem_soat.kiem_tra(d, today)  # Agent 0: Python, 0 token
+    if kq["data_quality"] == "Không đạt":
+        print(f"Bot {sym}: dữ liệu Không đạt {kq['loi_du_lieu']}", flush=True)
+        return {"loi": agents.kiem_soat.thong_bao_dung(sym, kq), "usd": 0.0, "kq": kq}
+    fa_code = agents.cham_fa.cham(d, kq)  # điểm FA, định giá, cờ đỏ nặng: Python chấm
     inputs = agents.build_inputs(sym, d, today)
     futs = {k: _pool.submit(run_agent, k, inputs[k]) for k in ("fa", "macro", "ta")}
     res = {k: f.result() for k, f in futs.items()}
@@ -376,12 +381,13 @@ def run_pipeline(sym: str, d: dict) -> dict:
             loi = f"⚠️ Cả 3 agent phân tích {sym} đều lỗi ({html.escape(res['fa']['error'])}). Thử lại sau ít phút."
         return {"loi": loi, "usd": usd, "res": res}
 
-    ta, chk, qd = agents.tong_hop(d, fa, mac, ta)  # TP, R:R, hành động: tính bằng code
+    fa = agents.gop_fa(fa, fa_code)
+    ta, chk, qd = agents.tong_hop(d, fa, mac, ta, kq, fa_code, today)  # hai kết luận: tính bằng code
     payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd)
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     usd += cio.get("usd", 0.0)
     return {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
-            "usd": round(usd, 6), "inputs": inputs}
+            "usd": round(usd, 6), "inputs": inputs, "kq": kq}
 
 
 def analyze_symbol(sym: str, data_fn) -> str:

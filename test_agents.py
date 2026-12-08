@@ -66,8 +66,11 @@ check("TP = kháng cự gần nhất, R:R do code tính (FPT 07/12)", t2["tp"] =
 check("entry null -> không có kế hoạch", rules.ke_hoach({"entry": None, "sl": 48, "tp": [50]}, kt)[1] is None)
 OK = {"sl_pct": 3, "rr": 2.5, "dat_sl": True, "dat_rr": True}
 BAD = {**OK, "rr": 1.2, "dat_rr": False}
-def qd(diem, vm, xh, dt="Trung tính", chk=OK, dg="Hợp lý", rsi=55):
-    return rules.quyet_dinh({"diem_bctc": diem, "dinh_gia": dg}, {"tac_dong": vm},
+import datetime as _dt  # noqa: E402
+_HOM_NAY = _dt.date.today().isoformat()
+TIN = [{"ngay": _HOM_NAY, "nguon": "CafeF", "tieu_de": "t", "url": "https://cafef.vn/a"}] * 2  # đủ bằng chứng
+def qd(diem, vm, xh, dt="Trung tính", chk=OK, dg="Hợp lý", rsi=55, tin=TIN):
+    return rules.quyet_dinh({"diem_bctc": diem, "dinh_gia": dg}, {"tac_dong": vm, "tin_chinh": tin, "do_tin_cay": "Cao"},
                             {"xu_huong": xh, "dong_tien": dt, "rsi": rsi}, chk)["hanh_dong"]
 cases = [
     ((8, "Trung tính", "Tăng"), "MUA CHUẨN VỊ THẾ"),
@@ -78,10 +81,10 @@ cases = [
     ((8, "Thuận lợi", "Giảm"), "QUAN SÁT"),
     ((6.5, "Trung tính", "Tăng"), "MUA THĂM DÒ"),
     ((6.5, "Trung tính", "Đi ngang"), "QUAN SÁT"),
-    ((6.5, "Trung tính", "Giảm"), "ĐỨNG NGOÀI / BÁN"),
+    ((6.5, "Trung tính", "Giảm"), "ĐỨNG NGOÀI"),
     ((5.5, "Trung tính", "Tăng", "Vào"), "LƯỚT SÓNG NGẮN"),
-    ((5.5, "Bất lợi", "Tăng", "Vào"), "ĐỨNG NGOÀI / BÁN"),
-    ((5.5, "Trung tính", "Đi ngang"), "ĐỨNG NGOÀI / BÁN"),
+    ((5.5, "Bất lợi", "Tăng", "Vào"), "ĐỨNG NGOÀI"),
+    ((5.5, "Trung tính", "Đi ngang"), "ĐỨNG NGOÀI"),
 ]
 for args, want in cases:
     got = qd(*args)
@@ -91,18 +94,28 @@ KT_XA = {"close": 20.1, "support": [18.5], "low_20d": 18.9}
 def qd_kt(kt):
     return rules.quyet_dinh({"diem_bctc": 6.5}, {"tac_dong": "Trung tính"}, {"xu_huong": "Giảm"}, None, kt)["hanh_dong"]
 check("FA 6.5 + Giảm + giá về vùng hỗ trợ -> QUAN SÁT", qd_kt(KT_GAN) == "QUAN SÁT", qd_kt(KT_GAN))
-check("FA 6.5 + Giảm + giá xa hỗ trợ -> ĐỨNG NGOÀI", qd_kt(KT_XA) == "ĐỨNG NGOÀI / BÁN", qd_kt(KT_XA))
+check("FA 6.5 + Giảm + giá xa hỗ trợ -> ĐỨNG NGOÀI", qd_kt(KT_XA) == "ĐỨNG NGOÀI", qd_kt(KT_XA))
 check("giá thủng hỗ trợ -> không tính là về vùng", rules.ve_vung_mua({"close": 18, "support": [19.7], "low_20d": 19.6}) is None)
 check("hạ bậc: R:R không đạt -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=BAD) == "QUAN SÁT")
 check("hạ bậc: chưa có kế hoạch -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=None) == "QUAN SÁT")
 check("hạ bậc: Đắt -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", dg="Đắt") == "MUA THĂM DÒ")
 check("hạ bậc: RSI 72 -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", rsi=72) == "MUA THĂM DÒ")
-check("hạ bậc: Đắt + RSI 72 -> LƯỚT SÓNG NGẮN", qd(8, "Trung tính", "Tăng", dg="Đắt", rsi=72) == "LƯỚT SÓNG NGẮN")
+check("hạ bậc: Đắt + RSI 72 (FA 8) -> QUAN SÁT, không xuống lướt sóng", qd(8, "Trung tính", "Tăng", dg="Đắt", rsi=72) == "QUAN SÁT")
+check("v4.1: RSI 76 -> tối đa QUAN SÁT", qd(8, "Trung tính", "Tăng", rsi=76) == "QUAN SÁT")
+check("v4.1: dòng tiền Ra -> QUAN SÁT", qd(8, "Trung tính", "Tăng", dt="Ra") == "QUAN SÁT")
+check("v4.1: Thuận lợi thiếu bằng chứng tính như Trung tính", qd(8, "Thuận lợi", "Đi ngang", tin=[]) == "QUAN SÁT")
+check("v4.1: entry rộng trên 2% -> QUAN SÁT",
+      qd(8, "Trung tính", "Tăng", chk={**OK, "entry_rong_pct": 3.1, "dat_entry": False}) == "QUAN SÁT")
 check("FA lỗi -> QUAN SÁT", rules.quyet_dinh({"loi": "timeout"}, {"tac_dong": "Thuận lợi"},
       {"xu_huong": "Tăng"}, OK)["hanh_dong"] == "QUAN SÁT")
 fixed = rules.ep_khuyen_nghi("📊 X\n🎯 <b>KHUYẾN NGHỊ: MUA CHUẨN VỊ THẾ (30%)</b>\n1⃣ a",
                              {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"})
 check("CIO viết sai khuyến nghị -> code sửa lại", "KHUYẾN NGHỊ: QUAN SÁT (0%)" in fixed and "MUA" not in fixed, fixed)
+qd2 = {"ngan_han": {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, "trung_dai_han": {"hanh_dong": "TÍCH LŨY"},
+       "hanh_dong": "QUAN SÁT", "ty_trong": "0%"}
+f2 = rules.ep_khuyen_nghi("📊 X\n⚡ <b>NGẮN HẠN: MUA THĂM DÒ (10-20%)</b>\n1⃣ a", qd2)
+check("v4.1: sửa dòng NGẮN HẠN, chèn dòng TRUNG-DÀI HẠN còn thiếu",
+      "NGẮN HẠN: QUAN SÁT (0%)" in f2 and "TRUNG-DÀI HẠN: TÍCH LŨY" in f2 and "MUA" not in f2, f2)
 
 # Chạy run_case end-to-end với Gemini giả
 def fake(url, body, headers=None, timeout=10):

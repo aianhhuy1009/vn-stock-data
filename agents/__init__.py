@@ -59,16 +59,34 @@ def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:
     }
 
 
-from . import rules  # noqa: E402
+from . import cham_fa, kiem_soat, rules  # noqa: E402
 
 
-def tong_hop(d: dict, fa: dict, mac: dict, ta: dict) -> tuple[dict, dict | None, dict]:
-    """Phần tính bằng code giữa 3 agent và CIO: chọn TP, kiểm tra SL/R:R, áp ma trận quyết định."""
-    from . import rules
+def gop_fa(fa: dict, fa_code: dict | None) -> dict:
+    """Điểm, định giá, chất lượng lợi nhuận, cờ đỏ nặng do Python chấm thì ghi đè lên bản của AI,
+    để CIO, Telegram và webapp cùng đọc một con số."""
+    if not fa_code:
+        return fa
+    out = {} if "loi" in fa else dict(fa)
+    out.update({k: fa_code[k] for k in ("diem_bctc", "dinh_gia", "chat_luong_loi_nhuan", "co_do_nang")})
+    out["nganh"] = out.get("nganh") or fa_code["nhom"]
+    out["tieu_chi"] = fa_code["tieu_chi"]
+    out["dinh_gia_so_lieu"] = fa_code.get("dinh_gia_so_lieu")
+    if fa_code["co_do_nang_ly_do"]:
+        out["co_do"] = list(dict.fromkeys(fa_code["co_do_nang_ly_do"] + list(out.get("co_do") or [])))[:3]
+    if "loi" in fa:
+        out["loi_ai"] = fa["loi"]  # AI lỗi nhưng điểm vẫn có vì Python chấm
+    return out
+
+
+def tong_hop(d: dict, fa: dict, mac: dict, ta: dict, kq: dict | None = None,
+             fa_code: dict | None = None, today=None) -> tuple[dict, dict | None, dict]:
+    """Phần tính bằng code giữa 3 agent và CIO: chọn TP, kiểm tra SL/R:R/độ rộng entry,
+    áp ma trận, trả hai kết luận ngắn hạn và trung-dài hạn."""
     chk = None
     if "loi" not in ta:
         ta, chk = rules.ke_hoach(ta, d.get("ta"))
-    return ta, chk, rules.quyet_dinh(fa, mac, ta, chk, d.get("ta"))
+    return ta, chk, rules.quyet_dinh(fa, mac, ta, chk, d.get("ta"), kq=kq, fa_code=fa_code, today=today)
 
 
 def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,

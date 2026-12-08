@@ -13,6 +13,7 @@ Endpoint (dò ngày 07/12/2026, API không chính thức nên có thể đổi):
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -150,8 +151,14 @@ class VCIBackend:
         if not q:
             return pd.DataFrame()
         df = pd.DataFrame(q)
-        df = df[pd.to_numeric(df["lengthReport"], errors="coerce").between(1, 4)]
-        return df.rename(columns={"yearReport": "Năm", "lengthReport": "Kỳ"})
+        df = df[pd.to_numeric(df["lengthReport"], errors="coerce").between(1, 4)].copy()
+        # Số riêng từng quý hay lũy kế? Đối chiếu với số cả năm, không đoán theo quý 4.
+        if section != "BALANCE_SHEET":
+            loai, df = loai_so_lieu(df, pd.DataFrame(d.get("years") or []))
+        else:
+            loai = "thoi_diem"  # bảng cân đối là số dư cuối kỳ, không cộng dồn
+        df["_loai_so"] = loai
+        return df.rename(columns={"yearReport": "Năm", "lengthReport": "Kỳ", "publicDate": "_cong_bo"})
 
     def income(self) -> pd.DataFrame:
         return self._statement("INCOME_STATEMENT")
@@ -163,11 +170,55 @@ class VCIBackend:
         return self._statement("CASH_FLOW")
 
 
+def _fields(df: pd.DataFrame) -> list[str]:
+    """Các cột số liệu BCTC (isa1, cfa2...), bỏ cột thông tin."""
+    return [c for c in df.columns if re.fullmatch(r"[a-z]{2,4}\d+", str(c))]
+
+
+def loai_so_lieu(qdf: pd.DataFrame, ydf: pd.DataFrame, tol: float = 0.03) -> tuple[str, pd.DataFrame]:
+    """So 4 quý của từng năm với số cả năm (lengthReport 5) trên mọi trường có số.
+    Tổng 4 quý khớp số năm -> 'rieng_quy'. Quý 4 khớp số năm -> 'luy_ke' và tính lại số riêng
+    từng quý bằng phép trừ hai kỳ liền nhau trong năm. Không đủ căn cứ -> 'chua_xac_nhan'."""
+    if qdf.empty or ydf.empty or "yearReport" not in ydf.columns:
+        return "chua_xac_nhan", qdf
+    ydf = ydf[pd.to_numeric(ydf.get("lengthReport", 5), errors="coerce").fillna(5) == 5]
+    cols = [c for c in _fields(qdf) if c in ydf.columns]
+    tong = luy = n = 0
+    for y, g in qdf.groupby("yearReport"):
+        if sorted(pd.to_numeric(g["lengthReport"]).astype(int)) != [1, 2, 3, 4]:
+            continue
+        yr = ydf[ydf["yearReport"] == y]
+        if yr.empty:
+            continue
+        g = g.set_index(pd.to_numeric(g["lengthReport"]).astype(int))
+        for c in cols:
+            a = pd.to_numeric(yr[c], errors="coerce").iloc[0]
+            v = pd.to_numeric(g[c], errors="coerce")
+            if pd.isna(a) or abs(a) < 1 or v.isna().any():
+                continue
+            n += 1
+            tong += abs(v.sum() - a) <= tol * abs(a)
+            luy += abs(v.loc[4] - a) <= tol * abs(a) and abs(v.loc[4] - v.sum()) > tol * abs(a)
+    if n < 5:
+        return "chua_xac_nhan", qdf
+    if tong / n >= 0.8:
+        return "rieng_quy", qdf
+    if luy / n >= 0.8:
+        out = qdf.copy()
+        out = out.sort_values(["yearReport", "lengthReport"])
+        for c in cols:
+            v = pd.to_numeric(out[c], errors="coerce")
+            prev = v.groupby(out["yearReport"]).shift(1)
+            out[c] = v - prev.fillna(0)  # quý 1 giữ nguyên, quý sau trừ quý trước
+        return "luy_ke", out
+    return "chua_xac_nhan", qdf
+
+
 def apply_labels(df: pd.DataFrame | None, labels: dict | None) -> pd.DataFrame | None:
     """Đổi cột mã (isa3, bsa53...) sang tên tiếng Việt; bỏ cột toàn 0 (không áp dụng)."""
     if df is None or df.empty or not labels:
         return df
-    meta = {"Năm", "Kỳ"}
+    meta = {"Năm", "Kỳ", "_loai_so", "_cong_bo"}
     codes = [c for c in df.columns if c in labels]
     nz = [c for c in codes if pd.to_numeric(df[c], errors="coerce").fillna(0).abs().sum() > 0]
     out = df[[c for c in df.columns if c in meta] + nz].rename(columns=labels)

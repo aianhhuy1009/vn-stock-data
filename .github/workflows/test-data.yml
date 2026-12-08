@@ -67,6 +67,8 @@ jobs:
               print("FA", fc["diem_bctc"], fc["dinh_gia"], fc["dinh_gia_so_lieu"], fc["chat_luong_loi_nhuan"],
                     [(t["ten"], t["diem"]) for t in fc["tieu_chi"]], fc["co_do_nang_ly_do"])
               print("Dài hạn (giả định TA đi ngang, vĩ mô trung tính):", qd["trung_dai_han"]["hanh_dong"], qd["trung_dai_han"]["ly_do"])
+              import agents
+              print("Kỹ thuật Python:", json.dumps(agents.ky_thuat_code(d), ensure_ascii=False))
           PY
       - name: Nhãn cột BCTC sau khi đổi tên (để kiểm tra bộ dò cột)
         run: |

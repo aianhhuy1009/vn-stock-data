@@ -45,18 +45,104 @@ def load_all() -> dict[str, dict]:
     return {n: load(n) for n in (*NAMES, *EXTRA)}
 
 
-def build_inputs(sym: str, d: dict, today: str) -> dict[str, dict]:
-    """Từ dữ liệu api.analyze (hợp đồng n8n) dựng đầu vào cho 3 agent FA, Vĩ mô, Kỹ thuật."""
+def _dq(kq: dict | None) -> dict | None:
+    return {"data_quality": kq["data_quality"], "canh_bao": kq["canh_bao"][:3],
+            "khong_cham": kq["khong_cham"]} if kq else None
+
+
+def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
+                 fa_code: dict | None = None) -> dict[str, dict]:
+    """Từ dữ liệu api.analyze dựng đầu vào 3 agent. v4.1: agent FA chỉ nhận chỉ số tổng hợp
+    (chi_so), các quý bất thường và điểm Python đã chấm; không nhận quý thô."""
+    if kq is None:
+        kq = kiem_soat.kiem_tra(d, today)
+    if fa_code is None:
+        fa_code = cham_fa.cham(d, kq)
     meta = {"ma": sym, "san": d.get("exchange"), "ten": d.get("name"), "nganh": d.get("icb"),
             "loai": d.get("sector_type"), "gia": d.get("price")}
     fa_ = d.get("fa") or {}
+    cham = {k: fa_code.get(k) for k in ("diem_bctc", "dinh_gia", "dinh_gia_so_lieu", "chat_luong_loi_nhuan",
+                                        "tieu_chi", "diem_nhom", "co_do_nang_ly_do", "khong_cham",
+                                        "sat_nguong", "tham_khao", "du_du_lieu", "nhom_thieu")}
     return {
-        "fa": {**meta, "bctc": fa_.get("quarters"), "npat_ttm": fa_.get("npat_ttm"),
-               "cfo_ttm": fa_.get("cfo_ttm"), "cfo_to_npat": fa_.get("cfo_to_npat"),
-               "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})}},
+        "fa": {**meta, "chi_so": fa_.get("chi_so") or {}, "bat_thuong": fa_.get("bat_thuong") or [],
+               "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})},
+               "cham_code": cham, "data_quality": _dq(kq)},
         "macro": {**meta, "ngay": today},
-        "ta": {**meta, "ky_thuat": d.get("ta")},
+        "ta": {**meta, "ky_thuat": {k: v for k, v in (d.get("ta") or {}).items() if k != "vsa"},
+               "code": ky_thuat_code(d)},
     }
+
+
+def ky_thuat_code(d: dict) -> dict:
+    """Engine kỹ thuật Python: xu hướng, dòng tiền, ứng viên VSA và các phương án Entry/SL đã kiểm.
+    Chỉ phương án đạt SL tối đa 7%, R:R từ 2, vùng rộng tối đa 2% mới hợp lệ; Python chọn theo thứ tự cố định."""
+    import ta_engine
+    kt = d.get("ta") or {}
+    if "close" not in kt:
+        return {"loi": "không có giá"}
+    hop_le, loai = [], []
+    vsa = kt.get("vsa") or {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu", "xac_nhan": False}
+    # VSA do Python đọc. Chỉ khi phân phối ĐÃ XÁC NHẬN thì Python loại phương án mua; AI không loại.
+    phan_phoi = vsa.get("goi_y") == ta_engine.VSA_GIAM and vsa.get("xac_nhan")
+    for pa in ta_engine.phuong_an(kt):
+        t, chk = rules.ke_hoach({"entry": pa["entry"], "sl": pa["sl"]}, kt)
+        if phan_phoi:
+            loai.append({"id": pa["id"], "loai": pa["loai"], "ly_do": "VSA phân phối đã xác nhận (Python)"})
+        elif chk and chk["dat_sl"] and chk["dat_rr"] and chk["dat_entry"]:
+            hop_le.append({**pa, "tp": t.get("tp"), "rr": t.get("rr"), "sl_pct": chk["sl_pct"]})
+        else:
+            loai.append({"id": pa["id"], "loai": pa["loai"],
+                         "ly_do": "không có kháng cự phía trên làm TP" if not chk else
+                         f"SL {chk['sl_pct']}%, R:R {chk['rr']}, vùng {chk['entry_rong_pct']}%"})
+    close = float(kt["close"])
+    hop_le.sort(key=lambda x: thu_tu_phuong_an(x, close))
+    for i, p in enumerate(hop_le, 1):
+        p["uu_tien"] = i
+    return {"phuong_an_chon": hop_le[0]["id"] if hop_le else None,
+            "xu_huong": ta_engine.xu_huong(kt), "dong_tien": ta_engine.dong_tien(kt), "rsi": kt.get("rsi14"),
+            "vsa": {**vsa, "vi_tri": ta_engine.vi_tri(kt)},
+            "phuong_an": hop_le, "phuong_an_bi_loai": loai, **ta_engine.vung_cho(kt)}
+
+
+# Python chọn phương án theo thứ tự cố định (vòng duyệt 3): 1) chất lượng vùng hỗ trợ,
+# 2) R:R cao hơn, 3) entry gần giá hiện tại hơn, 4) phá hòa theo id. AI không chọn, không bỏ chọn.
+CHAT_LUONG_HO_TRO = {"hỗ trợ": 0, "WMA45": 1, "EMA9": 2}  # bứt phá (B) xếp sau cùng = 3
+
+
+def thu_tu_phuong_an(p: dict, close: float) -> tuple:
+    loai = p.get("loai") or ""
+    hang = next((v for k, v in CHAT_LUONG_HO_TRO.items() if loai.endswith(k)), 3)
+    rr = float(str(p.get("rr") or 0).split(":")[-1])
+    hi = float(p["entry"][1])
+    return (hang, -round(rr, 2), round(abs(close - hi) / close * 100, 2), p["id"])
+
+
+def gop_ta(ta: dict, code: dict | None) -> dict:
+    """Ghép: nhãn, mức giá VÀ phương án đều do Python. AI chỉ giải thích (tin_hieu, nhãn VSA diễn giải).
+    AI ghi phuong_an gì (null, id lạ, id khác) cũng không đổi kết quả; AI lỗi cũng ra đúng phương án đó."""
+    if not code or "loi" in code:
+        return ta
+    ai_loi = "loi" in ta
+    out = {} if ai_loi else dict(ta)
+    out.pop("phuong_an", None)
+    out.update(xu_huong=code["xu_huong"], dong_tien=code["dong_tien"], rsi=code["rsi"],
+               vung_cho=code.get("vung_cho"), moc_ky_thuat=code.get("moc_ky_thuat"))
+    pa = next((p for p in code["phuong_an"] if p["id"] == code.get("phuong_an_chon")), None)
+    if not ai_loi and ta.get("vsa"):
+        out["vsa_ai"] = ta.get("vsa")  # chỉ để diễn giải
+    if not ai_loi and ta.get("phuong_an") not in (None, code.get("phuong_an_chon")):
+        out["ai_de_xuat_khac"] = ta.get("phuong_an")  # chỉ ghi lại, không dùng
+    out["vsa"] = code["vsa"].get("goi_y")
+    if pa:
+        out.update(entry=pa["entry"], sl=pa["sl"], tp=pa["tp"], rr=pa["rr"], phuong_an=pa["id"],
+                   phuong_an_loai=pa["loai"])
+    else:
+        out.update(entry=None, sl=code.get("moc_ky_thuat"), tp=None, rr=None, phuong_an=None)
+    if ai_loi:
+        out["tin_hieu"] = f"{code['xu_huong']}, dòng tiền {code['dong_tien']}, VSA: {code['vsa'].get('goi_y')}"
+        out["loi_ai"] = ta["loi"]
+    return out
 
 
 from . import cham_fa, kiem_soat, rules, xac_minh  # noqa: E402
@@ -104,9 +190,21 @@ def tong_hop(d: dict, fa: dict, mac: dict, ta: dict, kq: dict | None = None,
 
 
 def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,
-              qd: dict | None = None) -> dict:
+              qd: dict | None = None, kq: dict | None = None) -> dict:
+    # bớt token: CIO chỉ cần các tiêu chí đã cộng trừ, dạng ngắn, để giải thích đúng vì sao có điểm đó
+    tc = [f"{t['ten']} ({t['diem']:+d}): {t['so_lieu']}" for t in fa.get("tieu_chi") or []]
+    fa = {k: v for k, v in fa.items() if k not in ("tieu_chi",)}
+    if tc:
+        fa["diem_vi_sao"] = tc
+    vmk = (qd or {}).get("vi_mo_kiem_tra") or {}
+    if vmk.get("hien_thi") == "Chưa đủ bằng chứng" and "loi" not in mac:
+        # thiếu bằng chứng: CIO phải viết "Chưa đủ bằng chứng", không viết Trung tính
+        mac = {**mac, "tac_dong": "Chưa đủ bằng chứng"}
+    if vmk.get("rui_ro_dn_chua_xac_nhan"):
+        mac = {**mac, "tin_dn_chua_xac_nhan": vmk["rui_ro_dn_chua_xac_nhan"]}
+    qd = {k: v for k, v in (qd or {}).items() if k not in ("vi_mo_kiem_tra", "nguoi_dang_giu")} or None
     return {"ma": sym, "ten": d.get("name"), "san": d.get("exchange"), "gia": d.get("price"),
-            "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
+            "data_quality": _dq(kq), "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}
 
 
 # ---------------------------------------------------------------- kiểm tra schema (bản rút gọn)

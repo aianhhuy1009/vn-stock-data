@@ -59,6 +59,12 @@ Luồng: lấy dữ liệu VCI (20 quý BCTC, 40 quý P/E) → **Agent 0** `kiem
   - Vĩ mô "Thuận lợi" chỉ được tính khi có ít nhất 2 tin có ngày, nguồn, URL trong 30 ngày; thiếu thì độ tin cậy Thấp. Tin doanh nghiệp loại Kiểm toán ngoại trừ, Vi phạm pháp lý, Cảnh báo/kiểm soát: ngắn hạn tối đa Quan sát, dài hạn tối đa Theo dõi.
   - Không có ô vị thế cá nhân; dòng cố định cho người đang nắm giữ: quản trị theo giá vốn, SL trong báo cáo là mốc kỹ thuật tham khảo.
 
+### Giai đoạn 3: engine kỹ thuật (`ta_engine.py`)
+- Python gán xu hướng (giá, EMA9 so với WMA45) và dòng tiền (KL từ 1,5 lần TB20 kèm giá tăng/giảm).
+- Python dò ứng viên VSA trên 20 phiên (No Demand, No Supply, Stopping Volume, Selling Climax, Upthrust, SOS, SOW), gợi ý chỉ khi có từ 2 phiên cùng chiều trong 10 phiên.
+- Python lập phương án Entry/SL từ hỗ trợ, EMA9, WMA45 (cách giá tối đa 3%) và bứt phá đỉnh 20 phiên; `rules.ke_hoach` tính TP, R:R; phương án không đạt bị loại trước khi đưa AI.
+- Agent Kỹ thuật chỉ chọn `phuong_an` (id hoặc null) và diễn giải VSA. Chọn id không hợp lệ thì coi như không mua; AI lỗi thì dùng phương án R:R cao nhất.
+
 ## Luật tính bằng code (`rules.py`, 0 token)
 
 Giữa 3 agent và CIO, code làm những phần cần chính xác tuyệt đối:

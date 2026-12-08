@@ -217,6 +217,7 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     diem = max(1.0, min(10.0, diem))
     if nang:
         diem = min(diem, TRAN_CO_DO)
+    diem = int(diem) if float(diem).is_integer() else diem  # in "6/10" thay vì "6.0/10"
 
     loai_nganh = "bank" if bank else "bds" if nhom in ("Bất động sản", "Xây dựng") else "khac"
     cot_loi = NHOM_COT_LOI[loai_nganh]

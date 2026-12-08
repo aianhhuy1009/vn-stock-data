@@ -97,7 +97,8 @@ def to_contract(s: dict) -> tuple[int, dict]:
                 "khoi_luong_ghi_chu": ta.get("khoi_luong_ghi_chu"), "su_kien_co_phieu": ta.get("su_kien_co_phieu") or [],
                 "high_20d": ta["high_20d"], "low_20d": ta["low_20d"],
                 "high_60d": ta["high_60d"], "low_60d": ta["low_60d"], "high_52w": ta["high_52w"],
-                "low_52w": ta["low_52w"]} if has_price else {"loi": ta.get("error")}),
+                "low_52w": ta["low_52w"], "vsa": ta.get("vsa"),
+                "phien_dang_giao_dich": ta.get("phien_dang_giao_dich")} if has_price else {"loi": ta.get("error")}),
         "chart": ta.get("chart"),  # chỉ webapp dùng; agents.build_inputs không gửi cho AI
         "meta": s.get("meta", {}),
     }

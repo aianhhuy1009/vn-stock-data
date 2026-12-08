@@ -157,6 +157,36 @@ check("LNST quý giảm so với cùng quý 2 quý liền -> điều kiện tho�
       and q["trung_dai_han"]["hanh_dong"] != "TÍCH LŨY", q["trung_dai_han"])
 check("có dòng cố định cho người đang nắm giữ", "giá vốn" in q["nguoi_dang_giu"])
 
+# ---- Engine kỹ thuật (giai đoạn 3)
+import ta_engine  # noqa: E402
+import agents  # noqa: E402
+n = 60
+base = [100.0] * n
+px = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=n), "open": base, "high": [101.0] * n,
+                   "low": [99.0] * n, "close": [100.0 + (i % 2) * 0.2 for i in range(n)], "volume": [1000.0] * n})
+for i in (n - 3, n - 1):  # 2 phiên giảm, biên hẹp, khối lượng cạn: No Supply
+    px.loc[i, ["high", "low", "close", "volume"]] = [100.3, 99.8, 99.9 - (i == n - 1) * 0.1, 400.0 - (i == n - 1) * 50]
+    px.loc[i - 1, "volume"] = 1000.0
+v = ta_engine.vsa_ung_vien(px)
+check("VSA: Python phát hiện No Supply 2 phiên -> gợi ý cung cạn",
+      sum(x["mau"] == "No Supply" for x in v["ung_vien"]) >= 2 and v["goi_y"] == "Cung cạn, cầu hấp thụ", v)
+check("VSA: thiếu nến -> Chưa đủ dữ liệu", ta_engine.vsa_ung_vien(px.head(30))["goi_y"] == "Chưa đủ dữ liệu")
+KT = {"close": 101, "ema9": 100, "wma45": 99, "support": [99.5], "low_20d": 98, "resistance": [110, 115],
+      "high_20d": 108, "vol_ratio": 1.0, "chg_1d_pct": 0.5, "rsi14": 55}
+code = agents.ky_thuat_code({"ta": KT})
+ids = [p["id"] for p in code["phuong_an"]]
+check("phương án: chỉ đưa phương án đạt luật, phương án R:R dưới 2 bị loại",
+      ids == ["A2"] and code["phuong_an_bi_loai"][0]["id"] == "A1", code)
+check("phương án: vùng entry tối đa 2%, SL tối đa 7%",
+      all((p["entry"][1] - p["entry"][0]) / p["entry"][0] * 100 <= 2 and p["sl_pct"] <= 7 for p in code["phuong_an"]))
+t = agents.gop_ta({"phuong_an": "A1", "vsa": "Tích lũy", "tin_hieu": "x"}, code)
+check("vòng 3: AI ghi phương án bị loại -> bỏ qua, vẫn dùng phương án Python chọn", t["phuong_an"] == "A2" and t["ai_de_xuat_khac"] == "A1", t)
+t = agents.gop_ta({"phuong_an": "A2", "vsa": "Tích lũy", "tin_hieu": "x", "entry": [1, 2]}, code)
+check("AI chọn A2 -> giá lấy từ Python, bỏ giá AI tự viết", t["entry"] == [99.0, 100.48] and t["xu_huong"] == "Tăng", t)
+t = agents.gop_ta({"loi": "timeout"}, code)
+check("AI lỗi -> Python dùng phương án R:R cao nhất", t["phuong_an"] == "A2" and "tin_hieu" in t, t)
+check("xu hướng Giảm -> không lập phương án", ta_engine.phuong_an({**KT, "close": 95, "ema9": 96}) == [])
+
 
 # ================================================================ bộ test biên của anh (08/12)
 print("--- test biên")
@@ -245,6 +275,14 @@ check("biên: số lũy kế thiếu Q2 -> Q3 để trống, không lấy Q3 tr�
 src = pd.DataFrame(rows); before = src.copy(); loai_so_lieu(src, pd.DataFrame(years))
 check("biên: không ghi đè số gốc", src.equals(before))
 
+# ---- giai đoạn 2: mốc dữ liệu cuối báo cáo, vĩ mô thiếu bằng chứng tới CIO
+import agents as _ag
+kqm2 = dict(kq, moc_du_lieu={"bctc_ky": "2026Q3", "bctc_cong_bo": "2026-10-28", "phien_gia": "2026-12-07"})
+dc = rules.dong_cuoi(qd(), kqm2)
+check("gđ2: cuối báo cáo có mốc BCTC và phiên giá", any("2026Q3" in x and "2026-12-07" in x for x in dc), dc)
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
+ci = _ag.cio_input("ABC", D, {}, {"tac_dong": "Trung tính", "tin_chinh": []}, {}, None, q, kq)
+check("gđ2: CIO nhận 'Chưa đủ bằng chứng' thay vì Trung tính", ci["vi_mo"]["tac_dong"] == "Chưa đủ bằng chứng", ci["vi_mo"])
 # 11. Biên gộp (vòng 3): TB 2 quý gần nhất so với TB 2 quý liền trước, theo lịch, số chưa làm tròn
 def _hgm(gms):
     h = hist(n=8)
@@ -264,6 +302,51 @@ check("vòng 3: thiếu một quý trong 4 quý -> không chấm biên gộp", "
 check("vòng 3: số chưa làm tròn: 0,9999 điểm không bị làm tròn thành 1",
       _gm([33.0001, 33.0001, 34.0, 34.0, 30, 30, 30, 30]) == [])
 
+# ---- giai đoạn 3: dòng tiền trước 15h, VSA do Python, AI chọn id
+print("--- test biên gđ3")
+check("biên: phiên chưa đóng cửa -> dòng tiền 'Chưa xác nhận', không lập phương án bứt phá",
+      ta_engine.dong_tien({**KT, "vol_ratio": 2, "chg_1d_pct": 3, "phien_dang_giao_dich": True}) == "Chưa xác nhận"
+      and not any(p["id"].startswith("B") for p in ta_engine.phuong_an(
+          {**KT, "vol_ratio": 2, "chg_1d_pct": 3, "high_20d": 101, "phien_dang_giao_dich": True})))
+# vòng 3: Python chọn phương án; AI ghi null / id lạ / id khác / lỗi -> cùng một kết quả
+kqc = set()
+for ai in ({"phuong_an": "A7", "vsa": "Tích lũy", "tin_hieu": "x"}, {"phuong_an": None, "vsa": "Phân phối", "tin_hieu": "x"},
+           {"phuong_an": "A2", "vsa": "Tích lũy", "tin_hieu": "x"}, {"vsa": "Tích lũy", "tin_hieu": "x"}, {"loi": "timeout"}):
+    t = agents.gop_ta(ai, code)
+    t, chk_ = rules.ke_hoach(t, KT)
+    q_ = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"}, t, chk_,
+                          KT, kq, cham_fa.cham(D, kq), "2026-12-08")
+    kqc.add(str((t["phuong_an"], t["entry"], t["sl"], t["rr"], q_["ngan_han"]["hanh_dong"])))
+check("vòng 3: AI null, id lạ, id đúng, không ghi, AI lỗi -> cùng phương án, cùng quyết định", len(kqc) == 1, kqc)
+P = [{"id": "A1", "loai": "Mua chỉnh về EMA9", "entry": [100, 101], "rr": "1:3.0"},
+     {"id": "A2", "loai": "Mua chỉnh về hỗ trợ", "entry": [97, 98], "rr": "1:2.2"},
+     {"id": "A3", "loai": "Mua chỉnh về WMA45", "entry": [95, 96], "rr": "1:4.0"},
+     {"id": "B1", "loai": "Mua bứt phá đỉnh 20 phiên", "entry": [101, 102], "rr": "1:5.0"}]
+ord_ = [p["id"] for p in sorted(P, key=lambda p: agents.thu_tu_phuong_an(p, 102))]
+check("vòng 3: thứ tự ưu tiên: hỗ trợ > WMA45 > EMA9 > bứt phá, dù R:R thấp hơn", ord_ == ["A2", "A3", "A1", "B1"], ord_)
+P2 = [{"id": "A2", "loai": "Mua chỉnh về hỗ trợ", "entry": [95, 96], "rr": "1:3.0"},
+      {"id": "A1", "loai": "Mua chỉnh về hỗ trợ", "entry": [99, 100], "rr": "1:3.0"},
+      {"id": "A3", "loai": "Mua chỉnh về hỗ trợ", "entry": [90, 91], "rr": "1:3.5"}]
+ord2 = [p["id"] for p in sorted(P2, key=lambda p: agents.thu_tu_phuong_an(p, 101))]
+check("vòng 3: cùng loại -> R:R cao trước, rồi gần giá hơn", ord2 == ["A3", "A1", "A2"], ord2)
+P3 = [{"id": "A2", "loai": "Mua chỉnh về hỗ trợ", "entry": [99, 100], "rr": "1:3.0"},
+      {"id": "A1", "loai": "Mua chỉnh về hỗ trợ", "entry": [99, 100], "rr": "1:3.0"}]
+check("vòng 3: hòa hoàn toàn -> phá hòa theo id", sorted(P3, key=lambda p: agents.thu_tu_phuong_an(p, 101))[0]["id"] == "A1")
+check("vòng 3: ky_thuat_code trả phuong_an_chon", code["phuong_an_chon"] == "A2", code.get("phuong_an_chon"))
+kq_ = []
+for vsa_ai in ("Tích lũy", "Phân phối", "Giảm giá", "Chưa đủ dữ liệu"):
+    t = agents.gop_ta({"phuong_an": "A2", "vsa": vsa_ai, "tin_hieu": "x"}, code)
+    t, chk_ = rules.ke_hoach(t, KT)
+    kq_.append((t["entry"], t["vsa"], rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"},
+                                                        t, chk_, KT, kq, cham_fa.cham(D, kq), "2026-12-08")["ngan_han"]["hanh_dong"]))
+check("biên: AI đọc VSA khác nhau giữa các lần chạy -> cùng entry, cùng nhãn VSA Python, cùng quyết định",
+      len(set(map(str, kq_))) == 1, kq_)
+KTd = {**KT, "vsa": {"ung_vien": [], "goi_y": ta_engine.VSA_GIAM, "xac_nhan": True}}
+cd = agents.ky_thuat_code({"ta": KTd})
+check("biên: VSA phân phối đã xác nhận -> Python loại mọi phương án mua",
+      cd["phuong_an"] == [] and all("VSA" in x["ly_do"] for x in cd["phuong_an_bi_loai"]), cd)
+KTu = {**KT, "vsa": {"ung_vien": [], "goi_y": ta_engine.VSA_GIAM, "xac_nhan": False}}
+check("biên: phân phối chưa xác nhận -> không loại", [p["id"] for p in agents.ky_thuat_code({"ta": KTu})["phuong_an"]] == ["A2"])
 # ================================================================ test vòng duyệt 2 (08/12 chiều)
 print("--- test vòng 2")
 import agents as _agv2  # noqa: E402
@@ -389,6 +472,34 @@ for fa_ai in ({"tom_tat": "Lãi tăng đều", "diem_manh": ["ROE cao"], "diem_b
 check("vòng 2: AI FA viết khác, tự chấm khác -> điểm, định giá, hai kết luận, mức giá không đổi",
       outs[0] == outs[1], outs)
 
+# ---- vòng 2, giai đoạn 3: Selling Climax cần phiên xác nhận; đổi cách diễn đạt AI không đổi mức giá
+def _sc(after):
+    m = 60
+    cl = [100.0 - i * 0.3 for i in range(m)]
+    p = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=m + len(after)),
+                      "open": cl + [a[0] for a in after], "high": [c + 1 for c in cl] + [a[1] for a in after],
+                      "low": [c - 1 for c in cl] + [a[2] for a in after], "close": cl + [a[3] for a in after],
+                      "volume": [1000.0] * m + [a[4] for a in after]})
+    return p
+sc_bar = (82.0, 82.5, 76.0, 79.0, 5000.0)          # biên độ lớn, KL lớn, đóng giữa nến, đáy mới
+v1 = ta_engine.vsa_ung_vien(_sc([sc_bar]))
+check("vòng 2: Selling Climax không có phiên sau -> chưa xác nhận, không tính là tín hiệu tăng",
+      v1["ung_vien"] and v1["ung_vien"][0]["huong"] == "Chưa xác nhận", v1)
+v2 = ta_engine.vsa_ung_vien(_sc([sc_bar, (79, 79.5, 75.0, 75.5, 1500.0)]))
+check("vòng 2: Selling Climax rồi giá tiếp tục giảm -> chưa xác nhận đảo chiều",
+      any("tiếp tục giảm" in x["mau"] for x in v2["ung_vien"]), v2)
+v3 = ta_engine.vsa_ung_vien(_sc([sc_bar, (79, 81.0, 78.0, 80.5, 1200.0)]))
+check("vòng 2: Selling Climax có phiên xác nhận -> tín hiệu tăng",
+      any(x["mau"] == "Selling Climax" and x["huong"] == "Tăng" for x in v3["ung_vien"]), v3)
+res = set()
+for ai in ({"phuong_an": "A2", "vsa": "Tích lũy", "vsa_mau": "No Supply", "tin_hieu": "Đẹp, nên mua"},
+           {"phuong_an": "A2", "vsa": "Giảm giá", "vsa_mau": "", "tin_hieu": "Rủi ro cao", "entry": [80, 90], "sl": 10}):
+    t = agents.gop_ta(ai, code)
+    t, chk_ = rules.ke_hoach(t, KT)
+    q_ = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"}, t, chk_, KT, kq,
+                          cham_fa.cham(D, kq), "2026-12-08")
+    res.add(str((t["entry"], t["sl"], t["tp"], t["rr"], t["vsa"], q_["ngan_han"]["hanh_dong"], q_["trung_dai_han"]["hanh_dong"])))
+check("vòng 2: AI TA diễn đạt khác, tự ghi giá khác -> mức giá, VSA Python, hai kết luận không đổi", len(res) == 1, res)
 # ================================================================ test vòng 3 (08/12 tối)
 print("--- test vòng 3")
 KTr = {"close": 44, "support": [48], "low_60d": 45, "chart": [["2026-12-04", 47.0], ["2026-12-05", 44.0]]}
@@ -427,6 +538,8 @@ check("vòng 3: tin liên quan Thấp không tính",
       _tc([T1, {"ngay": "2026-12-05", "nguon": "VnE", "tieu_de": "Giá vàng tăng", "url": "https://vne.vn/c", "lien_quan": "Thấp"}])["so_tin_hop_le"] == 1)
 check("vòng 3: hai tin độc lập -> tính 2", _tc(TIN)["so_tin_hop_le"] == 2)
 check("vòng 3: BĐS ghi rõ phạm vi chưa gồm tồn kho, người mua trả trước", "tồn kho" in (fre["pham_vi_chua_gom"] or ""))
+check("vòng 3 gđ2: dòng cuối báo cáo BĐS có ghi chú phạm vi",
+      any(x.startswith("🏗") for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fre["pham_vi_chua_gom"]]}})))
 
 # ================================================================ test vòng 4 (08/12)
 print("--- test vòng 4")
@@ -468,6 +581,37 @@ kqv = kiem_soat.kiem_tra(Dv, "2026-12-08")
 check("vòng 4: Agent 0 ghi cảnh báo khối lượng nhưng vẫn phân tích giá kỹ thuật",
       any(x.startswith("ta.khoi_luong") for x in kqv["canh_bao"]) and kqv["technical_valid"], kqv)
 
+# vòng 4 gđ2: lớp sửa CIO của code
+txt = ("📊 <b>FPT</b>\n⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>\n🏛 <b>TRUNG-DÀI HẠN: CHƯA PHÙ HỢP</b>\n"
+       "• <i>Cờ đỏ:</i> CFO/LNST ở mức 0.49, dưới ngưỡng 0.5.\n🚪 <b>Thoát dài hạn khi:</b> đóng cửa dưới hỗ trợ thì thoát.")
+qd4 = {"ngan_han": {"hanh_dong": "ĐỨNG NGOÀI", "ty_trong": "0%"}, "trung_dai_han": {"hanh_dong": "CHƯA PHÙ HỢP"},
+       "hanh_dong": "ĐỨNG NGOÀI", "ty_trong": "0%"}
+s4 = rules.sua_cio(txt, qd4, {"co_do": ["Biên gộp co lại: 31,02% so với 34,43%"]})
+check("vòng 4: code đổi 'Thoát dài hạn khi' -> 'Rà soát luận điểm khi', bỏ chữ thoát",
+      "Rà soát luận điểm khi" in s4 and "hoát" not in s4, s4)
+check("vòng 4: dòng Cờ đỏ chỉ in cờ đỏ Python, bỏ câu CFO/LNST sát ngưỡng của AI",
+      "Biên gộp co lại" in s4 and "0.49" not in s4, s4)
+s5 = rules.sua_cio(txt + "\n• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 99 | Mốc kỹ thuật: 1", qd4,
+                   {"co_do": [], "tieu_chi_bi_tru": ["Biên gộp co lại: 31,02% so với 34,43%"]},
+                   {"vung_cho": 48.44, "moc_ky_thuat": 47.71})
+check("vòng 5: FPT in 'Cờ đỏ nặng: Không có' và 'Điểm trừ chính: Biên gộp co lại'",
+      "Cờ đỏ nặng:</i> Không có" in s5 and "Điểm trừ chính:</i> Biên gộp co lại" in s5, s5)
+check("vòng 5: vùng chờ, mốc kỹ thuật do Python in, AI ghi sai bị thay", "Vùng chờ: 48.44 | Mốc kỹ thuật: 47.71" in s5
+      and "Vùng chờ: 99" not in s5, s5)
+qm = {"ngan_han": {"hanh_dong": "MUA THĂM DÒ", "ty_trong": "10-20%"}, "trung_dai_han": {"hanh_dong": "TÍCH LŨY"},
+      "hanh_dong": "MUA THĂM DÒ", "ty_trong": "10-20%"}
+s6 = rules.sua_cio("📊 X\n• 🟢 Entry: 1–2 | 🔴 SL: 0 | 🟡 TP: 9 (R:R 1:9)", qm, None,
+                   {"entry": [99.0, 100.48], "sl": 97.5, "tp": [105.0, 110.0], "rr": "1:3.1"}, {"sl_pct": 2.2})
+check("vòng 5: dòng Entry do Python in đúng số", "Entry: 99–100.48 | 🔴 SL: 97.5 (-2.2%) | 🟡 TP: 105/110 (R:R 1:3.1)" in s6, s6)
+check("vòng 4: Python không có cờ đỏ -> 'Không có'", "Cờ đỏ nặng:</i> Không có" in rules.sua_cio(txt, qd4, {"co_do": []}))
+
+# vòng 4 gđ3: khối lượng chưa điều chỉnh -> không kết luận dòng tiền, không lập phương án bứt phá
+KTv = {**KT, "vol_ratio": 2, "chg_1d_pct": 3, "high_20d": 101, "vsa_volume_unreliable": True}
+check("vòng 4: 20 phiên sau sự kiện cổ phiếu -> dòng tiền Chưa xác nhận, không lập bứt phá, vẫn có xu hướng",
+      ta_engine.dong_tien(KTv) == "Chưa xác nhận" and not any(p["id"].startswith("B") for p in ta_engine.phuong_an(KTv))
+      and ta_engine.xu_huong(KTv) == ta_engine.xu_huong(KT))
+check("vòng 4: bỏ dòng người nắm giữ, miễn trừ do AI tự viết (code tự thêm ở cuối)",
+      "Miễn trừ" not in rules.sua_cio(txt + "\n<i>Người đang nắm giữ: ... Miễn trừ trách nhiệm: ...</i>", qd4, {"co_do": []}))
 # ================================================================ test vòng 5 (08/12)
 print("--- test vòng 5")
 pxw = pd.DataFrame({"time": pd.bdate_range(end="2026-12-04", periods=80), "close": 10.0, "volume": 1000.0})  # 04/12 là thứ Sáu
@@ -504,6 +648,32 @@ check("vòng 5: P/E cao hơn 25%, LNST TTM tăng 10% -> Đắt", _dg(25, 10)["di
 check("vòng 5: P/E cao hơn 25% nhưng LNST TTM tăng 40% -> Hợp lý", _dg(25, 40)["dinh_gia"] == "Hợp lý"
       and "bù được" in _dg(25, 40)["dinh_gia_quy_tac"])
 check("vòng 5: chênh trong -15% đến +20% -> Hợp lý", _dg(10, -5)["dinh_gia"] == "Hợp lý")
+
+# vòng 5 gđ3: cửa sổ VSA
+pxs = pd.DataFrame({"time": pd.bdate_range(end="2026-12-04", periods=60), "open": 10.0, "high": 10.5, "low": 9.5,
+                    "close": [10.0 + (0.01 if i % 2 else -0.01) for i in range(60)], "volume": 1000.0})
+check("vòng 5: VSA cần đủ 40 phiên đã đóng cửa (20 phiên mẫu + 20 phiên trước)",
+      ta_engine.vsa_ung_vien(pxs.tail(39))["goi_y"] == "Chưa đủ dữ liệu" and ta_engine.vsa_ung_vien(pxs.tail(40))["goi_y"] != "Chưa đủ dữ liệu")
+pxs2 = pxs.copy()
+pxs2.loc[55, ["volume", "high", "low", "close"]] = [5000.0, 11.5, 9.9, 11.4]   # SOS giả do khối lượng sau sự kiện
+ok_ = any(x["mau"] == "SOS" for x in ta_engine.vsa_ung_vien(pxs2)["ung_vien"])
+bo_ = any(x["mau"] == "SOS" for x in ta_engine.vsa_ung_vien(pxs2, su_kien=[str(pxs2["time"].iloc[45])[:10]])["ung_vien"])
+check("vòng 5: phiên mẫu có TB20 vắt qua ngày sự kiện bị bỏ, không thành SOS giả", ok_ and not bo_, (ok_, bo_))
+# vòng 5 gđ2: dòng 🚪 do Python in
+qd5 = {"ngan_han": {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, "hanh_dong": "QUAN SÁT", "ty_trong": "0%",
+       "trung_dai_han": {"hanh_dong": "TÍCH LŨY", "dieu_kien_ra_soat": [
+           {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": False, "so_lieu": "FA 9/10"},
+           {"dieu_kien": "LNST quý thấp hơn cùng quý năm trước 2 quý báo cáo liên tiếp", "da_xay_ra": False,
+            "so_lieu": "2026Q3: 8,217 so với 3,988 tỷ (+106.0%)"},
+           {"dieu_kien": "Rà soát luận điểm: đóng cửa dưới hỗ trợ lớn 19.6 (2 phiên)", "da_xay_ra": True,
+            "muc": "Cảnh báo, cần đánh giá lại", "loai": "ra_soat", "so_lieu": "đóng cửa 19.5 so với hỗ trợ 19.6"}]}}
+d5 = rules.sua_cio("📊 HPG\n🚪 <b>Thoát dài hạn khi:</b> LNST quý thấp hơn (2026Q3 8,217 so với 3,988 tỷ)", qd5)
+check("vòng 5: dòng 🚪 do Python in: điều kiện đã xảy ra đứng trước, ghi mức cảnh báo, không chữ thoát, không dẫn số sai",
+      "Rà soát luận điểm khi:</b> đóng cửa dưới hỗ trợ lớn 19.6 (Cảnh báo, cần đánh giá lại" in d5
+      and "hoát" not in d5 and "8,217" not in d5, d5)
+
+check("vòng 5: chữ 'thoát' ở dòng khác cũng bị thay ('dòng tiền thoát' -> 'dòng tiền ra')",
+      "hoát" not in rules.sua_cio("📊 X\n• Đóng cửa dưới hỗ trợ 19.6 (kèm dòng tiền thoát/phân phối).", qd5) )
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

@@ -88,6 +88,38 @@ def dong_ket_luan(qd: dict) -> list[str]:
     return out
 
 
+MIEN_TRU = "<i>Tham khảo, không phải khuyến nghị đầu tư.</i>"
+
+
+def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
+    """Các dòng cố định code tự thêm vào cuối báo cáo (CIO không phải viết, không bị cắt):
+    cảnh báo dữ liệu, mức lỗ dự kiến, dòng cho người đang nắm giữ, lời miễn trừ."""
+    import html
+    out = []
+    if kq and kq.get("data_quality") == "Cảnh báo" and kq.get("canh_bao"):
+        ly = kq["canh_bao"][0].split(": ", 1)[-1]
+        out.append("⚙️ <i>Dữ liệu: " + html.escape(ly, quote=False) + "</i>")
+    nh = qd.get("ngan_han") or {}
+    if nh.get("lo_du_kien_pct") is not None:
+        out.append(f"💰 Chạm SL: lỗ dự kiến ~{nh['lo_du_kien_pct']:g}% tài khoản (giá có thể gap qua SL)")
+    if qd.get("nguoi_dang_giu"):
+        out.append("👤 <i>" + qd["nguoi_dang_giu"] + "</i>")
+    pv = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith("Phân tích BĐS")]
+    if pv:
+        out.append("🏗 <i>" + html.escape(pv[0], quote=False) + "</i>")
+    moc = (kq or {}).get("moc_du_lieu") or {}
+    if moc:
+        phan = []
+        if moc.get("bctc_ky"):
+            phan.append("BCTC " + moc["bctc_ky"] + (f" (công bố {moc['bctc_cong_bo']})" if moc.get("bctc_cong_bo") else ""))
+        if moc.get("phien_gia"):
+            phan.append("giá phiên " + moc["phien_gia"] + (" (chưa đóng cửa)" if moc.get("phien_dang_giao_dich") else ""))
+        if phan:
+            out.append("🗓 <i>Dữ liệu: " + html.escape(", ".join(phan), quote=False) + "</i>")
+    out.append(MIEN_TRU)
+    return out
+
+
 def ep_khuyen_nghi(text: str, qd: dict) -> str:
     """Nếu CIO viết sai dòng kết luận thì thay bằng quyết định của code; thiếu thì chèn sau tiêu đề.
     Hỗ trợ cả mẫu cũ (một dòng KHUYẾN NGHỊ) và mẫu v4.1 (NGẮN HẠN, TRUNG-DÀI HẠN)."""
@@ -114,6 +146,71 @@ def ep_khuyen_nghi(text: str, qd: dict) -> str:
                 lines[i] = f"🎯 <b>{want1}</b>"
             return "\n".join(lines)
     return "\n".join([*lines[:1], f"🎯 <b>{want1}</b>", *lines[1:]])
+
+
+def dong_ra_soat(qd: dict, toi_da: int = 2) -> str | None:
+    """Dòng 🚪 do Python in từ dieu_kien_ra_soat: điều kiện đã xảy ra đứng trước, kèm số; kỹ thuật ghi đúng mức
+    cảnh báo, không bao giờ ghi "thoát"."""
+    import html
+    import re as _re
+    dk = ((qd.get("trung_dai_han") or {}).get("dieu_kien_ra_soat")
+          or (qd.get("trung_dai_han") or {}).get("dieu_kien_thoat") or [])
+    if not dk:
+        return None
+    phan = []
+    for x in sorted(dk, key=lambda x: not x.get("da_xay_ra"))[:toi_da]:
+        ten = _re.sub(r"\s*\(.*?\)", "", x.get("dieu_kien") or "").replace("Rà soát luận điểm: ", "")
+        if x.get("da_xay_ra"):
+            ten += f" ({x.get('muc') or 'đã xảy ra'}" + (f": {x['so_lieu']}" if x.get("so_lieu") else "") + ")"
+        phan.append(ten)
+    return "🚪 <b>Rà soát luận điểm khi:</b> " + html.escape("; ".join(phan), quote=False)
+
+
+def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None) -> str:
+    """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
+    1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
+    2) dòng 🚪 luôn là "Rà soát luận điểm khi", không dùng chữ "thoát";
+    3) dòng "Cờ đỏ" in đúng hai mục Python tách riêng (vòng 5): "Cờ đỏ nặng" (co_do) và "Điểm trừ chính"
+       (tiêu chí FA bị trừ điểm đầu tiên); không có thì "Không có";
+    4) dòng ⏸ (không có điểm mua) và dòng 🟢 Entry do Python in từ vung_cho, moc_ky_thuat, entry, sl, tp, rr:
+       AI không tự suy ra vùng chờ hay mốc kỹ thuật."""
+    import html
+    import re as _re
+    e = lambda x: html.escape(str(x), quote=False)  # noqa: E731
+    # dòng người nắm giữ, mức lỗ, miễn trừ do code tự thêm (dong_cuoi): bỏ bản AI tự viết để không lặp
+    lines = [l for l in ep_khuyen_nghi(text, qd).splitlines()
+             if not any(k in l.lower() for k in ("người đang nắm giữ", "miễn trừ", "khuyến nghị đầu tư"))]
+    nh = qd.get("ngan_han") or qd
+    mua = nh.get("hanh_dong") in MUA
+    ta = ta or {}
+    for i, l in enumerate(lines):
+        if l.lstrip().startswith("🚪") or "thoát dài hạn" in l.lower():
+            py = dong_ra_soat(qd)
+            if py:
+                lines[i] = py   # vòng 5: dòng 🚪 do Python in, AI không tự dẫn số (tránh dẫn sai kỳ, sai chiều)
+            else:
+                l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
+                lines[i] = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
+        if fa is not None and "Cờ đỏ" in l:
+            cd = [e(x) for x in (fa.get("co_do") or [])][:2]
+            tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
+            lines[i] = ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
+                        + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có"))
+        if ("⏸" in l or "🟢 Entry" in l) and (ta.get("vung_cho") is not None or ta.get("entry")):
+            ent = ta.get("entry")
+            if mua and isinstance(ent, list) and len(ent) == 2:
+                tp = "/".join(f"{x:g}" for x in ta.get("tp") or [])
+                slp = f" (-{chk['sl_pct']:g}%)" if chk and chk.get("sl_pct") is not None else ""
+                lines[i] = (f"• 🟢 Entry: {ent[0]:g}–{ent[1]:g} | 🔴 SL: {ta.get('sl')}{slp} | 🟡 TP: {tp}"
+                            f" (R:R {ta.get('rr')})")
+            elif not mua:
+                vc, mk = ta.get("vung_cho"), ta.get("moc_ky_thuat")
+                lines[i] = ("• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: " + (f"{vc:g}" if vc is not None else "chưa xác định")
+                            + " | Mốc kỹ thuật: " + (f"{mk:g}" if mk is not None else "chưa xác định"))
+    # không dùng chữ "thoát" ở bất kỳ dòng nào (dễ đọc thành lệnh bán): "dòng tiền thoát" -> "dòng tiền ra"
+    out = "\n".join(lines)
+    out = _re.sub(r"(?i)dòng tiền thoát", "dòng tiền ra", out)
+    return _re.sub(r"\b[Tt]hoát\b", "rà soát", out)
 
 
 def ve_vung_mua(kt: dict | None) -> float | None:

@@ -333,24 +333,57 @@ def ta_check(ta: dict) -> dict | None:
 
 
 def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, reason: str,
-                    qd: dict | None = None) -> str:
+                    qd: dict | None = None, limit: int = MAX_WORDS) -> str:
     e = lambda v: html.escape(str("?" if v is None else v), quote=False)  # noqa: E731
-    lst = lambda v: "; ".join(str(i) for i in (v or [])[:2])  # noqa: E731
+    def lst(v):
+        def one(i):
+            if isinstance(i, dict):
+                return i.get("bien_so", "") + (": " + str(i["so_lieu"]) if i.get("so_lieu") else "") or str(i.get("tieu_de", ""))
+            return str(i)
+        return "; ".join(one(i) for i in (v or [])[:2])
     lines = [f"<b>📊 {sym}</b> – báo cáo nhanh (dự phòng: {e(reason)})"]
     if qd:
         lines += agents.rules.dong_ket_luan(qd)  # chỉ chứa chữ do code viết, không cần escape
-    if "loi" not in fa:
+    if fa.get("diem_bctc") is not None:
         lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
     if "loi" not in mac:
-        lines.append(f"🌏 Vĩ mô: {e(mac.get('tac_dong'))}. {e(lst(mac.get('yeu_to')))}")
-    if "loi" not in ta:
-        ent = "–".join(str(x) for x in ta.get("entry") or ["?"]) if isinstance(ta.get("entry"), list) else e(ta.get("entry"))
-        tp = "/".join(str(x) for x in ta.get("tp") or ["?"]) if isinstance(ta.get("tp"), list) else e(ta.get("tp"))
-        extra = f" (SL -{chk['sl_pct']}%, R:R 1:{chk['rr']})" if chk else ""
-        lines.append(f"📈 TA: {e(ta.get('xu_huong'))}, dòng tiền {e(ta.get('dong_tien'))}. "
-                     f"Entry {e(ent)} | SL {e(ta.get('sl'))} | TP {e(tp)}{extra}")
-    lines.append("⚠️ Chỉ mang tính tham khảo, không phải khuyến nghị đầu tư.")
-    return clip("\n".join(lines))
+        tac = mac.get("tac_dong")
+        if mac.get("do_tin_cay") == "Thấp" or tac not in ("Thuận lợi", "Trung tính", "Bất lợi"):
+            tac = "Chưa đủ bằng chứng"
+        lines.append(f"🌏 Vĩ mô: {e(tac)}. {e(lst(mac.get('yeu_to')))}")
+    if ta.get("xu_huong"):
+        if isinstance(ta.get("entry"), list):
+            tp = "/".join(str(x) for x in ta.get("tp") or ["?"])
+            extra = f" (SL -{chk['sl_pct']}%, R:R 1:{chk['rr']})" if chk else ""
+            plan = f"Entry {e('–'.join(str(x) for x in ta['entry']))} | SL {e(ta.get('sl'))} | TP {e(tp)}{extra}"
+        else:
+            plan = f"Chưa có điểm mua. Vùng chờ {e(ta.get('vung_cho'))} | Mốc kỹ thuật {e(ta.get('moc_ky_thuat') or ta.get('sl'))}"
+        lines.append(f"📈 TA: {e(ta.get('xu_huong'))}, dòng tiền {e(ta.get('dong_tien'))}. {plan}")
+    if qd and qd.get("trung_dai_han"):
+        dh = qd["trung_dai_han"]
+        th = [x["dieu_kien"] for x in dh.get("dieu_kien_ra_soat", dh.get("dieu_kien_thoat", []))][:2]
+        if th:
+            lines.append("🚪 Rà soát luận điểm khi: " + e("; ".join(th)))
+    return clip("\n".join(lines), limit)
+
+
+def bao_cao(sym: str, p: dict) -> str:
+    """Văn bản HTML cuối: CIO (hoặc bản dự phòng) + các dòng cố định do code thêm, tổng tối đa MAX_WORDS."""
+    qd, cio = p["qd"], p["cio"]
+    cuoi = agents.rules.dong_cuoi(qd, p.get("kq"))
+    con = MAX_WORDS - sum(len(x.split()) for x in cuoi)
+    if cio["ok"]:
+        lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa"), p.get("ta"), p.get("chk")).splitlines()
+                 if "khuyến nghị đầu tư" not in l.lower()]  # lời miễn trừ do code thêm
+        # dòng 🚪 do Python in: giữ lại khi cắt chữ (cắt phần giữa, không cắt điều kiện rà soát)
+        rs = [l for l in lines if l.lstrip().startswith("🚪")]
+        lines = [l for l in lines if not l.lstrip().startswith("🚪")]
+        body = clip(safe_html("\n".join(lines)), con - sum(len(x.split()) for x in rs))
+        if rs:
+            body += "\n" + rs[0]
+    else:
+        body = fallback_report(sym, p["fa"], p["macro"], p["ta"], p["chk"], "CIO " + cio["error"], qd, con)
+    return body + "\n" + "\n".join(cuoi)
 
 
 # ---------------------------------------------------------------- phân tích
@@ -363,7 +396,7 @@ def run_pipeline(sym: str, d: dict) -> dict:
         print(f"Bot {sym}: dữ liệu Không đạt {kq['loi_du_lieu']}", flush=True)
         return {"loi": agents.kiem_soat.thong_bao_dung(sym, kq), "usd": 0.0, "kq": kq}
     fa_code = agents.cham_fa.cham(d, kq)  # điểm FA, định giá, cờ đỏ nặng: Python chấm
-    inputs = agents.build_inputs(sym, d, today)
+    inputs = agents.build_inputs(sym, d, today, kq, fa_code)
     futs = {k: _pool.submit(run_agent, k, inputs[k]) for k in ("fa", "macro", "ta")}
     res = {k: f.result() for k, f in futs.items()}
     usd = sum(r.get("usd", 0.0) for r in res.values())
@@ -382,8 +415,9 @@ def run_pipeline(sym: str, d: dict) -> dict:
         return {"loi": loi, "usd": usd, "res": res}
 
     fa = agents.gop_fa(fa, fa_code)
+    ta = agents.gop_ta(ta, inputs["ta"].get("code"))  # mức giá do Python lập, AI chỉ chọn phương án
     ta, chk, qd = agents.tong_hop(d, fa, mac, ta, kq, fa_code, today)  # hai kết luận: tính bằng code
-    payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd)
+    payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd, kq)
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     usd += cio.get("usd", 0.0)
     return {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
@@ -410,10 +444,7 @@ def analyze_symbol(sym: str, data_fn) -> str:
     if p.get("loi"):
         return p["loi"]
     res, fa, mac, ta, chk, qd, cio = (p[k] for k in ("res", "fa", "macro", "ta", "chk", "qd", "cio"))
-    if cio["ok"]:
-        text = clip(safe_html(agents.rules.ep_khuyen_nghi(cio["text"], qd)))
-    else:
-        text = fallback_report(sym, fa, mac, ta, chk, "CIO " + cio["error"], qd)
+    text = bao_cao(sym, p)
     names = {"fa": "FA", "macro": "Vĩ mô", "ta": "Kỹ thuật"}
     failed = [f"{names[k]}: {r['error']}" for k, r in res.items() if not r["ok"]]
     if failed:  # để biết vì sao thiếu phần nào mà không cần đọc log Render

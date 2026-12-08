@@ -214,5 +214,13 @@ check("tìm kiếm đang tắt sau 429 -> không gắn công cụ, có ghi_chu k
       r3.get("tim_kiem") is False and "tools" not in bodies[-1] and "không bịa tin" in bodies[-1]["contents"][0]["parts"][0]["text"])
 bot._gemini_call, bot._search_off_until, bot.SEARCH = _orig_call, _orig_off, _orig_search
 
+# 08/12 (ảnh HAH): rút gọn theo dòng, không cắt giữa câu, giữ dòng ⏸ do Python in
+txt = "\n".join(["📊 HAH", "⚡ <b>NGẮN HẠN: QUAN SÁT (0%)</b>", "• Vì sao: " + "a " * 30,
+                 "1⃣ <b>CƠ BẢN</b>", "• " + "b " * 60, "• <i>Cờ đỏ nặng:</i> Không có", "3⃣ <b>KỸ THUẬT</b>",
+                 "• Dòng tiền vào, " + "c " * 40, "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 46.85 | Mốc kỹ thuật: 45.2"])
+rg = bot.rut_gon(txt, 120)
+check("rút gọn bỏ nguyên dòng dài, không có '…', giữ ⏸, Vì sao, Cờ đỏ",
+      "…" not in rg and "⏸" in rg and "Vì sao" in rg and "Cờ đỏ" in rg and len(rg.split()) <= 120, rg)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

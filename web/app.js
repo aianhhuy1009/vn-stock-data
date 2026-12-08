@@ -130,7 +130,8 @@
           ${list(rec.ly_do)}${rec.ngan_han && rec.ngan_han.lo_ghi_chu ? `<p class="note">💰 ${esc(rec.ngan_han.lo_ghi_chu)}</p>` : ""}</div>
         ${dh ? `<div class="rec ${dh.muc}"><div class="small muted">🏛 Trung-dài hạn (${esc(dh.ky_han || "6-24 tháng")}) · FA, định giá, ngành</div>
           <div class="act">${ICON[dh.muc]} ${esc(dh.hanh_dong)}</div>${list(dh.ly_do)}
-          ${(dh.dieu_kien_thoat || []).length ? `<div class="small muted">Thoát dài hạn khi luận điểm bị phá vỡ:</div>${list(dh.dieu_kien_thoat)}` : ""}</div>` : ""}
+          ${(dh.dieu_kien_ra_soat || dh.dieu_kien_thoat || []).length ? `<div class="small muted">Rà soát luận điểm khi (kỹ thuật chỉ là cảnh báo):</div>${list(dh.dieu_kien_ra_soat || dh.dieu_kien_thoat)}` : ""}
+          ${(dh.ghi_chu || []).length ? `<div class="small muted">Ghi chú:</div>${list(dh.ghi_chu)}` : ""}</div>` : ""}
         ${plan}
         ${rec.nguoi_dang_giu ? `<p class="note">👤 ${esc(rec.nguoi_dang_giu)}</p>` : ""}
         <div class="counts">${counts}</div>

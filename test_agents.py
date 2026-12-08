@@ -44,7 +44,7 @@ good = {
               "tin_chinh": [{"ngay": "2026-12-03", "nguon": "NHNN", "tieu_de": "NHNN giữ lãi suất", "url": "https://sbv.gov.vn/a"}],
               "tin_dn": [], "rui_ro": "Tỷ giá"},
     "ta": {"xu_huong": "Giảm", "dong_tien": "Ra", "rsi": 33.9, "entry": None, "sl": 48.5, "tp": [50.9, 53.1], "rr": "1:0", "tin_hieu": "Chờ"},
-    "cio": "📊 <b>VCB</b> <i>(Ngân hàng)</i> · Giá 49.65\n⚡ <b>NGẮN HẠN: QUAN SÁT (0%)</b>\n🏛 <b>TRUNG-DÀI HẠN: THEO DÕI</b>\n1⃣ a\n2⃣ b\n3⃣ c\n🚪 <b>Thoát dài hạn khi:</b> d",
+    "cio": "📊 <b>VCB</b> <i>(Ngân hàng)</i> · Giá 49.65\n⚡ <b>NGẮN HẠN: QUAN SÁT (0%)</b>\n🏛 <b>TRUNG-DÀI HẠN: THEO DÕI</b>\n1⃣ a\n2⃣ b\n3⃣ c\n🚪 <b>Rà soát luận điểm khi:</b> d",
 }
 for n, v in good.items():
     e = agents.validate(v, A[n]["output_schema"])

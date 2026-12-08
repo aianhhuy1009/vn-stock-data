@@ -131,6 +131,7 @@ def main(argv: list[str]) -> int:
             fa = agents.gop_fa(o["fa"], fa_code)
             o["ta"] = agents.gop_ta(o["ta"], inputs["ta"].get("code"))
             ta, chk, qd = agents.tong_hop(d, fa, o["macro"], o["ta"], kq, fa_code, today)
+            o["macro"] = agents.them_bien_so_nganh(o["macro"], d, qd)
             dh = qd.get("trung_dai_han") or {}
             say(f"Code: TP {ta.get('tp')} · kiểm tra {chk}\n\nNgắn hạn {qd['hanh_dong']} ({qd['ty_trong']}): "
                 + "; ".join(qd["ly_do"]) + f"\n\nTrung-dài hạn {dh.get('hanh_dong')}: " + "; ".join(dh.get("ly_do", [])))
@@ -138,7 +139,7 @@ def main(argv: list[str]) -> int:
             cio = bot.run_agent("cio", payload, timeout=max(5.0, bot.AGENTS["cio"]["timeout_s"]))
             report(sym, "cio", payload, cio, bot.AGENTS["cio"])
             if cio.get("ok"):
-                sua = agents.rules.sua_cio(cio["text"], qd, fa, ta, chk)
+                sua = agents.rules.sua_cio(cio["text"], qd, fa, ta, chk, o["macro"])
                 say("Bản gửi người dùng (sau lớp sửa của code)" + (" (không đổi)" if sua == cio["text"] else "")
                     + ":\n```\n" + sua + "\n```")
     summary = os.getenv("GITHUB_STEP_SUMMARY")

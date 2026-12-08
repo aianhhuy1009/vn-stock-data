@@ -169,7 +169,7 @@
       vi_mo: () => {
         const m = r.macro || {};
         return `${explain(r, "vi_mo")}<h2>Vĩ mô & ngành</h2>${lightsOf(r, "vi_mo")}
-          ${m.loi ? missing(m.loi) : `<h3>Yếu tố chính</h3>${list(m.yeu_to)}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
+          ${m.loi ? missing(m.loi) : `<h3>Yếu tố chính</h3>${list(m.yeu_to) || '<p class="muted">Chưa có yếu tố có bằng chứng.</p>'}${(m.bien_so_nganh || []).length ? `<h3>Biến số ngành cần theo dõi</h3><p class="note">${esc(m.bien_so_nganh_ghi_chu || "chưa có tin kiểm chứng")}</p>${list(m.bien_so_nganh)}` : ""}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
       },
       ky_thuat: () => {
         const t = r.ta || {};

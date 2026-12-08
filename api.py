@@ -93,6 +93,8 @@ def to_contract(s: dict) -> tuple[int, dict]:
                 "chg_20d_pct": ta["chg_20d_pct"], "gia_nhay_bat_thuong": ta.get("gia_nhay_bat_thuong") or [],
                 "nguon_gia": ta.get("nguon_gia"), "gia_dieu_chinh": ta.get("gia_dieu_chinh"),
                 "khoi_luong_dieu_chinh": ta.get("khoi_luong_dieu_chinh"),
+                "vsa_volume_unreliable": ta.get("vsa_volume_unreliable"),
+                "khoi_luong_ghi_chu": ta.get("khoi_luong_ghi_chu"), "su_kien_co_phieu": ta.get("su_kien_co_phieu") or [],
                 "high_20d": ta["high_20d"], "low_20d": ta["low_20d"],
                 "high_60d": ta["high_60d"], "low_60d": ta["low_60d"], "high_52w": ta["high_52w"],
                 "low_52w": ta["low_52w"], "vsa": ta.get("vsa"),

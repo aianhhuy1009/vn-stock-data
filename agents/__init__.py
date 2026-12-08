@@ -160,8 +160,12 @@ def gop_fa(fa: dict, fa_code: dict | None) -> dict:
     out["nganh"] = out.get("nganh") or fa_code["nhom"]
     out["tieu_chi"] = fa_code["tieu_chi"]
     out["dinh_gia_so_lieu"] = fa_code.get("dinh_gia_so_lieu")
-    if fa_code["co_do_nang_ly_do"]:
-        out["co_do"] = list(dict.fromkeys(fa_code["co_do_nang_ly_do"] + list(out.get("co_do") or [])))[:3]
+    # Vòng 4: "Cờ đỏ" trong báo cáo CHỈ lấy từ Python: cờ đỏ nặng và tiêu chí bị trừ điểm.
+    # Ý AI tự nêu (ví dụ CFO/LNST 4 quý sát ngưỡng nhưng 8 quý vẫn ổn) chuyển sang luu_y, không gọi là cờ đỏ.
+    tru = [f"{t['ten']}: {t['so_lieu']}" for t in fa_code["tieu_chi"] if (t.get("diem") or 0) < 0]
+    if out.get("co_do"):
+        out["luu_y"] = list(out["co_do"])
+    out["co_do"] = list(dict.fromkeys(list(fa_code["co_do_nang_ly_do"]) + tru))[:3]
     if "loi" in fa:
         out["loi_ai"] = fa["loi"]  # AI lỗi nhưng điểm vẫn có vì Python chấm
     return out

@@ -148,6 +148,25 @@ def ep_khuyen_nghi(text: str, qd: dict) -> str:
     return "\n".join([*lines[:1], f"🎯 <b>{want1}</b>", *lines[1:]])
 
 
+def sua_cio(text: str, qd: dict, fa: dict | None = None) -> str:
+    """Lớp sửa cuối do code (vòng 4), để báo cáo không phụ thuộc AI viết đúng:
+    1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
+    2) dòng 🚪 luôn là "Rà soát luận điểm khi", không dùng chữ "thoát";
+    3) dòng "Cờ đỏ" chỉ in cờ đỏ Python (cờ đỏ nặng, tiêu chí bị trừ điểm); không có thì "Không có"."""
+    import html
+    import re as _re
+    lines = ep_khuyen_nghi(text, qd).splitlines()
+    for i, l in enumerate(lines):
+        if l.lstrip().startswith("🚪") or "thoát dài hạn" in l.lower():
+            l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
+            l = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
+            lines[i] = l
+        if fa is not None and "Cờ đỏ:" in l:
+            cd = [html.escape(str(x), quote=False) for x in (fa.get("co_do") or [])][:2]
+            lines[i] = "• <i>Cờ đỏ:</i> " + ("; ".join(cd) if cd else "Không có")
+    return "\n".join(lines)
+
+
 def ve_vung_mua(kt: dict | None) -> float | None:
     """Trả mức hỗ trợ nếu giá đang nằm trong VUNG_MUA % phía trên hỗ trợ gần nhất (support, đáy 20 phiên)."""
     kt = kt or {}

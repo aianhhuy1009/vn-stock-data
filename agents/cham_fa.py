@@ -257,12 +257,18 @@ def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
     if bank:
         # Ngân hàng KHÔNG dùng CFO/LNST (dòng tiền ngân hàng là tiền gửi, cho vay): xét lãi tăng
         # có nhờ giảm trích lập không và chất lượng tài sản (NPL, bao phủ nợ xấu).
+        # Thứ tự ưu tiên cố định (vòng 4), xét từ trên xuống, gặp dòng nào đúng thì dừng, nên không thể
+        # vừa Yếu vừa Tốt: 1) thiếu tăng trưởng LNST -> Chưa đủ dữ liệu; 2) lãi tăng chủ yếu nhờ giảm trích lập
+        # hoặc NPL trên 2,5% -> Yếu (kể cả khi LLR cao); 3) thiếu NPL hoặc LLR -> Chưa đủ dữ liệu;
+        # 4) lãi tăng, NPL không vượt 2,5%, LLR từ 80% -> Tốt; 5) còn lại -> Trung bình.
         npl, llr = _n(r.get("npl_pct")), _n(r.get("llr_pct"))
-        if g is None or (npl is None and llr is None):
+        if g is None:
             return "Chưa đủ dữ liệu"
         if giam_trich_lap(cs, kc) or (npl is not None and npl > 2.5):
             return "Yếu"
-        if g > 0 and (llr is None or llr >= 80):
+        if npl is None or llr is None:
+            return "Chưa đủ dữ liệu"
+        if g > 0 and llr >= 80:
             return "Tốt"
         return "Trung bình"
     cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy")) or 0

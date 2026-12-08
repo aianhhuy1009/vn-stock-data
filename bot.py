@@ -373,7 +373,7 @@ def bao_cao(sym: str, p: dict) -> str:
     cuoi = agents.rules.dong_cuoi(qd, p.get("kq"))
     con = MAX_WORDS - sum(len(x.split()) for x in cuoi)
     if cio["ok"]:
-        lines = [l for l in agents.rules.ep_khuyen_nghi(cio["text"], qd).splitlines()
+        lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa")).splitlines()
                  if "khuyến nghị đầu tư" not in l.lower()]  # lời miễn trừ do code thêm
         body = clip(safe_html("\n".join(lines)), con)
     else:

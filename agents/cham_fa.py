@@ -145,17 +145,20 @@ def cham(d: dict, kq: dict | None = None) -> dict:
             elif npat_g < -15:
                 add("tang_truong", "LNST 4 quý giảm", -1, f"TTM {npat_g:+.1f}%")
         if nhom not in ("Bất động sản", "Xây dựng"):
-            gm = [_n(x) for x in (cs.get("gm_pct_4q") or [])[:3]]
-            if len(gm) == 3 and None not in gm:
-                co_dl.add("bien_gop")
-                # So quý gần nhất với 2 quý trước, cần lệch từ 1 điểm %; quý giữa không được đảo chiều quá
-                # BIEN_NHIEU (để 31,04% so với 31,00% không làm đổi kết quả như khi so "giảm dần" tuyệt đối).
-                d2 = gm[0] - gm[2]
-                xet("bien_gop", "Biên gộp đổi 2 quý (điểm %)", d2, 1, -1)
-                if d2 >= 1 and gm[1] <= gm[0] + BIEN_NHIEU:
-                    add("bien_gop", "Biên gộp mở rộng 2 quý", +1, f"{gm[2]:.1f}% thành {gm[0]:.1f}%")
-                elif d2 <= -1 and gm[1] >= gm[0] - BIEN_NHIEU:
-                    add("bien_gop", "Biên gộp co 2 quý", -1, f"{gm[2]:.1f}% thành {gm[0]:.1f}%")
+            # Biên gộp: bình quân 2 quý gần nhất so với 2 quý liền trước (giảm nhiễu mùa vụ), số chưa làm tròn.
+            # Lệch từ 1 điểm % mới cộng/trừ; dưới 0,3 điểm coi như không đổi; thiếu quý thì không chấm.
+            bg = cs.get("bien_gop_2q") or {}
+            d2 = _n(bg.get("doi_diem"))
+            if d2 is not None:
+                xet("bien_gop", "Biên gộp TB 2 quý so với 2 quý trước (điểm %)", d2, 1, -1)
+                so = (f"TB {bg['ky'][3]}-{bg['ky'][2]} {bg['tb_2q_truoc']:.2f}% thành "
+                      f"TB {bg['ky'][1]}-{bg['ky'][0]} {bg['tb_2q_gan']:.2f}% ({d2:+.2f} điểm)")
+                if abs(d2) < BIEN_NHIEU:
+                    pass
+                elif d2 >= 1:
+                    add("bien_gop", "Biên gộp mở rộng", +1, so)
+                elif d2 <= -1:
+                    add("bien_gop", "Biên gộp co lại", -1, so)
             if roe is None:
                 khong.append("ROE")
             else:
@@ -228,7 +231,9 @@ def cham(d: dict, kq: dict | None = None) -> dict:
             x = _n(r.get(key) if r.get(key) is not None else v.get(key))
             if x is not None:
                 tham_khao.append(f"{ten_tk} {x:g}%")
-    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "tham_khao": tham_khao, "diem_nhom": rong, "khong_cham": khong,
+    pham_vi = ("Phân tích BĐS/Xây dựng chưa gồm tồn kho, chi phí dở dang, người mua trả tiền trước, "
+               "nợ vay đến hạn: chưa phải đánh giá FA đầy đủ") if nhom in ("Bất động sản", "Xây dựng") else None
+    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "tham_khao": tham_khao, "pham_vi_chua_gom": pham_vi, "diem_nhom": rong, "khong_cham": khong,
             "du_du_lieu": du, "nhom_thieu": thieu_nhom, "sat_nguong": sat,
             "chat_luong_loi_nhuan": chat_luong(cs, bt, bank, kc, r),
             **dinh_gia(d, kq, npat_g),

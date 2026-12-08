@@ -115,7 +115,8 @@ check("ngân hàng: trích lập 4 quý giảm 75% khi lãi tăng -> trừ đi�
       fb["chat_luong_loi_nhuan"] == "Yếu" and any("trích lập" in t["ten"] for t in fb["tieu_chi"]), fb)
 
 # ---- Hai kết luận
-TIN = [{"ngay": "2026-12-05", "nguon": "CafeF", "tieu_de": "t", "url": "https://cafef.vn/a"}] * 2
+TIN = [{"ngay": "2026-12-05", "nguon": "CafeF", "tieu_de": "Lãi suất huy động giảm", "url": "https://cafef.vn/a"},
+       {"ngay": "2026-12-04", "nguon": "VnExpress", "tieu_de": "Tín dụng tăng 12%", "url": "https://vnexpress.net/b"}]
 OK = {"sl_pct": 5.0, "rr": 2.5, "dat_sl": True, "dat_rr": True, "dat_entry": True, "entry_rong_pct": 1}
 def qd(H=H, xh="Tăng", dt="Trung tính", vm="Trung tính", rsi=55, chk=OK, mac=None):
     D = contract(H); kq = kiem_soat.kiem_tra(D, "2026-12-08"); fc = cham_fa.cham(D, kq)
@@ -273,13 +274,24 @@ check("gđ2: cuối báo cáo có mốc BCTC và phiên giá", any("2026Q3" in x
 q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
 ci = _ag.cio_input("ABC", D, {}, {"tac_dong": "Trung tính", "tin_chinh": []}, {}, None, q, kq)
 check("gđ2: CIO nhận 'Chưa đủ bằng chứng' thay vì Trung tính", ci["vi_mo"]["tac_dong"] == "Chưa đủ bằng chứng", ci["vi_mo"])
-# 11. Biên gộp: 31,04% so với 31,00% (nhiễu làm tròn) không làm đổi kết quả
-def _gm(gm):
-    d = {"sector_type": "x", "icb": {"level1": "Công nghệ"}, "fa": {"chi_so": {"gm_pct_4q": gm}, "ratios": {}}}
-    return [t["ten"] for t in cham_fa.cham(d, {})["tieu_chi"]]
-check("biên: biên gộp 34,01 -> 31,04 -> 31,00 và 34,0 -> 31,0 -> 31,0 cho cùng kết quả",
-      _gm([31.0, 31.04, 34.01]) == _gm([31.0, 31.0, 34.0]) == ["Biên gộp co 2 quý"])
-check("biên: biên gộp dao động dưới 1 điểm % -> không cộng trừ", _gm([31.5, 31.0, 31.2]) == [])
+# 11. Biên gộp (vòng 3): TB 2 quý gần nhất so với TB 2 quý liền trước, theo lịch, số chưa làm tròn
+def _hgm(gms):
+    h = hist(n=8)
+    for x, g in zip(h, gms):
+        x["gp"] = x["rev"] * g / 100
+    return h
+def _gm(gms):
+    h = _hgm(gms)
+    d = contract(h)
+    return [t["ten"] for t in cham_fa.cham(d, kiem_soat.kiem_tra(d, "2026-12-08"))["tieu_chi"] if t["nhom"] == "bien_gop"]
+check("vòng 3: biên gộp TB(31,00; 31,04) so với TB(34,01; 33,5) giảm hơn 1 điểm -> trừ", _gm([31.0, 31.04, 34.01, 33.5, 30, 30, 30, 30]) == ["Biên gộp co lại"])
+check("vòng 3: chỉ một quý giảm mạnh, quý kia cao (mùa vụ) -> TB giảm dưới 1 điểm, không trừ",
+      _gm([33.0, 33.6, 34.0, 33.4, 30, 30, 30, 30]) == [])
+check("vòng 3: lệch 0,2 điểm -> coi như không đổi", _gm([31.2, 31.2, 31.0, 31.0, 30, 30, 30, 30]) == [])
+hg = [x for x in _hgm([31, 31, 34, 34, 30, 30, 30, 30]) if x["p"] != "2026Q1"]
+check("vòng 3: thiếu một quý trong 4 quý -> không chấm biên gộp", "bien_gop_2q" not in fm.tong_hop(hg))
+check("vòng 3: số chưa làm tròn: 0,9999 điểm không bị làm tròn thành 1",
+      _gm([33.0001, 33.0001, 34.0, 34.0, 30, 30, 30, 30]) == [])
 
 # ---- giai đoạn 3: dòng tiền trước 15h, VSA do Python, AI chọn id
 print("--- test biên gđ3")
@@ -461,6 +473,44 @@ for ai in ({"phuong_an": "A2", "vsa": "Tích lũy", "vsa_mau": "No Supply", "tin
                           cham_fa.cham(D, kq), "2026-12-08")
     res.add(str((t["entry"], t["sl"], t["tp"], t["rr"], t["vsa"], q_["ngan_han"]["hanh_dong"], q_["trung_dai_han"]["hanh_dong"])))
 check("vòng 2: AI TA diễn đạt khác, tự ghi giá khác -> mức giá, VSA Python, hai kết luận không đổi", len(res) == 1, res)
+# ================================================================ test vòng 3 (08/12 tối)
+print("--- test vòng 3")
+KTr = {"close": 44, "support": [48], "low_60d": 45, "chart": [["2026-12-04", 47.0], ["2026-12-05", 44.0]]}
+r1 = rules.trung_dai_han(_fc(8), "Trung tính", "Cao", KTr, {"dong_tien": "Ra"}, {}, [])
+x1 = [x for x in r1["dieu_kien_thoat"] if x.get("loai") == "ra_soat"][0]
+check("vòng 3: 1 phiên đóng dưới hỗ trợ kèm dòng tiền Ra -> chỉ cảnh báo, dài hạn vẫn TÍCH LŨY",
+      x1["muc"] == "Cảnh báo, cần đánh giá lại" and r1["hanh_dong"] == "TÍCH LŨY" and r1["ghi_chu"], r1)
+KTr2 = {**KTr, "chart": [["2026-12-04", 44.5], ["2026-12-05", 44.0]]}
+r2 = rules.trung_dai_han(_fc(8), "Trung tính", "Cao", KTr2, {"dong_tien": "Trung tính"}, {}, [])
+x2 = [x for x in r2["dieu_kien_thoat"] if x.get("loai") == "ra_soat"][0]
+check("vòng 3: 2 phiên đóng dưới hỗ trợ -> rủi ro kỹ thuật tăng, nhưng không có suy yếu cơ bản thì vẫn TÍCH LŨY",
+      x2["muc"] == "Rủi ro kỹ thuật tăng" and r2["hanh_dong"] == "TÍCH LŨY", r2)
+r3 = rules.trung_dai_han(_fc(8, q2=qg), "Trung tính", "Cao", KTr2, {"dong_tien": "Trung tính"}, {}, [])
+check("vòng 3: thủng hỗ trợ + LNST quý giảm 2 quý -> THEO DÕI (có bằng chứng cơ bản)",
+      r3["hanh_dong"] == "THEO DÕI" and "LNST" in r3["ly_do"][0], r3)
+check("vòng 3: tên mới 'điều kiện rà soát luận điểm' có trong kết quả", "dieu_kien_ra_soat" in r3)
+Dpe = contract(Bn); Dpe["sector_type"] = "bank"; Dpe["fa"]["chi_so"] = fm.tong_hop(Bn, True)
+Dpe["fa"]["ratios"].update(npl_pct=1.0, llr_pct=150, pb=1.5, pe=-3); Dpe["valuation"] = {"pb_hist_med": 2.0, "pb_5y_avg": 2.0, "pb_5y_n": 20}
+kpe = kiem_soat.kiem_tra(Dpe, "2026-12-08")
+check("vòng 3: ngân hàng P/E âm nhưng dùng P/B -> không cảnh báo định giá",
+      kpe["valuation_valid"] and not any(x.startswith("pe") for x in kpe["canh_bao"]), kpe)
+Hl = hist()
+for h in Hl[:4]:
+    h["npat"] = -10.0
+cl_ = fm.tong_hop(Hl)
+Dl = contract(Hl); fl_ = cham_fa.cham(Dl, kiem_soat.kiem_tra(Dl, "2026-12-08"))
+check("vòng 3: LNST 4 quý âm -> không tính CFO/LNST, chất lượng lợi nhuận Chưa đủ dữ liệu (không xếp sai)",
+      "cfo_to_npat" not in cl_ and fl_["chat_luong_loi_nhuan"] == "Chưa đủ dữ liệu", (cl_.get("cfo_to_npat"), fl_["chat_luong_loi_nhuan"]))
+T1 = {"ngay": "2026-12-05", "nguon": "CafeF", "tieu_de": "NHNN giữ lãi suất điều hành", "url": "https://cafef.vn/a"}
+def _tc(tin):
+    return rules.kiem_vi_mo({"tac_dong": "Thuận lợi", "do_tin_cay": "Cao", "tin_chinh": tin}, "2026-12-08")
+check("vòng 3: hai tin cùng URL chỉ tính 1 -> độ tin cậy Thấp", _tc([T1, dict(T1)])["so_tin_hop_le"] == 1)
+check("vòng 3: hai báo đăng lại cùng tiêu đề chỉ tính 1",
+      _tc([T1, {**T1, "nguon": "Vietstock", "url": "https://vietstock.vn/b"}])["so_tin_hop_le"] == 1)
+check("vòng 3: tin liên quan Thấp không tính",
+      _tc([T1, {"ngay": "2026-12-05", "nguon": "VnE", "tieu_de": "Giá vàng tăng", "url": "https://vne.vn/c", "lien_quan": "Thấp"}])["so_tin_hop_le"] == 1)
+check("vòng 3: hai tin độc lập -> tính 2", _tc(TIN)["so_tin_hop_le"] == 2)
+check("vòng 3: BĐS ghi rõ phạm vi chưa gồm tồn kho, người mua trả trước", "tồn kho" in (fre["pham_vi_chua_gom"] or ""))
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

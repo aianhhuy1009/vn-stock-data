@@ -104,7 +104,12 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
         loi.append("ta.close: không có giá đóng cửa")
     thieu_tk = [k for k in ("ema9", "wma45", "rsi14") if _n(kt.get(k)) is None]
     nhay = kt.get("gia_nhay_bat_thuong") or []
-    technical_valid = gia_valid and not thieu_tk and not nhay
+    # Giá phải là chuỗi đã điều chỉnh sự kiện quyền. Nguồn không khai báo đã điều chỉnh thì không phân tích kỹ thuật.
+    dc = kt.get("gia_dieu_chinh")
+    chua_dc = dc is not None and dc != "da_dieu_chinh"
+    if gia_valid and chua_dc:
+        cb.append(f"ta.gia_dieu_chinh: {dc}, không đưa tín hiệu kỹ thuật")
+    technical_valid = gia_valid and not thieu_tk and not nhay and not chua_dc
     if gia_valid and nhay:
         x = nhay[-1]
         cb.append(f"ta.gia: phiên {x['ngay']} giá đổi {x['pct']:+.0f}%, vượt biên độ sàn: có thể chưa điều chỉnh "

@@ -4,18 +4,17 @@ sys.path.insert(0, ".")
 from vci_client import IQ, _req
 
 S = sys.argv[1] if len(sys.argv) > 1 else "CTP"
-urls = [
-    f"{IQ}/company/{S}/events", f"{IQ}/company/{S}/event", f"{IQ}/company/{S}/corporate-actions",
-    f"{IQ}/company/{S}/dividend", f"{IQ}/company/{S}/dividends", f"{IQ}/company/{S}/news",
-    f"{IQ}/events?ticker={S}", f"{IQ}/company/events?ticker={S}", f"{IQ}/company/{S}/share-issue",
-    f"{IQ}/company/{S}/events?page=0&size=20", f"{IQ}/company/details?ticker={S}",
-    f"{IQ}/company/{S}/statistics-financial",
-]
+B = f"{IQ}/events?ticker={S}"
+urls = [B + q for q in (
+    "&fromDate=20260101&toDate=20261231", "&fromDate=2026-01-01&toDate=2026-12-31",
+    "&fromDate=2026-01-01T00:00:00&toDate=2026-12-31T00:00:00", "&from=2026-01-01&to=2026-12-31",
+    "&fromDate=2026-01-01&toDate=2026-12-31&page=0&size=50", "&eventCode=DIV,ISS&fromDate=20260101&toDate=20261231",
+    "&fromDate=1735689600000&toDate=1798761600000")]
 for u in urls:
     try:
         d = _req(u, retries=0)
         s = json.dumps(d, ensure_ascii=False)
-        print("OK ", u.split("/v1/")[-1], len(s), s[:700].replace("\n", " "))
+        print("OK ", u.split("/v1/")[-1], len(s), s[:1500].replace("\n", " "))
         if "share" in s.lower() or "event" in s.lower():
             for k in ("issueShare", "outstandingShare", "shareOutstanding", "listedShare", "eventCode", "exrightDate"):
                 i = s.find(k)

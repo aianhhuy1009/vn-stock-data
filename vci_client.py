@@ -179,22 +179,25 @@ def _fields(df: pd.DataFrame) -> list[str]:
     return [c for c in df.columns if re.fullmatch(r"[a-z]{2,4}\d+", str(c))]
 
 
-def loai_so_lieu(qdf: pd.DataFrame, ydf: pd.DataFrame, tol: float = 0.03) -> tuple[str, pd.DataFrame]:
+def loai_so_lieu(qdf: pd.DataFrame, ydf: pd.DataFrame, tol: float = 0.03, so_nam: int = 2) -> tuple[str, pd.DataFrame]:
     """So 4 quý của từng năm với số cả năm (lengthReport 5) trên mọi trường có số.
     Tổng 4 quý khớp số năm -> 'rieng_quy'. Quý 4 khớp số năm -> 'luy_ke' và tính lại số riêng
-    từng quý bằng phép trừ hai kỳ liền nhau trong năm. Không đủ căn cứ -> 'chua_xac_nhan'."""
+    từng quý bằng phép trừ hai kỳ liền nhau trong năm. Không đủ căn cứ -> 'chua_xac_nhan'.
+    Chỉ xét `so_nam` năm đủ 4 quý gần nhất: số các năm cũ hay bị nguồn trình bày lại (VHM, VIC 2023
+    lệch nhiều dòng) nên không dùng để kết luận cách ghi số hiện nay; mỗi năm xét phải tự đạt 80%."""
     if qdf.empty or ydf.empty or "yearReport" not in ydf.columns:
         return "chua_xac_nhan", qdf
     ydf = ydf[pd.to_numeric(ydf.get("lengthReport", 5), errors="coerce").fillna(5) == 5]
     cols = [c for c in _fields(qdf) if c in ydf.columns]
-    tong = luy = n = 0
-    for y, g in qdf.groupby("yearReport"):
+    nam = []  # (tong, luy, n) từng năm, mới nhất trước
+    for y, g in sorted(qdf.groupby("yearReport"), key=lambda t: -int(t[0])):
         if sorted(pd.to_numeric(g["lengthReport"]).astype(int)) != [1, 2, 3, 4]:
             continue
         yr = ydf[ydf["yearReport"] == y]
         if yr.empty:
             continue
         g = g.set_index(pd.to_numeric(g["lengthReport"]).astype(int))
+        tong = luy = n = 0
         for c in cols:
             a = pd.to_numeric(yr[c], errors="coerce").iloc[0]
             v = pd.to_numeric(g[c], errors="coerce")
@@ -203,11 +206,15 @@ def loai_so_lieu(qdf: pd.DataFrame, ydf: pd.DataFrame, tol: float = 0.03) -> tup
             n += 1
             tong += abs(v.sum() - a) <= tol * abs(a)
             luy += abs(v.loc[4] - a) <= tol * abs(a) and abs(v.loc[4] - v.sum()) > tol * abs(a)
-    if n < 5:
+        if n >= 3:  # mỗi năm cần ít nhất 3 dòng số để so (thực tế VCI có trên 20 dòng)
+            nam.append((tong, luy, n))
+        if len(nam) == so_nam:
+            break
+    if not nam:
         return "chua_xac_nhan", qdf
-    if tong / n >= 0.8:
+    if all(t / n >= 0.8 for t, _, n in nam):
         return "rieng_quy", qdf
-    if luy / n >= 0.8:
+    if all(l / n >= 0.8 for _, l, n in nam):
         out = qdf.copy()  # bản sao: số gốc qdf không bị ghi đè
         out = out.sort_values(["yearReport", "lengthReport"])
         ky = pd.to_numeric(out["lengthReport"]).astype(int)

@@ -52,6 +52,15 @@ v = df[df.yearReport == 2025].sort_values("lengthReport")["isa1"].tolist()
 check("phát hiện lũy kế và trừ ra số riêng quý", loai == "luy_ke" and v == [100, 120, 130, 150], (loai, v))
 rows2 = [{**r, **{f"isa{j}": [100, 120, 130, 150][r["lengthReport"] - 1] * j for j in range(1, 4)}} for r in rows]
 check("số riêng quý được xác nhận", loai_so_lieu(pd.DataFrame(rows2), pd.DataFrame(years))[0] == "rieng_quy")
+# vòng 3: số năm cũ bị trình bày lại (VHM, VIC 2023 lệch nhiều dòng) không làm hỏng kết luận khi 2 năm gần nhất khớp
+rows_c = [{**r, "yearReport": 2023} for r in rows2 if r["yearReport"] == 2024]
+rows_c = [{**r, **{k: v * (1.2 if r["lengthReport"] == 2 else 1) for k, v in r.items() if k.startswith("isa")}} for r in rows_c]
+check("vòng 3: năm cũ lệch, 2 năm gần nhất khớp tổng 4 quý -> số riêng quý",
+      loai_so_lieu(pd.DataFrame(rows_c + rows2), pd.DataFrame(years + [{**years[0], "yearReport": 2023}]))[0] == "rieng_quy")
+check("vòng 3: năm gần nhất không khớp -> chưa xác nhận",
+      loai_so_lieu(pd.DataFrame([{**r, "isa1": r["isa1"] * (1.3 if r["yearReport"] == 2025 and r["lengthReport"] == 1 else 1),
+                                   "isa2": r["isa2"] * (1.3 if r["yearReport"] == 2025 and r["lengthReport"] == 1 else 1)} for r in rows2]),
+                    pd.DataFrame(years))[0] == "chua_xac_nhan")
 check("không có số cả năm -> chưa xác nhận, không đoán theo quý 4",
       loai_so_lieu(pd.DataFrame(rows2), pd.DataFrame())[0] == "chua_xac_nhan")
 

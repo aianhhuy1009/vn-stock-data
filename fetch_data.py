@@ -555,8 +555,12 @@ VOL_PHIEN_SAU_SU_KIEN = 20
 
 def khoi_luong_su_kien(px, ev, loi: bool) -> dict:
     """Giá VCI đã điều chỉnh, khối lượng thì KHÔNG. Sau sự kiện làm đổi số cổ phiếu, TB20 khối lượng còn
-    chứa phiên trước sự kiện nên tỷ lệ KL/TB20 bị méo. Trong 20 phiên tính từ ngày sự kiện:
-    vsa_volume_unreliable = True (không dùng khối lượng cho VSA, dòng tiền, bứt phá).
+    chứa phiên trước sự kiện nên tỷ lệ KL/TB20 bị méo.
+    Cách đếm (vòng 5, anh chốt): đếm PHIÊN GIAO DỊCH, không đếm ngày lịch. Phiên thứ 1 = phiên giao dịch đầu tiên
+    có ngày bằng hoặc sau ngày sự kiện (ngày nghỉ thì là phiên kế tiếp). Phiên 1 đến 20 bị chặn
+    (vsa_volume_unreliable = True: không dùng khối lượng cho VSA, dòng tiền, bứt phá); từ phiên 21 dùng lại.
+    Nhiều sự kiện gần nhau: tính từ sự kiện gần nhất. Ngày sự kiện = ngày không hưởng quyền; không có thì
+    ngày niêm yết bổ sung, ghi rõ nguon_ngay.
     Không lấy được lịch sự kiện: None và khoi_luong_dieu_chinh = 'chua_xac_nhan' (không mặc định là ổn)."""
     if loi or ev is None or px is None or not len(px):
         return {"vsa_volume_unreliable": None, "khoi_luong_dieu_chinh": "chua_xac_nhan",
@@ -564,22 +568,24 @@ def khoi_luong_su_kien(px, ev, loi: bool) -> dict:
     tcol = "time" if "time" in px.columns else px.columns[0]
     ngay_gd = sorted(pd.to_datetime(px[tcol]).dt.strftime("%Y-%m-%d").tolist())
     cuoi = ngay_gd[-1]
-    gan, unrel = [], False
+    gan = []
     for _, e in ev.iterrows():
         d = str(e["ngay"])[:10]
         if d > cuoi:
             continue
-        n = sum(1 for x in ngay_gd if x >= d)  # số phiên kể từ ngày sự kiện (gồm phiên đó)
+        n = sum(1 for x in ngay_gd if x >= d)  # phiên hiện tại là phiên thứ n kể từ sự kiện
         if n <= 60:
-            gan.append({"ngay": d, "loai": e.get("loai"), "ti_le": e.get("ti_le"), "tieu_de": e.get("tieu_de"),
-                        "so_phien_sau": n})
-        if n <= VOL_PHIEN_SAU_SU_KIEN:
-            unrel = True
+            gan.append({"ngay": d, "phien_1": next(x for x in ngay_gd if x >= d), "loai": e.get("loai"),
+                        "ti_le": e.get("ti_le"), "tieu_de": e.get("tieu_de"),
+                        "nguon_ngay": e.get("nguon_ngay") or "ngày không hưởng quyền", "phien_thu": n})
+    gan.sort(key=lambda g: g["phien_thu"])
+    unrel = bool(gan) and gan[0]["phien_thu"] <= VOL_PHIEN_SAU_SU_KIEN  # sự kiện gần nhất quyết định
     out = {"vsa_volume_unreliable": unrel, "khoi_luong_dieu_chinh": "chua_dieu_chinh", "su_kien_co_phieu": gan}
     if unrel:
-        x = min(gan, key=lambda g: g["so_phien_sau"])
-        out["khoi_luong_ghi_chu"] = (f"{x['tieu_de'] or 'sự kiện cổ phiếu'} ngày {x['ngay']} ({x['so_phien_sau']} phiên trước): "
-                                     "khối lượng chưa điều chỉnh, không dùng cho VSA và dòng tiền")
+        x = gan[0]
+        out["khoi_luong_ghi_chu"] = (f"{x['tieu_de'] or 'sự kiện cổ phiếu'}, {x['nguon_ngay']} {x['ngay']}: phiên hiện tại là "
+                                     f"phiên thứ {x['phien_thu']}/{VOL_PHIEN_SAU_SU_KIEN}, khối lượng chưa điều chỉnh, "
+                                     "không dùng cho VSA và dòng tiền")
     return out
 
 

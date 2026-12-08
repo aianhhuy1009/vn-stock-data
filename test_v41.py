@@ -446,15 +446,16 @@ fa_g = agents.gop_fa({"co_do": ["CFO/LNST 0,49, dưới ngưỡng 0,5"], "diem_m
                      {"diem_bctc": 5, "dinh_gia": "Rẻ", "chat_luong_loi_nhuan": "Trung bình", "co_do_nang": False, "nhom": "x",
                       "co_do_nang_ly_do": [], "tieu_chi": [{"nhom": "bien_gop", "ten": "Biên gộp co lại", "diem": -1, "so_lieu": "31,02% so với 34,43%"},
                                                            {"nhom": "hieu_qua", "ten": "ROE cao", "diem": 1, "so_lieu": "ROE 26%"}]})
-check("vòng 4: cờ đỏ chỉ từ Python (tiêu chí bị trừ); ý AI về CFO/LNST sát ngưỡng chuyển sang lưu ý",
-      fa_g["co_do"] == ["Biên gộp co lại: 31,02% so với 34,43%"] and fa_g["luu_y"] == ["CFO/LNST 0,49, dưới ngưỡng 0,5"], fa_g)
+check("vòng 5: FPT: cờ đỏ nặng rỗng, biên gộp là tiêu chí bị trừ, ý AI chuyển sang lưu ý",
+      fa_g["co_do"] == [] and fa_g["tieu_chi_bi_tru"] == ["Biên gộp co lại: 31,02% so với 34,43%"]
+      and fa_g["luu_y"] == ["CFO/LNST 0,49, dưới ngưỡng 0,5"], fa_g)
 
 # vòng 4: khối lượng chưa điều chỉnh sau sự kiện cổ phiếu
 pxv = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=80), "close": 10.0, "volume": 1000.0})
 evv = pd.DataFrame([{"ngay": str(pxv["time"].iloc[-10])[:10], "loai": "ISS", "ti_le": 0.2, "tieu_de": "Cổ phiếu thưởng tỉ lệ 20.0%"}])
 kv = _fd.khoi_luong_su_kien(pxv, evv, False)
 check("vòng 4: thưởng cổ phiếu 10 phiên trước -> vsa_volume_unreliable, có ghi chú", kv["vsa_volume_unreliable"] is True
-      and "không dùng cho VSA" in kv["khoi_luong_ghi_chu"] and kv["su_kien_co_phieu"][0]["so_phien_sau"] == 10, kv)
+      and "không dùng cho VSA" in kv["khoi_luong_ghi_chu"] and kv["su_kien_co_phieu"][0]["phien_thu"] == 10, kv)
 ev_cu = evv.assign(ngay=str(pxv["time"].iloc[-30])[:10])
 check("vòng 4: sự kiện 30 phiên trước -> khối lượng dùng lại được", _fd.khoi_luong_su_kien(pxv, ev_cu, False)["vsa_volume_unreliable"] is False)
 check("vòng 4: không có sự kiện -> False",
@@ -466,6 +467,43 @@ Dv = contract(hist()); Dv["ta"].update(kv)
 kqv = kiem_soat.kiem_tra(Dv, "2026-12-08")
 check("vòng 4: Agent 0 ghi cảnh báo khối lượng nhưng vẫn phân tích giá kỹ thuật",
       any(x.startswith("ta.khoi_luong") for x in kqv["canh_bao"]) and kqv["technical_valid"], kqv)
+
+# ================================================================ test vòng 5 (08/12)
+print("--- test vòng 5")
+pxw = pd.DataFrame({"time": pd.bdate_range(end="2026-12-04", periods=80), "close": 10.0, "volume": 1000.0})  # 04/12 là thứ Sáu
+NG = [str(t)[:10] for t in pxw["time"]]
+def _ev(*ds, nguon=None):
+    return pd.DataFrame([{"ngay": d, "loai": "ISS", "ti_le": 0.2, "tieu_de": "Cổ phiếu thưởng", "nguon_ngay": nguon} for d in ds])
+k20 = _fd.khoi_luong_su_kien(pxw, _ev(NG[-20]), False)
+k21 = _fd.khoi_luong_su_kien(pxw, _ev(NG[-21]), False)
+check("vòng 5: phiên hiện tại là phiên thứ 20 -> vẫn chặn; phiên thứ 21 -> dùng lại",
+      k20["vsa_volume_unreliable"] is True and k20["su_kien_co_phieu"][0]["phien_thu"] == 20
+      and k21["vsa_volume_unreliable"] is False, (k20, k21))
+we = [str(d.date()) for d in pd.date_range(end=NG[-15], periods=4) if d.weekday() >= 5][-1]
+kwe = _fd.khoi_luong_su_kien(pxw, _ev(we), False)
+check("vòng 5: ngày không hưởng quyền rơi vào ngày nghỉ -> phiên 1 là phiên giao dịch kế tiếp",
+      kwe["su_kien_co_phieu"][0]["phien_1"] > we and kwe["su_kien_co_phieu"][0]["phien_1"] in NG, kwe)
+k2 = _fd.khoi_luong_su_kien(pxw, _ev(NG[-30], NG[-12]), False)
+check("vòng 5: hai sự kiện liên tiếp (30 và 12 phiên trước) -> tính từ sự kiện gần nhất, đang ở phiên 12, vẫn chặn",
+      k2["vsa_volume_unreliable"] is True and "phiên thứ 12/20" in k2["khoi_luong_ghi_chu"], k2)
+k2b = _fd.khoi_luong_su_kien(pxw, _ev(NG[-45], NG[-25]), False)
+check("vòng 5: hai sự kiện đều đã quá 20 phiên -> dùng lại khối lượng", k2b["vsa_volume_unreliable"] is False, k2b)
+kng = _fd.khoi_luong_su_kien(pxw, _ev(NG[-5], nguon="ngày niêm yết bổ sung (thay thế)"), False)
+check("vòng 5: dùng ngày niêm yết bổ sung thì ghi rõ nguồn ngày", "ngày niêm yết bổ sung" in kng["khoi_luong_ghi_chu"], kng)
+check("vòng 5: sự kiện trong tương lai không chặn", _fd.khoi_luong_su_kien(pxw, _ev("2026-12-20"), False)["vsa_volume_unreliable"] is False)
+# định giá: vùng Hợp lý
+def _dg(lech, g):
+    dd = {"sector_type": "x", "icb": {"level1": "Công nghệ"}, "fa": {"ratios": {"pe": 10 * (1 + lech / 100)}},
+          "valuation": {"pe_hist_med": 10.0, "pe_5y_n": 20, "pe_hist_tong": 20}}
+    return cham_fa.dinh_gia(dd, {}, g)
+check("vòng 5: P/E thấp hơn trung vị 20%, LNST TTM tăng -> Rẻ", _dg(-20, 5)["dinh_gia"] == "Rẻ")
+check("vòng 5: P/E thấp hơn trung vị 20% nhưng LNST TTM giảm -> Hợp lý, ghi lý do", _dg(-20, -10)["dinh_gia"] == "Hợp lý"
+      and "chưa đủ để gọi Rẻ" in _dg(-20, -10)["dinh_gia_quy_tac"])
+check("vòng 5: P/E thấp hơn trung vị nhưng chưa tính được LNST TTM -> Hợp lý", _dg(-20, None)["dinh_gia"] == "Hợp lý")
+check("vòng 5: P/E cao hơn 25%, LNST TTM tăng 10% -> Đắt", _dg(25, 10)["dinh_gia"] == "Đắt")
+check("vòng 5: P/E cao hơn 25% nhưng LNST TTM tăng 40% -> Hợp lý", _dg(25, 40)["dinh_gia"] == "Hợp lý"
+      and "bù được" in _dg(25, 40)["dinh_gia_quy_tac"])
+check("vòng 5: chênh trong -15% đến +20% -> Hợp lý", _dg(10, -5)["dinh_gia"] == "Hợp lý")
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

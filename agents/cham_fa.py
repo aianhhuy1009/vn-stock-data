@@ -305,8 +305,21 @@ def dinh_gia(d: dict, kq: dict, npat_g: float | None) -> dict:
           + (f"; {n}/{tong} quý hợp lệ" if tong else ""))
     out = {"dinh_gia_so_lieu": so, "dinh_gia_lech_pct": round(lech, 1), "dinh_gia_moc": loai + " " + nam,
            "dinh_gia_quan_sat": n}
+    # Vòng 5: định nghĩa đủ, không có khoảng trống. "LNST tăng" = npat_ttm_yoy_pct, tức LNST 4 quý gần nhất
+    # (TTM) so với 4 quý liền trước (TTM trước), không phải một quý so cùng kỳ.
+    #   Rẻ:  thấp hơn mốc ít nhất 15% VÀ LNST TTM tăng (trên 0%).
+    #   Đắt: cao hơn mốc trên 20% VÀ LNST TTM tăng ít hơn mức chênh (hoặc không có số tăng trưởng).
+    #   Hợp lý: mọi trường hợp còn lại, gồm: thấp hơn mốc nhưng LNST TTM giảm, đi ngang hoặc chưa tính được
+    #   (rẻ có thể là bẫy giá trị); cao hơn mốc trên 20% nhưng LNST TTM tăng bằng hoặc hơn mức chênh.
+    g_txt = f"LNST TTM {npat_g:+.1f}%" if npat_g is not None else "LNST TTM chưa tính được"
     if lech <= RE_PCT and npat_g is not None and npat_g > 0:
-        return {"dinh_gia": "Rẻ", **out}
+        return {"dinh_gia": "Rẻ", **out, "dinh_gia_quy_tac": f"thấp hơn mốc từ 15% và {g_txt}"}
     if lech > DAT_PCT and (npat_g is None or npat_g < lech):
-        return {"dinh_gia": "Đắt", **out}
-    return {"dinh_gia": "Hợp lý", **out}
+        return {"dinh_gia": "Đắt", **out, "dinh_gia_quy_tac": f"cao hơn mốc trên 20%, {g_txt} không bù được mức chênh"}
+    if lech <= RE_PCT:
+        qt = f"thấp hơn mốc nhưng {g_txt}, chưa đủ để gọi Rẻ"
+    elif lech > DAT_PCT:
+        qt = f"cao hơn mốc nhưng {g_txt} bù được mức chênh"
+    else:
+        qt = "chênh với mốc trong khoảng -15% đến +20%"
+    return {"dinh_gia": "Hợp lý", **out, "dinh_gia_quy_tac": qt}

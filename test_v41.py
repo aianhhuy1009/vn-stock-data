@@ -489,5 +489,8 @@ check("vòng 4: dòng Cờ đỏ chỉ in cờ đỏ Python, bỏ câu CFO/LNST 
       "Biên gộp co lại" in s4 and "0.49" not in s4, s4)
 check("vòng 4: Python không có cờ đỏ -> 'Không có'", "Cờ đỏ:</i> Không có" in rules.sua_cio(txt, qd4, {"co_do": []}))
 
+check("vòng 4: bỏ dòng người nắm giữ, miễn trừ do AI tự viết (code tự thêm ở cuối)",
+      "Miễn trừ" not in rules.sua_cio(txt + "\n<i>Người đang nắm giữ: ... Miễn trừ trách nhiệm: ...</i>", qd4, {"co_do": []}))
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

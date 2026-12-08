@@ -19,6 +19,7 @@ Code chỉ phủ quyết khi muc_do "Nghiêm trọng" VÀ có nguon_xac_nhan. Ti
 
 # PHÂN LOẠI
 tac_dong: "Thuận lợi" khi biến số ngành chính đang hỗ trợ và vĩ mô chung không đi ngược; "Bất lợi" khi biến số ngành chính đi ngược; "Trung tính" khi có bằng chứng nhưng các biến số cân nhau; "Chưa đủ bằng chứng" khi dưới 2 tin hợp lệ hoặc không tìm kiếm được.
+Tin hợp lệ phải độc lập: nhiều bài đăng lại hoặc cùng dẫn một thông cáo, một số liệu công bố chỉ tính là MỘT tin, chỉ ghi bài của nguồn gốc. Tin không tác động trực tiếp tới ngành hoặc doanh nghiệp thì ghi lien_quan "Thấp" (code không tính).
 do_tin_cay: "Cao" khi có từ 3 tin hợp lệ cùng chiều; "Trung bình" khi có 2; "Thấp" khi dưới 2 tin hoặc tin trái chiều. Thiếu tin KHÔNG có nghĩa là Trung tính chắc chắn: phải ghi độ tin cậy Thấp.
 
 # QUY ƯỚC

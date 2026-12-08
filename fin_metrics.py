@@ -47,6 +47,18 @@ def _map(hist):
     return m
 
 
+def so_quy_hop_le(hist: list[dict]) -> int:
+    """Số quý LIỀN NHAU tính từ quý mới nhất, mỗi quý có cả doanh thu và LNST."""
+    if not hist:
+        return 0
+    m, top, n = _map(hist), _idx(hist[0]["k"]), 0
+    while True:
+        h = m.get(top - n)
+        if not h or _n(h.get("rev")) is None or _n(h.get("npat")) is None:
+            return n
+        n += 1
+
+
 def quy_thieu(hist: list[dict]) -> list[str]:
     """Các quý bị hở nằm giữa quý cũ nhất và mới nhất."""
     if not hist:

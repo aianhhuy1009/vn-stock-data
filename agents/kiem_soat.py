@@ -54,6 +54,9 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     bank = d.get("sector_type") == "bank"
     q = fa.get("quarters") or []
     so_quy = int(fa.get("so_quy") or cs.get("so_quy") or len(q))
+    # số quý liền nhau từ quý mới nhất có đủ doanh thu và LNST (khác số quý nguồn trả, số quý lưu)
+    hop_le = int(fa.get("so_quy_hop_le") if fa.get("so_quy_hop_le") is not None
+                 else cs.get("so_quy_hop_le") if cs.get("so_quy_hop_le") is not None else so_quy)
 
     # 1. Mã, sàn, tên, ngành
     if d.get("exchange") not in SAN:
@@ -67,8 +70,8 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     bctc_valid = so_quy >= MIN_QUY
     if not bctc_valid:
         loi.append(f"bctc: chỉ có {so_quy} quý, cần ít nhất {MIN_QUY}")
-    elif so_quy < DU_QUY_TTM:
-        cb.append(f"bctc: {so_quy} quý, chưa đủ 8 quý để so TTM với TTM trước")
+    elif min(so_quy, hop_le) < DU_QUY_TTM:
+        cb.append(f"bctc: {hop_le} quý liền nhau hợp lệ, chưa đủ 8 quý để so TTM với TTM trước")
         kc.append("tang_truong_ttm")
     if fa.get("lien_tiep") is False or cs.get("quy_thieu"):
         thieu = ", ".join((cs.get("quy_thieu") or [])[:4])
@@ -100,7 +103,12 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     if not gia_valid:
         loi.append("ta.close: không có giá đóng cửa")
     thieu_tk = [k for k in ("ema9", "wma45", "rsi14") if _n(kt.get(k)) is None]
-    technical_valid = gia_valid and not thieu_tk
+    nhay = kt.get("gia_nhay_bat_thuong") or []
+    technical_valid = gia_valid and not thieu_tk and not nhay
+    if gia_valid and nhay:
+        x = nhay[-1]
+        cb.append(f"ta.gia: phiên {x['ngay']} giá đổi {x['pct']:+.0f}%, vượt biên độ sàn: có thể chưa điều chỉnh "
+                  "chia tách/cổ tức, không phân tích kỹ thuật")
     if gia_valid and thieu_tk:
         cb.append("ta: thiếu " + ", ".join(thieu_tk) + ", không phân tích kỹ thuật")
     ngay = kt.get("date") or (d.get("price") or {}).get("date")
@@ -155,6 +163,7 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     pv = (["FA"] if bctc_valid else []) + ["Vĩ mô"] + (["Kỹ thuật"] if technical_valid else [])
     return {"data_quality": dq, "bctc_valid": bctc_valid, "gia_valid": gia_valid,
             "valuation_valid": valuation_valid, "technical_valid": technical_valid, "so_quy": so_quy,
+            "so_quy_hop_le": hop_le, "so_quy_nguon": fa.get("so_quy_nguon"), "so_quy_luu": fa.get("so_quy_luu"),
             "loi_du_lieu": loi, "canh_bao": cb, "khong_cham": sorted(set(kc)),
             "pham_vi_duoc_phan_tich": pv, "nguon": (d.get("meta") or {}).get("nguon") or {},
             "gia_cu": gia_cu,

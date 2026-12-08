@@ -121,7 +121,7 @@ def safe_html(t: str) -> str:
 def _giu(l: str) -> bool:
     """Dòng không được bỏ khi rút gọn: tiêu đề, kết luận, Vì sao, Cờ đỏ, dòng do Python in (⏸, Entry, VSA, 🚪)."""
     t = l.lstrip()
-    return (not t.startswith("•")) or any(k in t for k in ("Vì sao", "Cờ đỏ", "⏸", "🟢", "Mẫu VSA"))
+    return (not t.startswith("•")) or any(k in t for k in ("Vì sao", "Cờ đỏ", "⏸", "🟢", "Mẫu VSA", "Biến số ngành"))
 
 
 def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
@@ -401,7 +401,7 @@ def bao_cao(sym: str, p: dict) -> str:
     cuoi = agents.rules.dong_cuoi(qd, p.get("kq"))
     con = MAX_WORDS - sum(len(x.split()) for x in cuoi)
     if cio["ok"]:
-        lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa"), p.get("ta"), p.get("chk")).splitlines()
+        lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa"), p.get("ta"), p.get("chk"), p.get("macro")).splitlines()
                  if "khuyến nghị đầu tư" not in l.lower()]  # lời miễn trừ do code thêm
         # dòng 🚪 do Python in: giữ lại khi cắt chữ (cắt phần giữa, không cắt điều kiện rà soát)
         rs = [l for l in lines if l.lstrip().startswith("🚪")]
@@ -447,6 +447,7 @@ def run_pipeline(sym: str, d: dict) -> dict:
     fa = agents.gop_fa(fa, fa_code)
     ta = agents.gop_ta(ta, inputs["ta"].get("code"))  # mức giá do Python lập, AI chỉ chọn phương án
     ta, chk, qd = agents.tong_hop(d, fa, mac, ta, kq, fa_code, today)  # hai kết luận: tính bằng code
+    mac = agents.them_bien_so_nganh(mac, d, qd)  # sau khi đã ra quyết định: không ảnh hưởng nhãn
     payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd, kq)
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     usd += cio.get("usd", 0.0)

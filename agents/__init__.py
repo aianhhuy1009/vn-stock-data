@@ -147,7 +147,15 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
     return out
 
 
-from . import cham_fa, kiem_soat, rules, xac_minh  # noqa: E402
+from . import bien_so_nganh, cham_fa, kiem_soat, rules, xac_minh  # noqa: E402
+
+
+def them_bien_so_nganh(mac: dict, d: dict, qd: dict) -> dict:
+    """Vĩ mô chưa đủ bằng chứng: gắn biến số ngành do Python giữ (không số, không đổi nhãn)."""
+    if ((qd or {}).get("vi_mo_kiem_tra") or {}).get("hien_thi") != "Chưa đủ bằng chứng":
+        return mac
+    bs = bien_so_nganh.tra(d.get("icb"), d.get("name"))
+    return {**(mac or {}), "bien_so_nganh": bs, "bien_so_nganh_ghi_chu": bien_so_nganh.GHI_CHU} if bs else mac
 
 FETCH = xac_minh.tai  # test thay bằng hàm giả để không gọi mạng
 

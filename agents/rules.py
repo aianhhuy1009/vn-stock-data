@@ -234,7 +234,8 @@ def _dong_ke_hoach(ta: dict, chk: dict | None, mua: bool) -> str | None:
     return None
 
 
-def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None) -> str:
+def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None,
+            mac: dict | None = None) -> str:
     """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
     1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
     2) dòng 🚪 do Python in (dong_ra_soat), không dùng chữ "thoát";
@@ -274,6 +275,11 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
             for k, v in VSA_NGHIA.items():
                 l = _re.sub(rf"\b{_re.escape(k)}\b(?!\s*\()", f"{k} ({v})", l, count=1)
             lines[i] = l
+    bs = (mac or {}).get("bien_so_nganh") or []
+    hv = next((i for i, l in enumerate(lines) if "VĨ M" in l and not l.lstrip().startswith("•")), None)
+    if bs and hv is not None:
+        lines.insert(hv + 1, "• " + e(f"Biến số ngành cần theo dõi ({(mac or {}).get('bien_so_nganh_ghi_chu') or 'chưa có tin kiểm chứng'}): "
+                                     + "; ".join(bs)))
     h = next((i for i, l in enumerate(lines) if "KỸ THUẬT" in l and not l.lstrip().startswith("•")), None)
     if h is not None:
         # AI bỏ sót dòng ⏸/Entry: Python tự chèn, để mốc kỹ thuật luôn có trong báo cáo

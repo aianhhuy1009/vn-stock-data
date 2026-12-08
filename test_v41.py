@@ -723,5 +723,18 @@ check("08/12: VSA: AI viết tắt SOS -> 'SOS (lực cầu mạnh)'; Python th�
 sv2 = rules.sua_cio(cio_v, {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, None, dict(ta_v, vung_cho=46.85, moc_ky_thuat=45.2))
 check("08/12: AI bỏ sót dòng ⏸ -> Python chèn dưới mục KỸ THUẬT", "⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 46.85 | Mốc kỹ thuật: 45.2" in sv2, sv2)
 
+# 08/12 Anh chọn: biến số ngành do Python giữ khi Vĩ mô chưa có tin kiểm chứng (không số, không đổi nhãn)
+import agents as _ag
+check("biến số ngành: HAH (tên có 'Vận tải và Xếp dỡ') -> cước container, cung tàu",
+      "giá cước vận tải container" in _ag.bien_so_nganh.tra({"level1": "Hàng & Dịch vụ Công nghiệp"}, "Công ty Cổ phần Vận tải và Xếp dỡ Hải An"))
+check("biến số ngành: không nhận ra ngành -> [] (không đoán)", _ag.bien_so_nganh.tra({"level1": "Khác"}, "ABC") == [])
+_qd_t = {"vi_mo_kiem_tra": {"hien_thi": "Chưa đủ bằng chứng"}}
+_m = _ag.them_bien_so_nganh({"tac_dong": "Chưa đủ bằng chứng"}, {"icb": {"level1": "Ngân hàng"}, "name": "VCB"}, _qd_t)
+check("biến số ngành chỉ gắn khi Vĩ mô chưa đủ bằng chứng", _m.get("bien_so_nganh")
+      and not _ag.them_bien_so_nganh({}, {"icb": {"level1": "Ngân hàng"}}, {"vi_mo_kiem_tra": {"hien_thi": "Trung tính"}}).get("bien_so_nganh"))
+_s = rules.sua_cio("📊 VCB\n2⃣ <b>VĨ MÔ & NGÀNH (Chưa đủ bằng chứng)</b>\n• x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, None, None, None, _m)
+check("Telegram: dòng 'Biến số ngành cần theo dõi (chưa có tin kiểm chứng...)' ngay dưới mục Vĩ mô",
+      (lambda L: L[next(i for i, l in enumerate(L) if "VĨ MÔ" in l) + 1].startswith("• Biến số ngành cần theo dõi (chưa có tin kiểm chứng"))(_s.splitlines()), _s)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

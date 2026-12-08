@@ -373,7 +373,12 @@ def bao_cao(sym: str, p: dict) -> str:
     if cio["ok"]:
         lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa"), p.get("ta"), p.get("chk")).splitlines()
                  if "khuyến nghị đầu tư" not in l.lower()]  # lời miễn trừ do code thêm
-        body = clip(safe_html("\n".join(lines)), con)
+        # dòng 🚪 do Python in: giữ lại khi cắt chữ (cắt phần giữa, không cắt điều kiện rà soát)
+        rs = [l for l in lines if l.lstrip().startswith("🚪")]
+        lines = [l for l in lines if not l.lstrip().startswith("🚪")]
+        body = clip(safe_html("\n".join(lines)), con - sum(len(x.split()) for x in rs))
+        if rs:
+            body += "\n" + rs[0]
     else:
         body = fallback_report(sym, p["fa"], p["macro"], p["ta"], p["chk"], "CIO " + cio["error"], qd, con)
     return body + "\n" + "\n".join(cuoi)

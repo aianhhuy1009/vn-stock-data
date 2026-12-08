@@ -541,5 +541,18 @@ check("vòng 5: P/E cao hơn 25% nhưng LNST TTM tăng 40% -> Hợp lý", _dg(25
       and "bù được" in _dg(25, 40)["dinh_gia_quy_tac"])
 check("vòng 5: chênh trong -15% đến +20% -> Hợp lý", _dg(10, -5)["dinh_gia"] == "Hợp lý")
 
+# vòng 5 gđ2: dòng 🚪 do Python in
+qd5 = {"ngan_han": {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, "hanh_dong": "QUAN SÁT", "ty_trong": "0%",
+       "trung_dai_han": {"hanh_dong": "TÍCH LŨY", "dieu_kien_ra_soat": [
+           {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": False, "so_lieu": "FA 9/10"},
+           {"dieu_kien": "LNST quý thấp hơn cùng quý năm trước 2 quý báo cáo liên tiếp", "da_xay_ra": False,
+            "so_lieu": "2026Q3: 8,217 so với 3,988 tỷ (+106.0%)"},
+           {"dieu_kien": "Rà soát luận điểm: đóng cửa dưới hỗ trợ lớn 19.6 (2 phiên)", "da_xay_ra": True,
+            "muc": "Cảnh báo, cần đánh giá lại", "loai": "ra_soat", "so_lieu": "đóng cửa 19.5 so với hỗ trợ 19.6"}]}}
+d5 = rules.sua_cio("📊 HPG\n🚪 <b>Thoát dài hạn khi:</b> LNST quý thấp hơn (2026Q3 8,217 so với 3,988 tỷ)", qd5)
+check("vòng 5: dòng 🚪 do Python in: điều kiện đã xảy ra đứng trước, ghi mức cảnh báo, không chữ thoát, không dẫn số sai",
+      "Rà soát luận điểm khi:</b> đóng cửa dưới hỗ trợ lớn 19.6 (Cảnh báo, cần đánh giá lại" in d5
+      and "hoát" not in d5 and "8,217" not in d5, d5)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

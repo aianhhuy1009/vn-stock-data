@@ -148,6 +148,24 @@ def ep_khuyen_nghi(text: str, qd: dict) -> str:
     return "\n".join([*lines[:1], f"🎯 <b>{want1}</b>", *lines[1:]])
 
 
+def dong_ra_soat(qd: dict, toi_da: int = 2) -> str | None:
+    """Dòng 🚪 do Python in từ dieu_kien_ra_soat: điều kiện đã xảy ra đứng trước, kèm số; kỹ thuật ghi đúng mức
+    cảnh báo, không bao giờ ghi "thoát"."""
+    import html
+    import re as _re
+    dk = ((qd.get("trung_dai_han") or {}).get("dieu_kien_ra_soat")
+          or (qd.get("trung_dai_han") or {}).get("dieu_kien_thoat") or [])
+    if not dk:
+        return None
+    phan = []
+    for x in sorted(dk, key=lambda x: not x.get("da_xay_ra"))[:toi_da]:
+        ten = _re.sub(r"\s*\(.*?\)", "", x.get("dieu_kien") or "").replace("Rà soát luận điểm: ", "")
+        if x.get("da_xay_ra"):
+            ten += f" ({x.get('muc') or 'đã xảy ra'}" + (f": {x['so_lieu']}" if x.get("so_lieu") else "") + ")"
+        phan.append(ten)
+    return "🚪 <b>Rà soát luận điểm khi:</b> " + html.escape("; ".join(phan), quote=False)
+
+
 def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None) -> str:
     """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
     1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
@@ -167,9 +185,12 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
     ta = ta or {}
     for i, l in enumerate(lines):
         if l.lstrip().startswith("🚪") or "thoát dài hạn" in l.lower():
-            l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
-            l = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
-            lines[i] = l
+            py = dong_ra_soat(qd)
+            if py:
+                lines[i] = py   # vòng 5: dòng 🚪 do Python in, AI không tự dẫn số (tránh dẫn sai kỳ, sai chiều)
+            else:
+                l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
+                lines[i] = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
         if fa is not None and "Cờ đỏ" in l:
             cd = [e(x) for x in (fa.get("co_do") or [])][:2]
             tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]

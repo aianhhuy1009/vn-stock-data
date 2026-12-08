@@ -94,6 +94,25 @@ class VCIBackend:
         df["time"] = df["time"].dt.normalize()
         return df
 
+    # --- lịch sự kiện làm đổi số cổ phiếu (thưởng, cổ tức cổ phiếu, phát hành, chia tách) ---------------
+    def events(self, start: str, end: str) -> pd.DataFrame:
+        """VCI events (đã dò 08/12: tools/probe_events.py). Chỉ giữ sự kiện làm đổi số cổ phiếu lưu hành,
+        ngày = ngày không hưởng quyền (exrightDate), không có thì ngày niêm yết bổ sung (listingDate).
+        Cột: ngay, loai, ti_le, tieu_de. Rỗng = nguồn trả lời và không có sự kiện."""
+        f, t = pd.Timestamp(start).strftime("%Y%m%d"), pd.Timestamp(end).strftime("%Y%m%d")
+        d = (_req(f"{IQ}/events?ticker={self.symbol}&fromDate={f}&toDate={t}&page=0&size=200") or {})
+        if not d.get("successful", True) and d.get("data") is None:
+            raise VCIError(f"events: {d.get('exception') or d.get('msg')}")
+        rows = []
+        for e in ((d.get("data") or {}).get("content") or []):
+            code, title = str(e.get("eventCode") or ""), str(e.get("eventTitleVi") or "")
+            co_phieu = code == "ISS" or (e.get("category") == "DIVIDEND" and "cổ phiếu" in title.lower()
+                                         and "tiền" not in title.lower())
+            ngay = e.get("exrightDate") or e.get("listingDate")
+            if co_phieu and ngay:
+                rows.append({"ngay": str(ngay)[:10], "loai": code, "ti_le": e.get("exerciseRatio"), "tieu_de": title})
+        return pd.DataFrame(rows, columns=["ngay", "loai", "ti_le", "tieu_de"])
+
     # --- hồ sơ -------------------------------------------------------------
     def profile(self) -> pd.DataFrame:
         d = (_req(f"{IQ}/company/details?ticker={self.symbol}") or {}).get("data")

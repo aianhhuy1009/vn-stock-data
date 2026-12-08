@@ -109,6 +109,10 @@ def kiem_tra(d: dict, today: str | date | None = None) -> dict:
     chua_dc = dc is not None and dc != "da_dieu_chinh"
     if gia_valid and chua_dc:
         cb.append(f"ta.gia_dieu_chinh: {dc}, không đưa tín hiệu kỹ thuật")
+    # Khối lượng chưa điều chỉnh: trong 20 phiên sau sự kiện cổ phiếu không dùng khối lượng (VSA, dòng tiền);
+    # giá, xu hướng, RSI, EMA9, WMA45 vẫn tính bình thường nên technical_valid không đổi.
+    if gia_valid and kt.get("khoi_luong_ghi_chu"):
+        cb.append("ta.khoi_luong: " + kt["khoi_luong_ghi_chu"])
     technical_valid = gia_valid and not thieu_tk and not nhay and not chua_dc
     if gia_valid and nhay:
         x = nhay[-1]

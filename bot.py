@@ -370,9 +370,9 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
         lines.append(f"📈 TA: {e(ta.get('xu_huong'))}, dòng tiền {e(ta.get('dong_tien'))}. {plan}")
     if qd and qd.get("trung_dai_han"):
         dh = qd["trung_dai_han"]
-        th = [x["dieu_kien"] for x in dh.get("dieu_kien_ra_soat", dh.get("dieu_kien_thoat", []))][:2]
-        if th:
-            lines.append("🚪 Rà soát luận điểm khi: " + e("; ".join(th)))
+        py = agents.rules.dong_ra_soat(qd)  # cùng câu chữ với báo cáo chính
+        if py:
+            lines.append(py)
     return clip("\n".join(lines), limit)
 
 

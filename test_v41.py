@@ -669,7 +669,7 @@ qd5 = {"ngan_han": {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, "hanh_dong": "Q
             "muc": "Cảnh báo, cần đánh giá lại", "loai": "ra_soat", "so_lieu": "đóng cửa 19.5 so với hỗ trợ 19.6"}]}}
 d5 = rules.sua_cio("📊 HPG\n🚪 <b>Thoát dài hạn khi:</b> LNST quý thấp hơn (2026Q3 8,217 so với 3,988 tỷ)", qd5)
 check("vòng 5: dòng 🚪 do Python in: điều kiện đã xảy ra đứng trước, ghi mức cảnh báo, không chữ thoát, không dẫn số sai",
-      "Rà soát luận điểm khi:</b> đóng cửa dưới hỗ trợ lớn 19.6 (Cảnh báo, cần đánh giá lại" in d5
+      "Cần rà soát luận điểm:</b> đóng cửa dưới hỗ trợ lớn 19.6 (Cảnh báo, cần đánh giá lại" in d5
       and "hoát" not in d5 and "8,217" not in d5, d5)
 
 check("vòng 5: chữ 'thoát' ở dòng khác cũng bị thay ('dòng tiền thoát' -> 'dòng tiền ra')",
@@ -689,6 +689,21 @@ vk = rules.vi_mo_khong_tim_kiem(mac_bia)
 check("sau triển khai: không tìm kiếm thật -> bỏ tin và số liệu, Chưa đủ bằng chứng",
       vk["tin_chinh"] == [] and vk["yeu_to"] == [] and vk["tac_dong"] == "Chưa đủ bằng chứng"
       and rules.kiem_vi_mo(vk, "2026-12-08")["hien_thi"] == "Chưa đủ bằng chứng", vk)
+
+# 08/12 (ảnh Telegram HPG): chưa xảy ra thì ghi "nếu sau này", không lẫn với "Cờ đỏ nặng: Không có"
+qd6 = {"trung_dai_han": {"dieu_kien_ra_soat": [
+    {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": False, "so_lieu": "FA 9/10"},
+    {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ, LNST giảm trên 30% 2 quý)", "da_xay_ra": False}]}}
+check("08/12: không điều kiện nào xảy ra -> 'Rà soát luận điểm nếu sau này: FA xuống dưới 6, hoặc phát sinh cờ đỏ nặng'",
+      rules.dong_ra_soat(qd6) == "🚪 <b>Rà soát luận điểm nếu sau này:</b> FA xuống dưới 6, hoặc phát sinh cờ đỏ nặng",
+      rules.dong_ra_soat(qd6))
+qd7 = {"trung_dai_han": {"dieu_kien_ra_soat": [
+    {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": False, "so_lieu": "FA 6/10"},
+    {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ)", "da_xay_ra": True, "so_lieu": "nợ vay tăng trên 50% trong 4 quý"}]}}
+r7 = rules.dong_ra_soat(qd7)
+check("08/12: có điều kiện đã xảy ra -> 'Cần rà soát luận điểm' trước, phần chưa xảy ra ghi 'nếu sau này'",
+      r7 == "🚪 <b>Cần rà soát luận điểm:</b> Xuất hiện cờ đỏ nặng (đã xảy ra: nợ vay tăng trên 50% trong 4 quý)."
+            " Theo dõi thêm nếu sau này: FA xuống dưới 6", r7)
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

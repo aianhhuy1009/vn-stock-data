@@ -207,7 +207,10 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
                 vc, mk = ta.get("vung_cho"), ta.get("moc_ky_thuat")
                 lines[i] = ("• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: " + (f"{vc:g}" if vc is not None else "chưa xác định")
                             + " | Mốc kỹ thuật: " + (f"{mk:g}" if mk is not None else "chưa xác định"))
-    return "\n".join(lines)
+    # không dùng chữ "thoát" ở bất kỳ dòng nào (dễ đọc thành lệnh bán): "dòng tiền thoát" -> "dòng tiền ra"
+    out = "\n".join(lines)
+    out = _re.sub(r"(?i)dòng tiền thoát", "dòng tiền ra", out)
+    return _re.sub(r"\b[Tt]hoát\b", "rà soát", out)
 
 
 def ve_vung_mua(kt: dict | None) -> float | None:

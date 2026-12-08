@@ -234,5 +234,13 @@ check("biên: số lũy kế thiếu Q2 -> Q3 để trống, không lấy Q3 tr�
 src = pd.DataFrame(rows); before = src.copy(); loai_so_lieu(src, pd.DataFrame(years))
 check("biên: không ghi đè số gốc", src.equals(before))
 
+# 11. Biên gộp: 31,04% so với 31,00% (nhiễu làm tròn) không làm đổi kết quả
+def _gm(gm):
+    d = {"sector_type": "x", "icb": {"level1": "Công nghệ"}, "fa": {"chi_so": {"gm_pct_4q": gm}, "ratios": {}}}
+    return [t["ten"] for t in cham_fa.cham(d, {})["tieu_chi"]]
+check("biên: biên gộp 34,01 -> 31,04 -> 31,00 và 34,0 -> 31,0 -> 31,0 cho cùng kết quả",
+      _gm([31.0, 31.04, 34.01]) == _gm([31.0, 31.0, 34.0]) == ["Biên gộp co 2 quý"])
+check("biên: biên gộp dao động dưới 1 điểm % -> không cộng trừ", _gm([31.5, 31.0, 31.2]) == [])
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

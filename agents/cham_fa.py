@@ -39,6 +39,7 @@ def nhom_nganh(d: dict) -> str:
     return "Sản xuất" if icb else "Khác"
 
 
+BIEN_NHIEU = 0.3     # điểm %: dao động biên gộp nhỏ hơn mức này coi là đi ngang
 SAT_NGUONG = {"%": 1.5, "x": 0.1}   # cách ngưỡng trong khoảng này: ghi "sát ngưỡng", không đổi điểm
 # Nhóm cốt lõi: thiếu từ 2 nhóm trở lên thì chưa đủ dữ liệu để kết luận trung-dài hạn
 NHOM_COT_LOI = {"bank": ("tang_truong", "chat_luong_tai_san", "hieu_qua"),
@@ -141,10 +142,14 @@ def cham(d: dict, kq: dict | None = None) -> dict:
             gm = [_n(x) for x in (cs.get("gm_pct_4q") or [])[:3]]
             if len(gm) == 3 and None not in gm:
                 co_dl.add("bien_gop")
-                if gm[0] > gm[1] > gm[2]:
-                    add("bien_gop", "Biên gộp mở rộng 2 quý", +1, f"{gm[2]:g}% thành {gm[0]:g}%")
-                elif gm[0] < gm[1] < gm[2] and gm[2] - gm[0] >= 1:
-                    add("bien_gop", "Biên gộp co 2 quý", -1, f"{gm[2]:g}% thành {gm[0]:g}%")
+                # So quý gần nhất với 2 quý trước, cần lệch từ 1 điểm %; quý giữa không được đảo chiều quá
+                # BIEN_NHIEU (để 31,04% so với 31,00% không làm đổi kết quả như khi so "giảm dần" tuyệt đối).
+                d2 = gm[0] - gm[2]
+                xet("bien_gop", "Biên gộp đổi 2 quý (điểm %)", d2, 1, -1)
+                if d2 >= 1 and gm[1] <= gm[0] + BIEN_NHIEU:
+                    add("bien_gop", "Biên gộp mở rộng 2 quý", +1, f"{gm[2]:.1f}% thành {gm[0]:.1f}%")
+                elif d2 <= -1 and gm[1] >= gm[0] - BIEN_NHIEU:
+                    add("bien_gop", "Biên gộp co 2 quý", -1, f"{gm[2]:.1f}% thành {gm[0]:.1f}%")
             if roe is None:
                 khong.append("ROE")
             else:

@@ -159,6 +159,7 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     diem = max(1.0, min(10.0, diem))
     if nang:
         diem = min(diem, TRAN_CO_DO)
+    diem = int(diem) if float(diem).is_integer() else diem  # in "6/10" thay vì "6.0/10"
 
     return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "khong_cham": khong,
             "chat_luong_loi_nhuan": chat_luong(cs, bt, bank, kc, r),

@@ -102,7 +102,8 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
         return ta
     ai_loi = "loi" in ta
     out = {} if ai_loi else dict(ta)
-    out.update(xu_huong=code["xu_huong"], dong_tien=code["dong_tien"], rsi=code["rsi"])
+    out.update(xu_huong=code["xu_huong"], dong_tien=code["dong_tien"], rsi=code["rsi"],
+               vung_cho=code.get("vung_cho"), moc_ky_thuat=code.get("moc_ky_thuat"))
     ids = {p["id"]: p for p in code["phuong_an"]}
     chon = ta.get("phuong_an") if not ai_loi else (code["phuong_an"][0]["id"] if code["phuong_an"] else None)
     pa = ids.get(chon)
@@ -110,8 +111,7 @@ def gop_ta(ta: dict, code: dict | None) -> dict:
         out.update(entry=pa["entry"], sl=pa["sl"], tp=pa["tp"], rr=pa["rr"], phuong_an=pa["id"],
                    phuong_an_loai=pa["loai"])
     else:
-        out.update(entry=None, sl=code.get("moc_ky_thuat"), tp=None, rr=None, phuong_an=None,
-                   vung_cho=code.get("vung_cho"))
+        out.update(entry=None, sl=code.get("moc_ky_thuat"), tp=None, rr=None, phuong_an=None)
     if ai_loi:
         out["tin_hieu"] = f"{code['xu_huong']}, dòng tiền {code['dong_tien']}, VSA: {code['vsa'].get('goi_y')}"
         out["loi_ai"] = ta["loi"]

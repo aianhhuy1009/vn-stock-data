@@ -354,7 +354,7 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
             extra = f" (SL -{chk['sl_pct']}%, R:R 1:{chk['rr']})" if chk else ""
             plan = f"Entry {e('–'.join(str(x) for x in ta['entry']))} | SL {e(ta.get('sl'))} | TP {e(tp)}{extra}"
         else:
-            plan = f"Chưa có điểm mua. Vùng chờ {e(ta.get('vung_cho'))} | Mốc kỹ thuật {e(ta.get('sl'))}"
+            plan = f"Chưa có điểm mua. Vùng chờ {e(ta.get('vung_cho'))} | Mốc kỹ thuật {e(ta.get('moc_ky_thuat') or ta.get('sl'))}"
         lines.append(f"📈 TA: {e(ta.get('xu_huong'))}, dòng tiền {e(ta.get('dong_tien'))}. {plan}")
     if qd and qd.get("trung_dai_han"):
         th = [x["dieu_kien"] for x in qd["trung_dai_han"].get("dieu_kien_thoat", [])][:2]

@@ -550,6 +550,39 @@ def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone(timedelta(hours=7))).isoformat(timespec="seconds")
 
 
+VOL_PHIEN_SAU_SU_KIEN = 20
+
+
+def khoi_luong_su_kien(px, ev, loi: bool) -> dict:
+    """Giá VCI đã điều chỉnh, khối lượng thì KHÔNG. Sau sự kiện làm đổi số cổ phiếu, TB20 khối lượng còn
+    chứa phiên trước sự kiện nên tỷ lệ KL/TB20 bị méo. Trong 20 phiên tính từ ngày sự kiện:
+    vsa_volume_unreliable = True (không dùng khối lượng cho VSA, dòng tiền, bứt phá).
+    Không lấy được lịch sự kiện: None và khoi_luong_dieu_chinh = 'chua_xac_nhan' (không mặc định là ổn)."""
+    if loi or ev is None or px is None or not len(px):
+        return {"vsa_volume_unreliable": None, "khoi_luong_dieu_chinh": "chua_xac_nhan",
+                "su_kien_co_phieu": [], "khoi_luong_ghi_chu": "khối lượng chưa xác nhận điều chỉnh (không lấy được lịch sự kiện)"}
+    tcol = "time" if "time" in px.columns else px.columns[0]
+    ngay_gd = sorted(pd.to_datetime(px[tcol]).dt.strftime("%Y-%m-%d").tolist())
+    cuoi = ngay_gd[-1]
+    gan, unrel = [], False
+    for _, e in ev.iterrows():
+        d = str(e["ngay"])[:10]
+        if d > cuoi:
+            continue
+        n = sum(1 for x in ngay_gd if x >= d)  # số phiên kể từ ngày sự kiện (gồm phiên đó)
+        if n <= 60:
+            gan.append({"ngay": d, "loai": e.get("loai"), "ti_le": e.get("ti_le"), "tieu_de": e.get("tieu_de"),
+                        "so_phien_sau": n})
+        if n <= VOL_PHIEN_SAU_SU_KIEN:
+            unrel = True
+    out = {"vsa_volume_unreliable": unrel, "khoi_luong_dieu_chinh": "chua_dieu_chinh", "su_kien_co_phieu": gan}
+    if unrel:
+        x = min(gan, key=lambda g: g["so_phien_sau"])
+        out["khoi_luong_ghi_chu"] = (f"{x['tieu_de'] or 'sự kiện cổ phiếu'} ngày {x['ngay']} ({x['so_phien_sau']} phiên trước): "
+                                     "khối lượng chưa điều chỉnh, không dùng cho VSA và dòng tiền")
+    return out
+
+
 def _safe_ta(px) -> dict:
     if px is None or len(px) == 0:
         return {"error": "khong co gia"}
@@ -575,6 +608,8 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     }
     if hasattr(be, "cashflow"):
         jobs["cf"] = (be.cashflow, TTL_FUND)
+    if hasattr(be, "events"):
+        jobs["ev"] = (lambda: be.events((end - timedelta(days=120)).isoformat(), end.isoformat()), 6 * 3600)
     if hasattr(be, "labels"):
         jobs["lab"] = (lambda: pd.Series(be.labels()), 7 * 24 * 3600)
     res, errs, got = {}, {}, {}
@@ -598,6 +633,8 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
                                 and bool(pf["is_bank"].iloc[0]))
     fin = financials(res.get("inc"), res.get("bal"), bank, res.get("cf"))
     ta = _safe_ta(res.get("px"))
+    if "error" not in ta:
+        ta.update(khoi_luong_su_kien(res.get("px"), res.get("ev"), "ev" in errs or "ev" not in jobs))
     val = {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))}
 
     def src(keys, ky=None, cong_bo=None, ok=True):

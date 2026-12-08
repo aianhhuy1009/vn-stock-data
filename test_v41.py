@@ -438,5 +438,44 @@ check("vòng 3: BĐS ghi rõ phạm vi chưa gồm tồn kho, người mua trả
 check("vòng 3 gđ2: dòng cuối báo cáo BĐS có ghi chú phạm vi",
       any(x.startswith("🏗") for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fre["pham_vi_chua_gom"]]}})))
 
+# ================================================================ test vòng 4 (08/12)
+print("--- test vòng 4")
+def _clnh(g=20.0, pv=0.0, npl=1.0, llr=243.0):
+    cs = {"npat_ttm_yoy_pct": g, "provision_ttm_yoy_pct": pv}
+    return cham_fa.chat_luong(cs, [], True, set(), {"npl_pct": npl, "llr_pct": llr})
+check("vòng 4: NH lãi tăng nhờ giảm trích lập 40%, LLR 243% -> Yếu (Yếu xét trước Tốt)", _clnh(pv=-40) == "Yếu")
+check("vòng 4: NH NPL 2,8%, LLR 243% -> Yếu", _clnh(npl=2.8) == "Yếu")
+check("vòng 4: NH lãi tăng, không do trích lập, NPL 1%, LLR 243% -> Tốt", _clnh() == "Tốt")
+check("vòng 4: NH lãi tăng, LLR 70% -> Trung bình", _clnh(llr=70) == "Trung bình")
+check("vòng 4: NH thiếu LLR -> Chưa đủ dữ liệu", _clnh(llr=None) == "Chưa đủ dữ liệu")
+check("vòng 4: NH thiếu LLR nhưng NPL 3% -> vẫn Yếu", _clnh(npl=3.0, llr=None) == "Yếu")
+check("vòng 4: NH thiếu tăng trưởng LNST -> Chưa đủ dữ liệu", _clnh(g=None) == "Chưa đủ dữ liệu")
+
+import agents
+fa_g = agents.gop_fa({"co_do": ["CFO/LNST 0,49, dưới ngưỡng 0,5"], "diem_manh": []},
+                     {"diem_bctc": 5, "dinh_gia": "Rẻ", "chat_luong_loi_nhuan": "Trung bình", "co_do_nang": False, "nhom": "x",
+                      "co_do_nang_ly_do": [], "tieu_chi": [{"nhom": "bien_gop", "ten": "Biên gộp co lại", "diem": -1, "so_lieu": "31,02% so với 34,43%"},
+                                                           {"nhom": "hieu_qua", "ten": "ROE cao", "diem": 1, "so_lieu": "ROE 26%"}]})
+check("vòng 4: cờ đỏ chỉ từ Python (tiêu chí bị trừ); ý AI về CFO/LNST sát ngưỡng chuyển sang lưu ý",
+      fa_g["co_do"] == ["Biên gộp co lại: 31,02% so với 34,43%"] and fa_g["luu_y"] == ["CFO/LNST 0,49, dưới ngưỡng 0,5"], fa_g)
+
+# vòng 4: khối lượng chưa điều chỉnh sau sự kiện cổ phiếu
+pxv = pd.DataFrame({"time": pd.bdate_range(end="2026-12-05", periods=80), "close": 10.0, "volume": 1000.0})
+evv = pd.DataFrame([{"ngay": str(pxv["time"].iloc[-10])[:10], "loai": "ISS", "ti_le": 0.2, "tieu_de": "Cổ phiếu thưởng tỉ lệ 20.0%"}])
+kv = _fd.khoi_luong_su_kien(pxv, evv, False)
+check("vòng 4: thưởng cổ phiếu 10 phiên trước -> vsa_volume_unreliable, có ghi chú", kv["vsa_volume_unreliable"] is True
+      and "không dùng cho VSA" in kv["khoi_luong_ghi_chu"] and kv["su_kien_co_phieu"][0]["so_phien_sau"] == 10, kv)
+ev_cu = evv.assign(ngay=str(pxv["time"].iloc[-30])[:10])
+check("vòng 4: sự kiện 30 phiên trước -> khối lượng dùng lại được", _fd.khoi_luong_su_kien(pxv, ev_cu, False)["vsa_volume_unreliable"] is False)
+check("vòng 4: không có sự kiện -> False",
+      _fd.khoi_luong_su_kien(pxv, pd.DataFrame(columns=["ngay", "loai", "ti_le", "tieu_de"]), False)["vsa_volume_unreliable"] is False)
+kx = _fd.khoi_luong_su_kien(pxv, None, True)
+check("vòng 4: không lấy được lịch sự kiện -> 'chua_xac_nhan', không mặc định là ổn",
+      kx["vsa_volume_unreliable"] is None and kx["khoi_luong_dieu_chinh"] == "chua_xac_nhan", kx)
+Dv = contract(hist()); Dv["ta"].update(kv)
+kqv = kiem_soat.kiem_tra(Dv, "2026-12-08")
+check("vòng 4: Agent 0 ghi cảnh báo khối lượng nhưng vẫn phân tích giá kỹ thuật",
+      any(x.startswith("ta.khoi_luong") for x in kqv["canh_bao"]) and kqv["technical_valid"], kqv)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

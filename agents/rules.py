@@ -251,6 +251,19 @@ def _parse_ngay(s) -> date | None:
     return None
 
 
+def vi_mo_khong_tim_kiem(mac: dict) -> dict:
+    """Lượt gọi Vĩ mô không có tìm kiếm thật (429, tắt tìm kiếm, model dự phòng): mọi tin và số liệu
+    là AI tự nêu, không kiểm chứng được. Bỏ hết, giữ câu rủi ro chung; hiển thị Chưa đủ bằng chứng."""
+    return {"tac_dong": "Chưa đủ bằng chứng", "do_tin_cay": "Thấp", "yeu_to": [], "tin_chinh": [],
+            "tin_dn": [], "rui_ro": mac.get("rui_ro") or "", "khong_tim_kiem": True}
+
+
+def _url_bai_viet(url: str) -> bool:
+    """URL phải trỏ tới một trang cụ thể, không phải trang chủ (https://cafef.vn)."""
+    m = re.match(r"https?://[^/]+(/.*)?$", url)
+    return bool(m and m.group(1) and m.group(1).strip("/"))
+
+
 def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
     """Đếm tin hợp lệ (có ngày trong 30 ngày, nguồn, URL). Không đủ bằng chứng thì độ tin cậy Thấp:
     thiếu tin không có nghĩa là Trung tính."""
@@ -267,7 +280,7 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
         d = _parse_ngay(x.get("ngay"))
         url = str(x.get("url", "")).strip().lower().split("?")[0].rstrip("/")
         td = " ".join(re.sub(r"[^\w\s]", " ", str(x.get("tieu_de", "")).lower()).split()[:8])
-        if not (d and 0 <= (t - d).days <= 30 and x.get("nguon") and url.startswith("http")):
+        if not (d and 0 <= (t - d).days <= 30 and x.get("nguon") and _url_bai_viet(url)):
             continue
         if x.get("lien_quan") == "Thấp" or url in seen_url or (td and td in seen_td):
             continue

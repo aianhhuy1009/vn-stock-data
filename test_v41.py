@@ -675,5 +675,20 @@ check("vòng 5: dòng 🚪 do Python in: điều kiện đã xảy ra đứng tr
 check("vòng 5: chữ 'thoát' ở dòng khác cũng bị thay ('dòng tiền thoát' -> 'dòng tiền ra')",
       "hoát" not in rules.sua_cio("📊 X\n• Đóng cửa dưới hỗ trợ 19.6 (kèm dòng tiền thoát/phân phối).", qd5) )
 
+# sau triển khai 08/12: Vĩ mô không tìm kiếm thật thì không giữ tin, số liệu AI tự nêu (BID ra tin bịa, URL trang chủ)
+mac_bia = {"tac_dong": "Thuận lợi", "do_tin_cay": "Trung bình",
+           "yeu_to": [{"bien_so": "Tăng trưởng tín dụng", "so_lieu": "13,5%", "huong": "Hỗ trợ", "tac_dong_den": "NII"}],
+           "tin_chinh": [{"ngay": "2026-11-25", "nguon": "NHNN", "tieu_de": "Tín dụng đạt 13,5%", "url": "https://www.sbv.gov.vn", "lien_quan": "Cao"},
+                         {"ngay": "2026-11-15", "nguon": "CafeF", "tieu_de": "Lãi suất ổn định", "url": "https://cafef.vn/", "lien_quan": "Cao"}],
+           "tin_dn": [], "rui_ro": "Nợ xấu có thể tăng."}
+kv = rules.kiem_vi_mo(mac_bia, "2026-12-08")
+check("sau triển khai: URL trang chủ không tính là tin hợp lệ", kv["so_tin_hop_le"] == 0 and kv["hien_thi"] == "Chưa đủ bằng chứng", kv)
+mac_that = dict(mac_bia, tin_chinh=[dict(x, url=x["url"].rstrip("/") + "/tin-" + str(i) + ".htm") for i, x in enumerate(mac_bia["tin_chinh"])])
+check("sau triển khai: URL bài viết cụ thể vẫn hợp lệ", rules.kiem_vi_mo(mac_that, "2026-12-08")["so_tin_hop_le"] == 2)
+vk = rules.vi_mo_khong_tim_kiem(mac_bia)
+check("sau triển khai: không tìm kiếm thật -> bỏ tin và số liệu, Chưa đủ bằng chứng",
+      vk["tin_chinh"] == [] and vk["yeu_to"] == [] and vk["tac_dong"] == "Chưa đủ bằng chứng"
+      and rules.kiem_vi_mo(vk, "2026-12-08")["hien_thi"] == "Chưa đủ bằng chứng", vk)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

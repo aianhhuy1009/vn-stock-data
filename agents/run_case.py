@@ -125,6 +125,9 @@ def main(argv: list[str]) -> int:
             report(sym, n, inputs[n], res[n], bot.AGENTS[n])
         if which == "all":
             o = {k: (r["json"] if r["ok"] else {"loi": r["error"]}) for k, r in res.items()}
+            if res["macro"]["ok"] and bot.AGENTS["macro"]["google_search"] and not res["macro"].get("tim_kiem"):
+                o["macro"] = agents.rules.vi_mo_khong_tim_kiem(o["macro"])
+                say("Vĩ mô: lượt gọi không có tìm kiếm thật, code bỏ tin và số liệu AI tự nêu")
             fa = agents.gop_fa(o["fa"], fa_code)
             o["ta"] = agents.gop_ta(o["ta"], inputs["ta"].get("code"))
             ta, chk, qd = agents.tong_hop(d, fa, o["macro"], o["ta"], kq, fa_code, today)

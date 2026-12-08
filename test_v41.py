@@ -272,6 +272,13 @@ check("gđ2: cuối báo cáo có mốc BCTC và phiên giá", any("2026Q3" in x
 q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
 ci = _ag.cio_input("ABC", D, {}, {"tac_dong": "Trung tính", "tin_chinh": []}, {}, None, q, kq)
 check("gđ2: CIO nhận 'Chưa đủ bằng chứng' thay vì Trung tính", ci["vi_mo"]["tac_dong"] == "Chưa đủ bằng chứng", ci["vi_mo"])
+# 11. Biên gộp: 31,04% so với 31,00% (nhiễu làm tròn) không làm đổi kết quả
+def _gm(gm):
+    d = {"sector_type": "x", "icb": {"level1": "Công nghệ"}, "fa": {"chi_so": {"gm_pct_4q": gm}, "ratios": {}}}
+    return [t["ten"] for t in cham_fa.cham(d, {})["tieu_chi"]]
+check("biên: biên gộp 34,01 -> 31,04 -> 31,00 và 34,0 -> 31,0 -> 31,0 cho cùng kết quả",
+      _gm([31.0, 31.04, 34.01]) == _gm([31.0, 31.0, 34.0]) == ["Biên gộp co 2 quý"])
+check("biên: biên gộp dao động dưới 1 điểm % -> không cộng trừ", _gm([31.5, 31.0, 31.2]) == [])
 
 # ---- giai đoạn 3: dòng tiền trước 15h, VSA do Python, AI chọn id
 print("--- test biên gđ3")

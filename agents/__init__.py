@@ -88,12 +88,18 @@ def gop_fa(fa: dict, fa_code: dict | None) -> dict:
     out["nganh"] = out.get("nganh") or fa_code["nhom"]
     out["tieu_chi"] = fa_code["tieu_chi"]
     out["dinh_gia_so_lieu"] = fa_code.get("dinh_gia_so_lieu")
-    # Vòng 4: "Cờ đỏ" trong báo cáo CHỈ lấy từ Python: cờ đỏ nặng và tiêu chí bị trừ điểm.
-    # Ý AI tự nêu (ví dụ CFO/LNST 4 quý sát ngưỡng nhưng 8 quý vẫn ổn) chuyển sang luu_y, không gọi là cờ đỏ.
-    tru = [f"{t['ten']}: {t['so_lieu']}" for t in fa_code["tieu_chi"] if (t.get("diem") or 0) < 0]
+    # Vòng 5: tách 3 khái niệm (Python), báo cáo in riêng:
+    #   co_do (= cờ đỏ nặng): chỉ điều kiện giới hạn điểm/phủ quyết (lỗ quý, LNST giảm mạnh, nợ tăng mạnh...);
+    #   tieu_chi_bi_tru: tiêu chí FA bị trừ điểm (ví dụ biên gộp co lại), không phải cờ đỏ nặng;
+    #   luu_y_sat_nguong: chỉ tiêu sát ngưỡng, không cộng không trừ (ví dụ LNST TTM 14,8% / ngưỡng 15%).
+    # Ý AI FA tự nêu chuyển sang luu_y, không gọi là cờ đỏ.
     if out.get("co_do"):
         out["luu_y"] = list(out["co_do"])
-    out["co_do"] = list(dict.fromkeys(list(fa_code["co_do_nang_ly_do"]) + tru))[:3]
+    out["co_do"] = list(fa_code["co_do_nang_ly_do"])[:3]
+    out["tieu_chi_bi_tru"] = [f"{t['ten']}: {t['so_lieu']}" for t in fa_code["tieu_chi"] if (t.get("diem") or 0) < 0]
+    out["luu_y_sat_nguong"] = [f"{x['chi_tieu']} {x['gia_tri']:g} / ngưỡng {x['nguong']:g}"
+                               for x in fa_code.get("sat_nguong") or []]
+    out["dinh_gia_quy_tac"] = fa_code.get("dinh_gia_quy_tac")
     if "loi" in fa:
         out["loi_ai"] = fa["loi"]  # AI lỗi nhưng điểm vẫn có vì Python chấm
     return out

@@ -109,9 +109,11 @@ class VCIBackend:
             co_phieu = code == "ISS" or (e.get("category") == "DIVIDEND" and "cổ phiếu" in title.lower()
                                          and "tiền" not in title.lower())
             ngay = e.get("exrightDate") or e.get("listingDate")
+            nguon = "ngày không hưởng quyền" if e.get("exrightDate") else "ngày niêm yết bổ sung (thay thế)"
             if co_phieu and ngay:
-                rows.append({"ngay": str(ngay)[:10], "loai": code, "ti_le": e.get("exerciseRatio"), "tieu_de": title})
-        return pd.DataFrame(rows, columns=["ngay", "loai", "ti_le", "tieu_de"])
+                rows.append({"ngay": str(ngay)[:10], "loai": code, "ti_le": e.get("exerciseRatio"), "tieu_de": title,
+                             "nguon_ngay": nguon})
+        return pd.DataFrame(rows, columns=["ngay", "loai", "ti_le", "tieu_de", "nguon_ngay"])
 
     # --- hồ sơ -------------------------------------------------------------
     def profile(self) -> pd.DataFrame:

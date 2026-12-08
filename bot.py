@@ -347,7 +347,10 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
     if fa.get("diem_bctc") is not None:
         lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
     if "loi" not in mac:
-        lines.append(f"🌏 Vĩ mô: {e(mac.get('tac_dong'))}. {e(lst(mac.get('yeu_to')))}")
+        tac = mac.get("tac_dong")
+        if mac.get("do_tin_cay") == "Thấp" or tac not in ("Thuận lợi", "Trung tính", "Bất lợi"):
+            tac = "Chưa đủ bằng chứng"
+        lines.append(f"🌏 Vĩ mô: {e(tac)}. {e(lst(mac.get('yeu_to')))}")
     if ta.get("xu_huong"):
         if isinstance(ta.get("entry"), list):
             tp = "/".join(str(x) for x in ta.get("tp") or ["?"])

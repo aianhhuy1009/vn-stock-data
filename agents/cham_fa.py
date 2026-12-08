@@ -8,7 +8,8 @@ cham(d, kq) -> {
   dinh_gia: Rẻ|Hợp lý|Đắt|Chưa đủ dữ liệu, dinh_gia_so_lieu,
   co_do_nang (bool), co_do_nang_ly_do[]
 }
-Luật: bắt đầu 5 điểm, mỗi NHÓM tiêu chí cộng hoặc trừ tối đa 1 điểm (một rủi ro chỉ trừ một lần).
+Luật: bắt đầu 5 điểm, mỗi NHÓM tiêu chí cộng hoặc trừ RÒNG tối đa 1 điểm (một rủi ro chỉ tính một lần;
+NPL và bao phủ nợ xấu cùng một nhóm). Thiếu từ 2 nhóm cốt lõi: du_du_lieu=False, không dùng điểm để kết luận.
 Cờ đỏ nặng: điểm tối đa 6. Ngưỡng chép từ prompt v4 anh đã duyệt.
 """
 from __future__ import annotations
@@ -38,6 +39,13 @@ def nhom_nganh(d: dict) -> str:
     return "Sản xuất" if icb else "Khác"
 
 
+SAT_NGUONG = {"%": 1.5, "x": 0.1}   # cách ngưỡng trong khoảng này: ghi "sát ngưỡng", không đổi điểm
+# Nhóm cốt lõi: thiếu từ 2 nhóm trở lên thì chưa đủ dữ liệu để kết luận trung-dài hạn
+NHOM_COT_LOI = {"bank": ("tang_truong", "chat_luong_tai_san", "hieu_qua"),
+                "khac": ("tang_truong", "hieu_qua", "dong_tien", "don_bay")}
+THIEU_TOI_DA = 1
+
+
 def cham(d: dict, kq: dict | None = None) -> dict:
     kq = kq or {}
     kc = set(kq.get("khong_cham") or [])
@@ -49,9 +57,18 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     bank = nhom == "Ngân hàng"
     tc: list[dict] = []
     khong: list[str] = []
+    co_dl: set[str] = set()     # nhóm có dữ liệu (đã xét, kể cả khi không cộng trừ)
+    sat: list[dict] = []
 
-    def add(ten, diem, so_lieu):
-        tc.append({"ten": ten, "diem": diem, "so_lieu": so_lieu})
+    def add(nh, ten, diem, so_lieu):
+        tc.append({"nhom": nh, "ten": ten, "diem": diem, "so_lieu": so_lieu})
+
+    def xet(nh, ten, gia_tri, *nguong, dv="%"):
+        """Ghi nhận nhóm có dữ liệu; nếu giá trị sát một ngưỡng thì ghi lại cả số thật và ngưỡng."""
+        co_dl.add(nh)
+        for ng in nguong:
+            if gia_tri is not None and abs(gia_tri - ng) <= SAT_NGUONG[dv]:
+                sat.append({"chi_tieu": ten, "gia_tri": gia_tri, "nguong": ng})
 
     npat_g = _n(cs.get("npat_ttm_yoy_pct")) if "tang_truong_ttm" not in kc else None
     rev_g = _n(cs.get("rev_ttm_yoy_pct")) if "tang_truong_ttm" not in kc else None
@@ -63,81 +80,103 @@ def cham(d: dict, kq: dict | None = None) -> dict:
 
     # ---------------------------------------------------------------- tiêu chí theo ngành
     if bank:
+        # Chất lượng tài sản: NPL và bao phủ là MỘT nhóm (cùng một rủi ro nợ xấu)
         npl, llr, cir = _n(r.get("npl_pct")), _n(r.get("llr_pct")), _n(r.get("cir_pct") or v.get("cir_pct"))
-        if npl is None:
+        if npl is None and llr is None:
             khong.append("nợ xấu")
-        elif npl < 1.5:
-            add("Nợ xấu thấp", +1, f"NPL {npl:g}%")
-        elif npl > 2.5:
-            add("Nợ xấu cao", -1, f"NPL {npl:g}%")
-        if llr is None:
-            khong.append("bao phủ nợ xấu")
-        elif llr > 100:
-            add("Bao phủ nợ xấu tốt", +1, f"LLR {llr:.0f}%")
-        elif llr < 80:
-            add("Bao phủ nợ xấu mỏng", -1, f"LLR {llr:.0f}%")
-        if cir is not None and abs(cir) < 35:
-            add("Chi phí hoạt động thấp", +1, f"CIR {abs(cir):.0f}%")
-        if roe is None:
+        else:
+            xet("chat_luong_tai_san", "NPL", npl, 1.5, 2.5)
+            xet("chat_luong_tai_san", "LLR", llr, 80, 100)
+            if npl is not None and npl < 1.5:
+                add("chat_luong_tai_san", "Nợ xấu thấp", +1, f"NPL {npl:g}%")
+            elif npl is not None and npl > 2.5:
+                add("chat_luong_tai_san", "Nợ xấu cao", -1, f"NPL {npl:g}%")
+            if llr is not None and llr > 100:
+                add("chat_luong_tai_san", "Bao phủ nợ xấu tốt", +1, f"LLR {llr:.0f}%")
+            elif llr is not None and llr < 80:
+                add("chat_luong_tai_san", "Bao phủ nợ xấu mỏng", -1, f"LLR {llr:.0f}%")
+        # Hiệu quả: ROE và CIR là một nhóm
+        if roe is None and cir is None:
             khong.append("ROE")
-        elif roe > 15:
-            add("ROE cao", +1, f"ROE {roe:.1f}%")
-        elif roe < 10:
-            add("ROE thấp", -1, f"ROE {roe:.1f}%")
+        else:
+            xet("hieu_qua", "ROE", roe, 10, 15)
+            if cir is not None and abs(cir) < 35:
+                add("hieu_qua", "Chi phí hoạt động thấp", +1, f"CIR {abs(cir):.0f}%")
+            if roe is not None and roe > 15:
+                add("hieu_qua", "ROE cao", +1, f"ROE {roe:.1f}%")
+            elif roe is not None and roe < 10:
+                add("hieu_qua", "ROE thấp", -1, f"ROE {roe:.1f}%")
+        # Tăng trưởng: lãi nhờ giảm trích lập thì chỉ trừ, không cộng phần tăng trưởng đó
         if giam_trich_lap(cs, kc):
-            add("Lãi tăng nhờ giảm trích lập", -1,
+            co_dl.add("tang_truong")
+            add("tang_truong", "Lãi tăng nhờ giảm trích lập", -1,
                 f"dự phòng 4 quý {cs['provision_ttm_yoy_pct']:+.0f}%, LNST 4 quý {cs['npat_ttm_yoy_pct']:+.0f}%")
         elif len(ny) >= 2 and None not in ny[:2]:
+            co_dl.add("tang_truong")
             if ny[0] > 0 and ny[1] > 0:
-                add("LNST tăng 2 quý liền", +1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
+                add("tang_truong", "LNST tăng 2 quý liền", +1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
             elif ny[0] < 0 and ny[1] < 0:
-                add("LNST giảm 2 quý liền", -1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
+                add("tang_truong", "LNST giảm 2 quý liền", -1, f"{ny[1]:+.0f}%, {ny[0]:+.0f}% YoY")
         else:
             khong.append("tăng trưởng LNST")
     else:
-        if nhom in ("Bất động sản", "Xây dựng"):
-            if npat_g is None:
-                khong.append("tăng trưởng LNST TTM")
-            elif npat_g > 0:
-                add("LNST 4 quý tăng", +1, f"TTM {npat_g:+.0f}%")
+        if npat_g is None:
+            khong.append("tăng trưởng LNST TTM")
+        elif nhom in ("Bất động sản", "Xây dựng"):
+            xet("tang_truong", "LNST TTM", npat_g, 0)
+            if npat_g > 0:
+                add("tang_truong", "LNST 4 quý tăng", +1, f"TTM {npat_g:+.1f}%")
             if len(ry) >= 2 and None not in ry[:2] and ry[0] < -30 and ry[1] < -30:
-                add("Doanh thu giảm sâu 2 quý", -1, f"{ry[1]:+.0f}%, {ry[0]:+.0f}% YoY")
+                add("tang_truong", "Doanh thu giảm sâu 2 quý", -1, f"{ry[1]:+.0f}%, {ry[0]:+.0f}% YoY")
         else:
-            if npat_g is None:
-                khong.append("tăng trưởng LNST TTM")
-            elif npat_g > 15:
-                add("LNST 4 quý tăng mạnh", +1, f"TTM {npat_g:+.0f}%")
+            xet("tang_truong", "LNST TTM", npat_g, 15, -15)
+            if npat_g > 15:
+                add("tang_truong", "LNST 4 quý tăng mạnh", +1, f"TTM {npat_g:+.1f}%")
             elif rev_g is not None and rev_g > 0 and npat_g < 0:
-                add("Doanh thu tăng nhưng LNST giảm", -1, f"doanh thu {rev_g:+.0f}%, LNST {npat_g:+.0f}% (TTM)")
+                add("tang_truong", "Doanh thu tăng nhưng LNST giảm", -1,
+                    f"doanh thu {rev_g:+.1f}%, LNST {npat_g:+.1f}% (TTM)")
             elif npat_g < -15:
-                add("LNST 4 quý giảm", -1, f"TTM {npat_g:+.0f}%")
+                add("tang_truong", "LNST 4 quý giảm", -1, f"TTM {npat_g:+.1f}%")
+        if nhom not in ("Bất động sản", "Xây dựng"):
             gm = [_n(x) for x in (cs.get("gm_pct_4q") or [])[:3]]
             if len(gm) == 3 and None not in gm:
+                co_dl.add("bien_gop")
                 if gm[0] > gm[1] > gm[2]:
-                    add("Biên gộp mở rộng 2 quý", +1, f"{gm[2]:g}% thành {gm[0]:g}%")
+                    add("bien_gop", "Biên gộp mở rộng 2 quý", +1, f"{gm[2]:g}% thành {gm[0]:g}%")
                 elif gm[0] < gm[1] < gm[2] and gm[2] - gm[0] >= 1:
-                    add("Biên gộp co 2 quý", -1, f"{gm[2]:g}% thành {gm[0]:g}%")
+                    add("bien_gop", "Biên gộp co 2 quý", -1, f"{gm[2]:g}% thành {gm[0]:g}%")
             if roe is None:
                 khong.append("ROE")
-            elif roe > 15:
-                add("ROE cao", +1, f"ROE {roe:.1f}%")
+            else:
+                xet("hieu_qua", "ROE", roe, 15)
+                if roe > 15:
+                    add("hieu_qua", "ROE cao", +1, f"ROE {roe:.1f}%")
+        else:
+            if roe is None:
+                khong.append("ROE")
+            else:
+                co_dl.add("hieu_qua")
         # đòn bẩy
         dv = _n(cs.get("no_vay_vcsh")) if "no_vay" not in kc else None
         if dv is None:
             khong.append("nợ vay/VCSH")
-        elif dv > 1.5:
-            add("Đòn bẩy cao", -1, f"nợ vay/VCSH {dv:.2f}")
-        elif dv < 0.8 and nhom in ("Bất động sản", "Xây dựng"):
-            add("Đòn bẩy thấp", +1, f"nợ vay/VCSH {dv:.2f}")
-        # dòng tiền: một nhóm, không kết luận từ một quý
+        else:
+            xet("don_bay", "Nợ vay/VCSH", dv, 1.5, dv="x")
+            if dv > 1.5:
+                add("don_bay", "Đòn bẩy cao", -1, f"nợ vay/VCSH {dv:.2f}")
+            elif dv < 0.8 and nhom in ("Bất động sản", "Xây dựng"):
+                add("don_bay", "Đòn bẩy thấp", +1, f"nợ vay/VCSH {dv:.2f}")
+        # dòng tiền: một nhóm, không kết luận từ một quý; thiếu số 8 quý thì KHÔNG trừ điểm
         cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy"))
         if "dong_tien" in kc or cr is None:
             khong.append("dòng tiền")
-        elif cr > 1:
-            add("Dòng tiền kinh doanh tốt", +1, f"CFO/LNST {cr:.2f}")
-        elif (am or 0) >= 2 or (cr < 0.5 and (cr8 is None or cr8 < 0.5)):
-            add("Dòng tiền yếu", -1, f"CFO/LNST {cr:.2f} (8 quý {cr8 if cr8 is not None else '?'})"
-                + (f", âm {am:.0f} quý liền" if am and am >= 2 else ""))
+        else:
+            xet("dong_tien", "CFO/LNST", cr, 0.5, 1, dv="x")
+            if cr > 1:
+                add("dong_tien", "Dòng tiền kinh doanh tốt", +1, f"CFO/LNST {cr:.2f}")
+            elif (am or 0) >= 2 or (cr < 0.5 and cr8 is not None and cr8 < 0.5):
+                add("dong_tien", "Dòng tiền yếu", -1, f"CFO/LNST {cr:.2f} (8 quý {cr8 if cr8 is not None else 'chưa đủ'})"
+                    + (f", âm {am:.0f} quý liền" if am and am >= 2 else ""))
 
     # ---------------------------------------------------------------- cờ đỏ nặng
     nang: list[str] = []
@@ -155,18 +194,29 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     if vcsh is not None and vcsh <= 0:
         nang.append("vốn chủ sở hữu âm")
 
-    diem = DIEM_GOC + sum(t["diem"] for t in tc)
+    # Mỗi nhóm cộng trừ ròng tối đa 1 điểm
+    rong: dict[str, int] = {}
+    for t in tc:
+        rong[t["nhom"]] = rong.get(t["nhom"], 0) + t["diem"]
+    rong = {k: max(-1, min(1, x)) for k, x in rong.items()}
+    diem = DIEM_GOC + sum(rong.values())
     diem = max(1.0, min(10.0, diem))
     if nang:
         diem = min(diem, TRAN_CO_DO)
     diem = int(diem) if float(diem).is_integer() else diem  # in "6/10" thay vì "6.0/10"
 
-    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "khong_cham": khong,
+    cot_loi = NHOM_COT_LOI["bank" if bank else "khac"]
+    thieu_nhom = [x for x in cot_loi if x not in co_dl]
+    du = len(thieu_nhom) <= THIEU_TOI_DA
+
+    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "diem_nhom": rong, "khong_cham": khong,
+            "du_du_lieu": du, "nhom_thieu": thieu_nhom, "sat_nguong": sat,
             "chat_luong_loi_nhuan": chat_luong(cs, bt, bank, kc, r),
             **dinh_gia(d, kq, npat_g),
             "co_do_nang": bool(nang), "co_do_nang_ly_do": nang,
             "npat_ttm_yoy_pct": npat_g,
-            "npat_ttm_yoy_pct_ky_truoc": _n(cs.get("npat_ttm_yoy_pct_ky_truoc")) if "tang_truong_ttm" not in kc else None}
+            "npat_ttm_yoy_pct_ky_truoc": _n(cs.get("npat_ttm_yoy_pct_ky_truoc")) if "tang_truong_ttm" not in kc else None,
+            "npat_yoy_q_chi_tiet": cs.get("npat_yoy_q_chi_tiet") or []}
 
 
 def giam_trich_lap(cs: dict, kc: set) -> bool:
@@ -190,7 +240,7 @@ def chat_luong(cs: dict, bt: list, bank: bool, kc: set, r: dict) -> str:
     cr, cr8, am = _n(cs.get("cfo_to_npat")), _n(cs.get("cfo_to_npat_8q")), _n(cs.get("cfo_am_lien_quy")) or 0
     if g is None or cr is None or "dong_tien" in kc:
         return "Chưa đủ dữ liệu"
-    if am >= 3 or (cr < 0 and (cr8 is None or cr8 < 0.3)) or \
+    if am >= 3 or (cr < 0 and cr8 is not None and cr8 < 0.3) or \
             "LNST tăng đột biến khi doanh thu không tăng tương ứng" in loai:
         return "Yếu"
     gm = [x for x in (_n(v) for v in (cs.get("gm_pct_4q") or [])) if x is not None]

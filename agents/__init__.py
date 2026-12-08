@@ -151,6 +151,12 @@ def tong_hop(d: dict, fa: dict, mac: dict, ta: dict, kq: dict | None = None,
 def cio_input(sym: str, d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None,
               qd: dict | None = None, kq: dict | None = None) -> dict:
     fa = {k: v for k, v in fa.items() if k not in ("tieu_chi",)}  # bớt token: CIO không cần từng tiêu chí
+    vmk = (qd or {}).get("vi_mo_kiem_tra") or {}
+    if vmk.get("hien_thi") == "Chưa đủ bằng chứng" and "loi" not in mac:
+        # thiếu bằng chứng: CIO phải viết "Chưa đủ bằng chứng", không viết Trung tính
+        mac = {**mac, "tac_dong": "Chưa đủ bằng chứng"}
+    if vmk.get("rui_ro_dn_chua_xac_nhan"):
+        mac = {**mac, "tin_dn_chua_xac_nhan": vmk["rui_ro_dn_chua_xac_nhan"]}
     qd = {k: v for k, v in (qd or {}).items() if k not in ("vi_mo_kiem_tra", "nguoi_dang_giu")} or None
     return {"ma": sym, "ten": d.get("name"), "san": d.get("exchange"), "gia": d.get("price"),
             "data_quality": _dq(kq), "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk}

@@ -132,16 +132,18 @@ check("FA tốt + giá giảm: ngắn hạn QUAN SÁT, dài hạn vẫn TÍCH L�
 q = qd(vm="Bất lợi")
 check("vĩ mô Bất lợi: dài hạn THEO DÕI", q["trung_dai_han"]["hanh_dong"] == "THEO DÕI", q["trung_dai_han"])
 q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao",
-            "tin_dn": [{"ngay": "2026-12-01", "loai": "Kiểm toán ngoại trừ", "tieu_de": "x"}]})
-check("tin kiểm toán ngoại trừ: ngắn hạn tối đa QUAN SÁT, dài hạn THEO DÕI",
+            "tin_dn": [{"ngay": "2026-12-01", "loai": "Kiểm toán ngoại trừ", "tieu_de": "x",
+                        "muc_do": "Nghiêm trọng", "co_so": "BCTC kiểm toán", "nguon_xac_nhan": "https://hsx.vn/x"}]})
+check("tin kiểm toán ngoại trừ đã xác nhận: ngắn hạn tối đa QUAN SÁT, dài hạn THEO DÕI",
       q["ngan_han"]["hanh_dong"] == "QUAN SÁT" and q["trung_dai_han"]["hanh_dong"] == "THEO DÕI", q)
 q = qd(mac={"tac_dong": "Thuận lợi", "tin_chinh": []})
 check("thiếu tin: độ tin cậy Thấp", q["vi_mo_kiem_tra"]["do_tin_cay"] == "Thấp", q["vi_mo_kiem_tra"])
 Hdown = hist(g=0.95)  # LNST giảm đều
 q = qd(H=Hdown)
-dk = [x for x in q["trung_dai_han"]["dieu_kien_thoat"] if x["dieu_kien"].startswith("LNST 4 quý giảm")]
-check("LNST TTM giảm 2 kỳ liền -> điều kiện thoát đã xảy ra, dài hạn không TÍCH LŨY",
-      dk and dk[0]["da_xay_ra"] and q["trung_dai_han"]["hanh_dong"] != "TÍCH LŨY", q["trung_dai_han"])
+dk = [x for x in q["trung_dai_han"]["dieu_kien_thoat"] if x["dieu_kien"].startswith("LNST quý")]
+check("LNST quý giảm so với cùng quý 2 quý liền -> điều kiện thoát đã xảy ra, ghi rõ kỳ và số",
+      dk and dk[0]["da_xay_ra"] and "2026Q3" in dk[0]["so_lieu"] and "2026Q2" in dk[0]["so_lieu"]
+      and q["trung_dai_han"]["hanh_dong"] != "TÍCH LŨY", q["trung_dai_han"])
 check("có dòng cố định cho người đang nắm giữ", "giá vốn" in q["nguoi_dang_giu"])
 
 # ---- Engine kỹ thuật (giai đoạn 3)
@@ -173,6 +175,103 @@ check("AI chọn A2 -> giá lấy từ Python, bỏ giá AI tự viết", t["ent
 t = agents.gop_ta({"loi": "timeout"}, code)
 check("AI lỗi -> Python dùng phương án R:R cao nhất", t["phuong_an"] == "A2" and "tin_hieu" in t, t)
 check("xu hướng Giảm -> không lập phương án", ta_engine.phuong_an({**KT, "close": 95, "ema9": 96}) == [])
+
+
+# ================================================================ bộ test biên của anh (08/12)
+print("--- test biên")
+# 1. Quý thiếu ở giữa: không ra TTM sai
+Hgap = [h for h in H if h["p"] != "2026Q1"]
+cg = fm.tong_hop(Hgap)
+check("biên: thiếu quý giữa -> không TTM, không CAGR, liệt kê quý thiếu",
+      "npat_ttm" not in cg and "npat_cagr_3y_pct" not in cg and cg.get("quy_thieu") == ["2026Q1"]
+      and "npat_ttm" in cg.get("khong_tinh", []), cg)
+check("biên: YoY quý tra theo mã kỳ, không theo vị trí",
+      cg["npat_yoy_q"][0] is not None and abs(cg["npat_yoy_q"][0] - (1.04 ** 4 - 1) * 100) < 0.1, cg["npat_yoy_q"])
+kqg = kiem_soat.kiem_tra(contract(Hgap), "2026-12-08")
+check("biên: Agent 0 nêu quý hở và không chấm tăng trưởng TTM",
+      "tang_truong_ttm" in kqg["khong_cham"] and any("2026Q1" in x for x in kqg["canh_bao"]), kqg)
+Hdup = [H[0], dict(H[0])] + H[1:]
+check("biên: quý trùng -> không cộng hai lần", abs(fm.tong_hop(Hdup)["npat_ttm"] - cs["npat_ttm"]) < 1)
+# 2. Thiếu CFO 8 quý: không tự trừ điểm
+H8 = hist(n=6, cfo=0.4)
+c8 = fm.tong_hop(H8)
+D8 = contract(H8); D8["fa"]["chi_so"] = c8
+f8 = cham_fa.cham(D8, kiem_soat.kiem_tra(D8, "2026-12-08"))
+check("biên: CFO/LNST 4 quý 0,4 nhưng thiếu 8 quý -> không trừ dòng tiền, không Yếu",
+      "cfo_to_npat_8q" not in c8 and not any(t["nhom"] == "dong_tien" for t in f8["tieu_chi"])
+      and f8["chat_luong_loi_nhuan"] != "Yếu", f8)
+# 3. Thiếu nhiều tiêu chí: không kết luận từ điểm gốc 5
+Dm = contract([{k: v for k, v in h.items() if k not in ("cfo", "debt")} for h in H[:6]])
+Dm["fa"]["ratios"] = {"pe": 10}
+kqm = kiem_soat.kiem_tra(Dm, "2026-12-08"); fm_ = cham_fa.cham(Dm, kqm)
+qm = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"},
+                      {"xu_huong": "Tăng", "dong_tien": "Vào", "rsi": 55}, OK, Dm["ta"], kqm, fm_, "2026-12-08")
+check("biên: thiếu nhiều nhóm FA -> dài hạn CHƯA ĐỦ DỮ LIỆU, ngắn hạn tối đa QUAN SÁT",
+      not fm_["du_du_lieu"] and qm["trung_dai_han"]["hanh_dong"] == "CHƯA ĐỦ DỮ LIỆU"
+      and qm["ngan_han"]["hanh_dong"] == "QUAN SÁT", (fm_, qm))
+# 4. Ngân hàng lãi tăng nhờ giảm trích lập: không cộng rồi trừ cùng một việc; NPL và LLR một nhóm
+Db2 = contract(B); Db2["sector_type"] = "bank"
+Db2["fa"]["ratios"].update(npl_pct=1.0, llr_pct=150, pb=1.5, roe=18); Db2["fa"]["chi_so"] = fm.tong_hop(B, True)
+Db2["valuation"] = {"pb_5y_avg": 2.0, "pb_5y_n": 20}
+f2 = cham_fa.cham(Db2, kiem_soat.kiem_tra(Db2, "2026-12-08"))
+tt = [t for t in f2["tieu_chi"] if t["nhom"] == "tang_truong"]
+check("biên: giảm trích lập -> nhóm tăng trưởng chỉ -1, không có +1 tăng LNST",
+      [t["diem"] for t in tt] == [-1], tt)
+check("biên: NPL thấp + LLR cao chỉ cộng ròng 1 điểm", f2["diem_nhom"]["chat_luong_tai_san"] == 1, f2["diem_nhom"])
+# 5. Tin DN chưa xác nhận: không phủ quyết cứng
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao",
+            "tin_dn": [{"ngay": "2026-12-01", "loai": "Vi phạm pháp lý", "tieu_de": "tin đồn", "muc_do": "Đáng chú ý"}]})
+check("biên: tin DN chưa xác nhận -> chỉ cảnh báo, vẫn MUA, dài hạn TÍCH LŨY",
+      q["ngan_han"]["hanh_dong"] == "MUA CHUẨN VỊ THẾ" and q["trung_dai_han"]["hanh_dong"] == "TÍCH LŨY"
+      and q["vi_mo_kiem_tra"]["rui_ro_dn_chua_xac_nhan"], q)
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao",
+            "tin_dn": [{"ngay": "2026-12-01", "loai": "Vi phạm pháp lý", "tieu_de": "x", "muc_do": "Nghiêm trọng"}]})
+check("biên: tin nghiêm trọng nhưng không có URL xác nhận -> không phủ quyết",
+      q["ngan_han"]["hanh_dong"] == "MUA CHUẨN VỊ THẾ", q["ngan_han"])
+# 6. RSI trên 75: chỉ QUAN SÁT, không hạ nhiều lần
+q = qd(rsi=80)
+check("biên: RSI 80 -> QUAN SÁT đúng một lần", q["ngan_han"]["hanh_dong"] == "QUAN SÁT"
+      and sum("RSI" in x for x in q["ngan_han"]["ly_do"]) == 1, q["ngan_han"])
+# 7. Vĩ mô không có bằng chứng
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
+check("biên: vĩ mô không bằng chứng -> hiển thị 'Chưa đủ bằng chứng'",
+      q["vi_mo_kiem_tra"]["hien_thi"] == "Chưa đủ bằng chứng", q["vi_mo_kiem_tra"])
+# 8. Giá cũ hơn 5 phiên: Cảnh báo, không có tín hiệu mua
+Dold = contract(H); kqo = kiem_soat.kiem_tra(Dold, "2026-12-30")
+qo = rules.quyet_dinh({}, {"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao"},
+                      {"xu_huong": "Tăng", "dong_tien": "Vào", "rsi": 55}, OK, Dold["ta"], kqo,
+                      cham_fa.cham(Dold, kqo), "2026-12-30")
+check("biên: giá cũ hơn 5 phiên -> Cảnh báo, ngắn hạn QUAN SÁT",
+      kqo["data_quality"] == "Cảnh báo" and kqo["gia_cu"] and qo["ngan_han"]["hanh_dong"] == "QUAN SÁT", qo["ngan_han"])
+# 9. Độ nhạy ngưỡng: 14,8% không cộng điểm nhưng được ghi sát ngưỡng; giữ số chưa làm tròn
+Ds = contract(H); Ds["fa"]["chi_so"] = dict(cs, npat_ttm_yoy_pct=14.8)
+fs = cham_fa.cham(Ds, kiem_soat.kiem_tra(Ds, "2026-12-08"))
+check("biên: LNST TTM 14,8% (ngưỡng 15%) -> không +1, ghi sát ngưỡng kèm số thật",
+      not any(t["nhom"] == "tang_truong" for t in fs["tieu_chi"])
+      and {"chi_tieu": "LNST TTM", "gia_tri": 14.8, "nguong": 15} in fs["sat_nguong"], fs)
+Ds["fa"]["chi_so"] = dict(cs, npat_ttm_yoy_pct=15.2)
+fs2 = cham_fa.cham(Ds, kiem_soat.kiem_tra(Ds, "2026-12-08"))
+check("biên: 15,2% -> +1 và vẫn ghi sát ngưỡng", any(t["nhom"] == "tang_truong" for t in fs2["tieu_chi"])
+      and fs2["sat_nguong"], fs2)
+check("biên: tỷ lệ giữ 2 chữ số thập phân", fm._r(14.849) == 14.85)
+# 10. Lũy kế hở quý: không trừ bừa
+rows3 = [r for r in rows if not (r["yearReport"] == 2025 and r["lengthReport"] == 2)]
+rows3 += [{**r, "yearReport": 2023} for r in rows if r["yearReport"] == 2024]
+years3 = years + [{**years[0], "yearReport": 2023}]
+l3, d3 = loai_so_lieu(pd.DataFrame(rows3), pd.DataFrame(years3))
+v3 = d3[d3.yearReport == 2025].sort_values("lengthReport")["isa1"].tolist()
+check("biên: số lũy kế thiếu Q2 -> Q3 để trống, không lấy Q3 trừ Q1", l3 == "luy_ke" and pd.isna(v3[1]), (l3, v3))
+src = pd.DataFrame(rows); before = src.copy(); loai_so_lieu(src, pd.DataFrame(years))
+check("biên: không ghi đè số gốc", src.equals(before))
+
+# ---- giai đoạn 2: mốc dữ liệu cuối báo cáo, vĩ mô thiếu bằng chứng tới CIO
+import agents as _ag
+kqm2 = dict(kq, moc_du_lieu={"bctc_ky": "2026Q3", "bctc_cong_bo": "2026-10-28", "phien_gia": "2026-12-07"})
+dc = rules.dong_cuoi(qd(), kqm2)
+check("gđ2: cuối báo cáo có mốc BCTC và phiên giá", any("2026Q3" in x and "2026-12-07" in x for x in dc), dc)
+q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": []})
+ci = _ag.cio_input("ABC", D, {}, {"tac_dong": "Trung tính", "tin_chinh": []}, {}, None, q, kq)
+check("gđ2: CIO nhận 'Chưa đủ bằng chứng' thay vì Trung tính", ci["vi_mo"]["tac_dong"] == "Chưa đủ bằng chứng", ci["vi_mo"])
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

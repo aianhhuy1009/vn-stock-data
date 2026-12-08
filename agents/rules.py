@@ -155,7 +155,9 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None) -> str:
     3) dòng "Cờ đỏ" chỉ in cờ đỏ Python (cờ đỏ nặng, tiêu chí bị trừ điểm); không có thì "Không có"."""
     import html
     import re as _re
-    lines = ep_khuyen_nghi(text, qd).splitlines()
+    # dòng người nắm giữ, mức lỗ, miễn trừ do code tự thêm (dong_cuoi): bỏ bản AI tự viết để không lặp
+    lines = [l for l in ep_khuyen_nghi(text, qd).splitlines()
+             if not any(k in l.lower() for k in ("người đang nắm giữ", "miễn trừ", "khuyến nghị đầu tư"))]
     for i, l in enumerate(lines):
         if l.lstrip().startswith("🚪") or "thoát dài hạn" in l.lower():
             l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)

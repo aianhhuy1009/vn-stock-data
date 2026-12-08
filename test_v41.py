@@ -597,6 +597,8 @@ KTv = {**KT, "vol_ratio": 2, "chg_1d_pct": 3, "high_20d": 101, "vsa_volume_unrel
 check("vòng 4: 20 phiên sau sự kiện cổ phiếu -> dòng tiền Chưa xác nhận, không lập bứt phá, vẫn có xu hướng",
       ta_engine.dong_tien(KTv) == "Chưa xác nhận" and not any(p["id"].startswith("B") for p in ta_engine.phuong_an(KTv))
       and ta_engine.xu_huong(KTv) == ta_engine.xu_huong(KT))
+check("vòng 4: bỏ dòng người nắm giữ, miễn trừ do AI tự viết (code tự thêm ở cuối)",
+      "Miễn trừ" not in rules.sua_cio(txt + "\n<i>Người đang nắm giữ: ... Miễn trừ trách nhiệm: ...</i>", qd4, {"co_do": []}))
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

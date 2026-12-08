@@ -29,6 +29,6 @@ Không dùng ký tự < hoặc > trong câu chữ, viết "dưới", "trên". Ph
 • {ky_thuat.tin_hieu}
 • 🟢 Entry: {thấp–cao} | 🔴 SL: {sl} (-{sl_pct}%) | 🟡 TP: {tp1}/{tp2} (R:R {rr})
 ━━━━━━━━━━━━━━━
-🚪 <b>Rà soát luận điểm khi:</b> {2 điều kiện}
+🚪 <b>Rà soát luận điểm nếu sau này:</b> {2 điều kiện}
 
 Chỉ in dòng 🟢 Entry khi ngan_han.hanh_dong là MUA CHUẨN VỊ THẾ, MUA THĂM DÒ hoặc LƯỚT SÓNG NGẮN. Còn lại thay bằng: "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: {ky_thuat.vung_cho} | Mốc kỹ thuật: {ky_thuat.moc_ky_thuat}", và không viết "chọn mua" ở dòng tín hiệu. Không tự suy ra hai mức này; code sẽ in lại đúng số Python.

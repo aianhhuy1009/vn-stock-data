@@ -431,8 +431,19 @@ def _cors(h) -> dict:
     return {}
 
 
+def _sach(x):
+    """NaN/Infinity không phải JSON hợp lệ (trình duyệt không đọc được): đổi thành null."""
+    if isinstance(x, float) and (x != x or x in (float("inf"), float("-inf"))):
+        return None
+    if isinstance(x, dict):
+        return {k: _sach(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_sach(v) for v in x]
+    return x
+
+
 def _send(h, code: int, body: dict, extra: dict | None = None):
-    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":"), default=str).encode()
+    raw = json.dumps(_sach(body), ensure_ascii=False, separators=(",", ":"), default=str).encode()
     h.send_response(code)
     h.send_header("Content-Type", "application/json; charset=utf-8")
     h.send_header("Cache-Control", "no-store")
@@ -522,6 +533,18 @@ def handle_options(h, path: str) -> bool:
 
 
 def handle_post(h, path: str) -> bool:
+    if path == "/web/api/client_error":
+        # Lỗi hiển thị phía trình duyệt: ghi vào log Render để biết nguyên nhân (chỉ người có mã truy cập)
+        if enabled() and _user(h):
+            try:
+                n = int(h.headers.get("Content-Length", "0"))
+                b = json.loads(h.rfile.read(min(n, 4000)) or b"{}")
+                print("Web lỗi trình duyệt " + json.dumps({k: str(b.get(k, ""))[:600] for k in ("sym", "mode", "msg", "stack")},
+                                                         ensure_ascii=False), flush=True)
+            except ValueError:
+                pass
+        _send(h, 200, {"ok": True})
+        return True
     if path != "/web/api/report":
         return False
     ip = client_ip(h)

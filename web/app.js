@@ -66,12 +66,24 @@
     busy = true; document.querySelectorAll("#search button").forEach((b) => (b.disabled = true));
     $("sym").blur(); loading(mode);
     try {
-      const { status, body } = await call("/web/api/report", { method: "POST", body: JSON.stringify({ symbol: sym, mode }) });
+      const req = { method: "POST", body: JSON.stringify({ symbol: sym, mode }) };
+      let res;
+      try { res = await call("/web/api/report", req); }
+      catch (x1) {
+        // mất kết nối giữa chừng: máy chủ vẫn làm xong và lưu đệm, hỏi lại 1 lần không tốn thêm AI
+        await new Promise((ok) => setTimeout(ok, 2000));
+        res = await call("/web/api/report", req);
+      }
+      const { status, body } = res;
       stop(); quota(body.quota);
       if (status === 401) { localStorage.removeItem("vn_code"); return showGate(body.message); }
       if (!body.ok) return err(body.message || "Có lỗi, thử lại sau.");
       history.replaceState(null, "", "#ma=" + sym);
-      render(body);
+      try { render(body); }
+      catch (x) {
+        err("Lỗi hiển thị báo cáo (" + (x && x.message ? x.message : x) + "). Đã gửi lỗi cho quản trị, thử lại sau.");
+        call("/web/api/client_error", { method: "POST", body: JSON.stringify({ sym, mode, msg: String(x && x.message || x), stack: String(x && x.stack || "") }) }).catch(() => {});
+      }
     } catch (x) {
       stop(); err("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
     } finally {

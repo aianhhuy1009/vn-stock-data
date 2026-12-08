@@ -1,0 +1,12 @@
+name: Dò trùng nợ vay và trái phiếu
+on:
+  push:
+    paths: [".github/workflows/probe-debt.yml", "tools/probe_debt.py"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/probe_debt.py HPG VHM NVL PDR KDH VIC MSN FPT

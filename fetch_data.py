@@ -36,7 +36,8 @@ import numpy as np
 import pandas as pd
 
 SOURCE = "VCI"
-N_QUARTERS = int(os.getenv("N_QUARTERS", "6"))       # 4-8 quý, mặc định 6
+N_QUARTERS = int(os.getenv("N_QUARTERS", "8"))       # số quý xuất ra bảng/biểu đồ webapp
+N_STORE = int(os.getenv("N_STORE", "20"))             # số quý dùng để tính chỉ số (tối đa nguồn có)
 PRICE_DAYS = int(os.getenv("PRICE_DAYS", "400"))      # ngày lịch, ~270 phiên: đủ cho WMA45 + 52 tuần
 CALL_TIMEOUT = float(os.getenv("CALL_TIMEOUT", "8"))  # giây cho mỗi lệnh gọi dữ liệu
 CACHE_DIR = os.getenv("CACHE_DIR", "/tmp/vn_cache")
@@ -121,6 +122,8 @@ def _cache_put(key, df):
 # Nguồn dữ liệu: gọi thẳng API VCI (xem vci_client.py)
 # ----------------------------------------------------------------------------
 from vci_client import VCIBackend as Backend, apply_labels  # noqa: E402
+import fin_metrics as fm  # noqa: E402
+import ta_engine  # noqa: E402
 
 # ----------------------------------------------------------------------------
 # Chỉ báo kỹ thuật (tự tính, không phụ thuộc thư viện TA)
@@ -175,6 +178,16 @@ def support_resistance(df: pd.DataFrame, lookback=120, k=2, merge_pct=1.5):
 CHART_DAYS = 120
 
 
+def _dang_giao_dich(ngay) -> bool:
+    """Phiên cuối là hôm nay và chưa tới 15h giờ Việt Nam (khối lượng chưa đủ phiên)."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone(timedelta(hours=7)))
+    return str(ngay)[:10] == now.date().isoformat() and now.hour < 15
+
+
+BIEN_DO_TOI_DA = 15.0   # % biên độ sàn rộng nhất (UPCOM); vượt mức này trong 1 phiên = nghi chưa điều chỉnh giá
+
+
 def technicals(px: pd.DataFrame) -> dict:
     px = px.copy()
     px.columns = [_norm(c) for c in px.columns]
@@ -186,6 +199,12 @@ def technicals(px: pd.DataFrame) -> dict:
         return {"error": f"chỉ có {len(px)} phiên, không đủ tính WMA45"}
 
     c, v = px["close"], px["volume"]
+    # EMA, WMA, RSI, VSA đều tính trên CÙNG một chuỗi OHLCV từ VCI (gap-chart), giá đã điều chỉnh sự kiện
+    # quyền (đã dò). Lớp chặn thêm: bước nhảy vượt biên độ sàn (trên 15%/phiên) trong 60 phiên là dữ liệu
+    # bất thường -> gắn cờ để Agent 0 không phân tích kỹ thuật.
+    chg = c.pct_change() * 100
+    nhay = [{"ngay": str(px[tcol].iloc[i])[:10], "pct": round(float(chg.iloc[i]), 1)}
+            for i in range(max(1, len(px) - 60), len(px)) if abs(chg.iloc[i]) > BIEN_DO_TOI_DA]
     e9, w45, r14, v20 = ema(c, 9), wma(c, 45), rsi(c, 14), v.rolling(20).mean()
     last = len(px) - 1
     close = float(c.iloc[last])
@@ -205,6 +224,12 @@ def technicals(px: pd.DataFrame) -> dict:
         cross = "cat_len" if diff[-1] > 0 else "cat_xuong"
 
     return {
+        "gia_nhay_bat_thuong": nhay,
+        "nguon_gia": "VCI gap-chart OHLCV",
+        # Đã dò 08/12/2026 (CTP thưởng 20%, BKC 28,7%, CEO cổ tức 5%): giá VCI ĐÃ điều chỉnh theo sự kiện quyền
+        # (khớp giá điều chỉnh của SSI), khối lượng KHÔNG nhân hệ số. tools/probe_adjust.py để dò lại.
+        "gia_dieu_chinh": "da_dieu_chinh",
+        "khoi_luong_dieu_chinh": "chua_dieu_chinh",
         "date": str(px[tcol].iloc[last])[:10],
         "close": _num(close),
         "chg_1d_pct": _num((close / c.iloc[last - 1] - 1) * 100),
@@ -226,6 +251,11 @@ def technicals(px: pd.DataFrame) -> dict:
         "support": sup,
         "resistance": res,
         "trend": trend,
+        # ứng viên VSA 20 phiên (Python). Phiên hôm nay chưa đóng cửa (trước 15h giờ VN) thì bỏ,
+        # vì khối lượng mới một phần phiên làm sai No Supply/No Demand.
+        "vsa": ta_engine.vsa_ung_vien((px.iloc[:-1] if _dang_giao_dich(px[tcol].iloc[last]) else px)
+                                      .rename(columns={tcol: "time"})),
+        "phien_dang_giao_dich": _dang_giao_dich(px[tcol].iloc[last]),
         # Chuỗi cho biểu đồ webapp (không gửi cho agent): [ngày, đóng cửa, EMA9, WMA45, khối lượng]
         "chart": [[str(px[tcol].iloc[i])[:10], _num(c.iloc[i]), _num(e9.iloc[i]), _num(w45.iloc[i]),
                    int(v.iloc[i]) if pd.notna(v.iloc[i]) else None]
@@ -255,8 +285,11 @@ def _prep_fin(df: pd.DataFrame) -> pd.DataFrame:
     lab, key = _period_labels(df)
     df["_p"], df["_k"] = lab.values, key.values
     df = df[df["_k"] > 0] if (df["_k"] > 0).any() else df
-    # giữ thêm 4 quý để tính YoY, chỉ xuất N_QUARTERS quý
-    return df.sort_values("_k", ascending=False).head(N_QUARTERS + 4).reset_index(drop=True)
+    # giữ thêm 4 quý để tính YoY và TTM của quý xa nhất
+    df = df.sort_values("_k", ascending=False)
+    # kỳ trùng (nguồn trả 2 dòng cùng quý) chỉ giữ dòng đầu, để không cộng một quý hai lần
+    df = df[~df["_k"].duplicated()] if (df["_k"] > 0).all() else df
+    return df.head(max(N_QUARTERS, N_STORE) + 4).reset_index(drop=True)
 
 
 def is_bank(icb: dict) -> bool:
@@ -284,6 +317,7 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
     out = {"unit": "ty_dong", "quarters": []}
     if inc is None or inc.empty:
         return out
+    so_quy_nguon = int(len(inc))  # số dòng quý nguồn trả về, trước khi cắt
     inc = _prep_fin(inc)
 
     if bank:
@@ -328,6 +362,17 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
 
     cfo = cfo_by_period(cf)
     keys = inc["_k"].tolist()
+    hist = []  # toàn bộ quý (tối đa N_STORE + 4), mới nhất trước: để Python tính chỉ số
+    for i, p in enumerate(inc["_p"]):
+        h = {"p": p, "k": int(keys[i])}
+        for name, ser in (("rev", rev), ("npat", npat), ("gp", gp), ("provision", pv), ("nii", nii)):
+            if ser is not None and pd.notna(ser.iloc[i]):
+                h[name] = float(ser.iloc[i])
+        if p in cfo:
+            h["cfo"] = cfo[p]
+        h.update({k: v for k, v in bal_map.get(p, {}).items() if v is not None})
+        hist.append(h)
+
     for i, p in enumerate(inc["_p"][:N_QUARTERS]):
         q = {"p": p}
         if rev is not None:
@@ -348,19 +393,28 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
             for name, ser in (("rev", rev), ("npat", npat)):
                 if ser is not None and pd.notna(ser.iloc[j]) and ser.iloc[j] > 0:
                     q[f"{name}_yoy"] = _num((ser.iloc[i] / ser.iloc[j] - 1) * 100, 1)
-        if i == 0:  # bảng CĐKT chỉ lấy quý mới nhất cho gọn token
+        if i == 0:  # bảng CĐKT chỉ lấy quý mới nhất cho gọn
             q.update({k: v for k, v in bal_map.get(p, {}).items() if v is not None})
         out["quarters"].append({k: v for k, v in q.items() if v is not None})
 
-    # LNST 4 quý gần nhất (TTM)
-    if npat is not None and len(npat.dropna()) >= 4:
-        out["npat_ttm"] = _num(npat.iloc[:4].sum(), 0)
-    # CFO 4 quý gần nhất, chỉ khi đủ đúng 4 quý trùng kỳ với BCKQKD
-    last4 = inc["_p"].tolist()[:4]
-    if len(last4) == 4 and all(p in cfo for p in last4):
-        out["cfo_ttm"] = _num(sum(cfo[p] for p in last4), 0)
-        if out.get("npat_ttm") and out["npat_ttm"] > 0:
-            out["cfo_to_npat"] = _num(out["cfo_ttm"] / out["npat_ttm"], 2)
+    store = hist[:N_STORE + 4]  # tối đa 24 quý: 20 quý = 5 năm, thêm 4 quý để có TTM ở mốc gốc (CAGR 5 năm)
+    out["so_quy_luu"] = len(store)
+    out["so_quy_hop_le"] = fm.so_quy_hop_le(store)   # quý liền nhau tính từ quý mới nhất, có doanh thu và LNST
+    out["so_quy"] = min(len(hist), N_STORE)          # tương thích hợp đồng cũ
+    out["lien_tiep"] = fm.lien_tiep(store)
+    out["chi_so"] = fm.tong_hop(store, bank)
+    out["chi_so"].update(so_quy=out["so_quy"], so_quy_luu=out["so_quy_luu"], so_quy_hop_le=out["so_quy_hop_le"])
+    out["so_quy_nguon"] = so_quy_nguon
+    out["chi_so"]["so_quy_nguon"] = so_quy_nguon
+    out["bat_thuong"] = fm.bat_thuong(store, bank)
+    # Tương thích hợp đồng cũ
+    for k in ("npat_ttm", "cfo_ttm", "cfo_to_npat"):
+        if out["chi_so"].get(k) is not None:
+            out[k] = out["chi_so"][k]
+    if "_loai_so" in inc.columns:
+        out["loai_so"] = str(inc["_loai_so"].iloc[0])
+    if "_cong_bo" in inc.columns and pd.notna(inc["_cong_bo"].iloc[0]):
+        out["cong_bo"] = str(inc["_cong_bo"].iloc[0])[:10]
     return out
 
 
@@ -411,7 +465,10 @@ def valuation(rt: pd.DataFrame | None, bank: bool, frac: bool = False) -> dict:
 
 
 def valuation_hist(rt: pd.DataFrame | None, n=20) -> dict:
-    """Trung bình P/E, P/B 5 năm (20 quý) từ bảng ratio, bỏ giá trị âm/ngoại lai."""
+    """P/E, P/B lịch sử từ bảng chỉ số quý của VCI (statistics-financial: VCI tự tính P/E, P/B từng quý,
+    Python không suy P/B từ P/E). Lấy tối đa 20 quý gần nhất, loại kỳ âm, bằng 0 hoặc ngoại lai
+    (P/E trên 100, P/B trên 20), rồi tính trung vị (dùng để so) và trung bình (tham khảo).
+    Trả kèm số quan sát hợp lệ / tổng số quý để báo cáo ghi rõ."""
     if rt is None or rt.empty:
         return {}
     df = _flatten_cols(rt).reset_index(drop=False)
@@ -419,15 +476,19 @@ def valuation_hist(rt: pd.DataFrame | None, n=20) -> dict:
     _, key = _period_labels(df)
     df = df.assign(_k=key.values).sort_values("_k", ascending=False).head(n)
     out = {}
-    for name, pats in (("pe_5y_avg", (("p/e",), ("price_to_earnings",))),
-                       ("pb_5y_avg", (("p/b",), ("price_to_book",)))):
+    for ten, pats, tran in (("pe", (("p/e",), ("price_to_earnings",)), 100),
+                            ("pb", (("p/b",), ("price_to_book",)), 20)):
         c = _find_col(df, *pats)
-        if c:
-            v = pd.to_numeric(df[c], errors="coerce")
-            v = v[(v > 0) & (v < 200)]
-            if len(v) >= 4:
-                out[name] = _num(v.mean())
-                out[name.replace("avg", "n")] = int(len(v))
+        if not c:
+            continue
+        v = pd.to_numeric(df[c], errors="coerce")
+        hop_le = v[(v > 0) & (v <= tran)]
+        out[f"{ten}_hist_tong"] = int(v.notna().sum())
+        if len(hop_le) >= 4:
+            out[f"{ten}_hist_med"] = _num(hop_le.median())
+            out[f"{ten}_5y_avg"] = _num(hop_le.mean())       # giữ tên cũ cho hợp đồng cũ
+            out[f"{ten}_5y_n"] = int(len(hop_le))
+            out[f"{ten}_hist_nguon"] = "VCI statistics-financial, chỉ số từng quý"
     return out
 
 
@@ -475,17 +536,70 @@ def icb_info(pf: pd.DataFrame | None) -> dict:
 # ----------------------------------------------------------------------------
 # Điểm vào chính
 # ----------------------------------------------------------------------------
+def _cache_time(key) -> float:
+    try:
+        return os.path.getmtime(os.path.join(CACHE_DIR, key + ".pkl"))
+    except OSError:
+        return time.time()
+
+
 def _safe(fn, key, ttl):
+    """Trả (dữ liệu, lỗi, thời điểm lấy từ nguồn)."""
     cached = _cache_get(key, ttl)
     if cached is not None:
-        return cached, None
+        return cached, None, _cache_time(key)
     try:
         df = fn()
         if df is not None and len(df):
             _cache_put(key, df)
-        return df, None
+        return df, None, time.time()
     except Exception as e:  # noqa: BLE001
-        return None, f"{type(e).__name__}: {str(e)[:120]}"
+        return None, f"{type(e).__name__}: {str(e)[:120]}", time.time()
+
+
+def _iso(ts: float) -> str:
+    """Giờ Việt Nam, dạng 2026-12-08T09:15:00+07:00."""
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone(timedelta(hours=7))).isoformat(timespec="seconds")
+
+
+VOL_PHIEN_SAU_SU_KIEN = 20
+
+
+def khoi_luong_su_kien(px, ev, loi: bool) -> dict:
+    """Giá VCI đã điều chỉnh, khối lượng thì KHÔNG. Sau sự kiện làm đổi số cổ phiếu, TB20 khối lượng còn
+    chứa phiên trước sự kiện nên tỷ lệ KL/TB20 bị méo.
+    Cách đếm (vòng 5, anh chốt): đếm PHIÊN GIAO DỊCH, không đếm ngày lịch. Phiên thứ 1 = phiên giao dịch đầu tiên
+    có ngày bằng hoặc sau ngày sự kiện (ngày nghỉ thì là phiên kế tiếp). Phiên 1 đến 20 bị chặn
+    (vsa_volume_unreliable = True: không dùng khối lượng cho VSA, dòng tiền, bứt phá); từ phiên 21 dùng lại.
+    Nhiều sự kiện gần nhau: tính từ sự kiện gần nhất. Ngày sự kiện = ngày không hưởng quyền; không có thì
+    ngày niêm yết bổ sung, ghi rõ nguon_ngay.
+    Không lấy được lịch sự kiện: None và khoi_luong_dieu_chinh = 'chua_xac_nhan' (không mặc định là ổn)."""
+    if loi or ev is None or px is None or not len(px):
+        return {"vsa_volume_unreliable": None, "khoi_luong_dieu_chinh": "chua_xac_nhan",
+                "su_kien_co_phieu": [], "khoi_luong_ghi_chu": "khối lượng chưa xác nhận điều chỉnh (không lấy được lịch sự kiện)"}
+    tcol = "time" if "time" in px.columns else px.columns[0]
+    ngay_gd = sorted(pd.to_datetime(px[tcol]).dt.strftime("%Y-%m-%d").tolist())
+    cuoi = ngay_gd[-1]
+    gan = []
+    for _, e in ev.iterrows():
+        d = str(e["ngay"])[:10]
+        if d > cuoi:
+            continue
+        n = sum(1 for x in ngay_gd if x >= d)  # phiên hiện tại là phiên thứ n kể từ sự kiện
+        if n <= 60:
+            gan.append({"ngay": d, "phien_1": next(x for x in ngay_gd if x >= d), "loai": e.get("loai"),
+                        "ti_le": e.get("ti_le"), "tieu_de": e.get("tieu_de"),
+                        "nguon_ngay": e.get("nguon_ngay") or "ngày không hưởng quyền", "phien_thu": n})
+    gan.sort(key=lambda g: g["phien_thu"])
+    unrel = bool(gan) and gan[0]["phien_thu"] <= VOL_PHIEN_SAU_SU_KIEN  # sự kiện gần nhất quyết định
+    out = {"vsa_volume_unreliable": unrel, "khoi_luong_dieu_chinh": "chua_dieu_chinh", "su_kien_co_phieu": gan}
+    if unrel:
+        x = gan[0]
+        out["khoi_luong_ghi_chu"] = (f"{x['tieu_de'] or 'sự kiện cổ phiếu'}, {x['nguon_ngay']} {x['ngay']}: phiên hiện tại là "
+                                     f"phiên thứ {x['phien_thu']}/{VOL_PHIEN_SAU_SU_KIEN}, khối lượng chưa điều chỉnh, "
+                                     "không dùng cho VSA và dòng tiền")
+    return out
 
 
 def _safe_ta(px) -> dict:
@@ -513,14 +627,16 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     }
     if hasattr(be, "cashflow"):
         jobs["cf"] = (be.cashflow, TTL_FUND)
+    if hasattr(be, "events"):
+        jobs["ev"] = (lambda: be.events((end - timedelta(days=120)).isoformat(), end.isoformat()), 6 * 3600)
     if hasattr(be, "labels"):
         jobs["lab"] = (lambda: pd.Series(be.labels()), 7 * 24 * 3600)
-    res, errs = {}, {}
+    res, errs, got = {}, {}, {}
     with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
         futs = {k: ex.submit(_safe, fn, f"{sym}_{k}_{SOURCE}", ttl) for k, (fn, ttl) in jobs.items()}
         for k, f in futs.items():
             try:
-                res[k], err = f.result(timeout=CALL_TIMEOUT)
+                res[k], err, got[k] = f.result(timeout=CALL_TIMEOUT)
             except Exception as e:  # timeout
                 res[k], err = None, f"timeout>{CALL_TIMEOUT}s" if not str(e) else str(e)[:120]
             if err:
@@ -534,16 +650,51 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     icb = icb_info(pf)
     bank = is_bank(icb) or bool(isinstance(pf, pd.DataFrame) and len(pf) and "is_bank" in pf
                                 and bool(pf["is_bank"].iloc[0]))
+    fin = financials(res.get("inc"), res.get("bal"), bank, res.get("cf"))
+    ta = _safe_ta(res.get("px"))
+    if "error" not in ta:
+        ta.update(khoi_luong_su_kien(res.get("px"), res.get("ev"), "ev" in errs or "ev" not in jobs))
+        if ta.get("vsa_volume_unreliable"):
+            # VSA dựa vào khối lượng: trong 20 phiên sau sự kiện cổ phiếu không đọc VSA
+            ta["vsa"] = {"ung_vien": [], "goi_y": "Chưa đủ dữ liệu", "xac_nhan": False,
+                         "so_phien_tang": 0, "so_phien_giam": 0, "ly_do": ta.get("khoi_luong_ghi_chu")}
+        elif ta.get("su_kien_co_phieu"):
+            # sự kiện đã qua 20 phiên nhưng còn trong 40 phiên: dò lại VSA, bỏ phiên mẫu có TB20 vắt qua sự kiện
+            px_ = res["px"].copy()
+            px_.columns = [_norm(c) for c in px_.columns]
+            tc_ = "time" if "time" in px_.columns else px_.columns[0]
+            px_ = px_.sort_values(tc_).reset_index(drop=True)
+            if ta.get("phien_dang_giao_dich"):
+                px_ = px_.iloc[:-1]
+            ta["vsa"] = ta_engine.vsa_ung_vien(px_.rename(columns={tc_: "time"}),
+                                               su_kien=[x["ngay"] for x in ta["su_kien_co_phieu"]])
+    val = {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))}
+
+    def src(keys, ky=None, cong_bo=None, ok=True):
+        """Nguồn từng nhóm dữ liệu. Thiếu thì ghi thiếu, không thay bằng nguồn khác."""
+        ts = [got[k] for k in keys if k in got and res.get(k) is not None]
+        return {"nguon": SOURCE if ok and ts else None, "lay_luc": _iso(min(ts)) if ts else None,
+                "ky": ky, "cong_bo": cong_bo, "thieu": not (ok and ts)}
+
+    nguon = {
+        "gia": src(["px"], ky=ta.get("date"), ok="error" not in ta),
+        "bctc": src(["inc", "bal", "cf"], ky=fin.get("chi_so", {}).get("den_ky"), cong_bo=fin.get("cong_bo"),
+                    ok=bool(fin.get("quarters"))),
+        "dinh_gia": src(["rt"], ky=val.get("period"), ok=bool(val)),
+        "ho_so": src(["pf"], ok=bool(icb)),
+        "tin_tuc": {"nguon": "web search (agent Vĩ mô)", "lay_luc": None, "ky": "30 ngày", "cong_bo": None,
+                    "thieu": None},
+    }
     out = {
         "symbol": sym,
         "icb": icb,
         "sector_type": "bank" if bank else "non_bank",
         "company": company_info(pf),
         "vci_view": vci_view(pf),
-        "valuation": {**valuation(res.get("rt"), bank, getattr(be, "ratio_fraction", False)), **valuation_hist(res.get("rt"))},
-        "fin": financials(res.get("inc"), res.get("bal"), bank, res.get("cf")),
-        "ta": _safe_ta(res.get("px")),
-        "meta": {"src": SOURCE, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",
+        "valuation": val,
+        "fin": fin,
+        "ta": ta,
+        "meta": {"src": SOURCE, "nguon": nguon, "api": getattr(be, "mode", "?"), "price_unit": "nghin_dong",
                  "ms": int((time.time() - t0) * 1000)},
     }
     if errs:

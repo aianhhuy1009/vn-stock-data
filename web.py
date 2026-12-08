@@ -106,7 +106,7 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
     diem = None if "loi" in fa else _n(fa.get("diem_bctc"))
     out.append(_light("co_ban", "Điểm sức khỏe BCTC", diem, "{:g}/10",
                       "xanh" if diem and diem >= 7 else "vang" if diem and diem >= 6 else "do",
-                      "≥7 tốt · 6-7 trung bình · dưới 6 yếu", "AI chấm theo bộ tiêu chí ngành, code dùng để ra quyết định"))
+                      "≥7 tốt · 6-7 trung bình · dưới 6 yếu", "Python chấm theo bộ tiêu chí ngành (mỗi nhóm ±1), AI chỉ giải thích"))
     roe = _n(r.get("roe"))
     out.append(_light("co_ban", "ROE (lãi trên vốn chủ)", roe, "{:.1f}%", _band(roe, 15, 10),
                       "trên 15% tốt · dưới 10% yếu", "Mỗi 100 đồng vốn chủ tạo ra bao nhiêu đồng lãi/năm"))
@@ -156,15 +156,18 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
     # định giá: ngân hàng, BĐS dùng P/B; còn lại P/E (giống prompt FA)
     use_pb = bank or "bất động sản" in json.dumps(d.get("icb") or {}, ensure_ascii=False).lower()
     k, k5, ten = ("pb", "pb_5y_avg", "P/B") if use_pb else ("pe", "pe_5y_avg", "P/E")
-    cur, avg = _n(r.get(k)), _n(v.get(k5))
+    cur = _n(r.get(k))
+    avg = _n(v.get(f"{k}_hist_med")) if v.get(f"{k}_hist_med") is not None else _n(v.get(k5))  # trung vị nếu có
     lech = (cur / avg - 1) * 100 if cur and avg else None
-    out.append(_light("co_ban", f"{ten} so với TB 5 năm", lech, "{:+.0f}%", _band(lech, -15, 20, False),
+    out.append(_light("co_ban", f"{ten} so với lịch sử", lech, "{:+.0f}%", _band(lech, -15, 20, False),
                       "thấp hơn 15% rẻ · cao hơn 20% đắt",
-                      f"{ten} hiện tại {cur:g} so với trung bình 5 năm {avg:g}" if cur and avg else
-                      "Thiếu trung bình 5 năm"))
+                      f"{ten} hiện tại {cur:g} so với mốc lịch sử {avg:g}" if cur and avg else
+                      "Thiếu lịch sử định giá"))
     if "loi" not in mac:
         tac = mac.get("tac_dong")
-        out.append({"nhom": "vi_mo", "ten": "Tác động vĩ mô & ngành", "gia_tri": tac or "–",
+        if mac.get("do_tin_cay") == "Thấp" or tac not in ("Thuận lợi", "Trung tính", "Bất lợi"):
+            tac = "Chưa đủ bằng chứng"  # thiếu tin có ngày, nguồn, URL: không ghi Trung tính
+        out.append({"nhom": "vi_mo", "ten": "Tác động vĩ mô & ngành", "gia_tri": tac,
                     "muc": {"Thuận lợi": "xanh", "Trung tính": "vang", "Bất lợi": "do"}.get(tac, "xam"),
                     "nguong": "Thuận lợi · Trung tính · Bất lợi", "y_nghia": "Lãi suất, tỷ giá, giá hàng hóa, tin 30 ngày"})
     if "loi" not in ta:
@@ -172,7 +175,8 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
         out.append({"nhom": "ky_thuat", "ten": "Xu hướng giá", "gia_tri": xh or "–",
                     "muc": {"Tăng": "xanh", "Đi ngang": "vang", "Giảm": "do"}.get(xh, "xam"),
                     "nguong": "giá và EMA9 so với WMA45", "y_nghia": "Tăng khi giá và EMA9 cùng nằm trên WMA45"})
-        out.append({"nhom": "ky_thuat", "ten": "Dòng tiền", "gia_tri": dt or "–",
+        out.append({"nhom": "ky_thuat", "ten": "Dòng tiền",
+                    "gia_tri": "Chưa xác nhận dòng tiền phiên" if dt == "Chưa xác nhận" else (dt or "–"),
                     "muc": {"Vào": "xanh", "Trung tính": "vang", "Ra": "do"}.get(dt, "xam"),
                     "nguong": "khối lượng ≥1,5 lần TB20 kèm giá tăng/giảm", "y_nghia": "Tiền lớn đang mua vào hay bán ra"})
     rsi = _n(((d.get("ta") or {}).get("rsi14")))
@@ -189,16 +193,16 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
 
 # ---------------------------------------------------------------- dựng báo cáo
 def _color(act: str) -> str:
-    return "xanh" if act.startswith("MUA") or act.startswith("LƯỚT") else "vang" if act == "QUAN SÁT" else "do"
+    if act.startswith("MUA") or act.startswith("LƯỚT") or act == agents.rules.TICH_LUY:
+        return "xanh"
+    if act in ("QUAN SÁT", agents.rules.THEO_DOI, agents.rules.CHO_GIA):
+        return "vang"
+    return "xam" if act == agents.rules.THIEU_DL else "do"
 
 
 def _summary_html(p: dict, sym: str) -> str:
     import bot
-    cio = p["cio"]
-    if cio["ok"]:
-        t = bot.safe_html(agents.rules.ep_khuyen_nghi(cio["text"], p["qd"]))
-    else:
-        t = bot.fallback_report(sym, p["fa"], p["macro"], p["ta"], p["chk"], "CIO " + cio["error"], p["qd"])
+    t = bot.bao_cao(sym, p)
     return t  # chỉ còn thẻ <b> <i> <u> <code> không thuộc tính: an toàn khi chèn vào trang
 
 
@@ -216,7 +220,9 @@ def build_short(sym: str, d: dict) -> dict:
         "ok": True, "symbol": sym, "name": d.get("name"), "exchange": d.get("exchange"),
         "nganh": fa.get("nganh") or (d.get("icb") or {}).get("level1"), "sector_type": d.get("sector_type"),
         "price": d.get("price"),
-        "recommendation": {**qd, "muc": _color(qd["hanh_dong"])},
+        "recommendation": {**qd, "muc": _color(qd["hanh_dong"]),
+                           **({"trung_dai_han": {**qd["trung_dai_han"], "muc": _color(qd["trung_dai_han"]["hanh_dong"])}}
+                              if qd.get("trung_dai_han") else {})},
         "plan": {"entry": ta.get("entry"), "sl": ta.get("sl"), "tp": ta.get("tp"),
                  "sl_pct": (chk or {}).get("sl_pct"), "rr": (chk or {}).get("rr"),
                  "dat": bool(chk and chk["dat_sl"] and chk["dat_rr"]),

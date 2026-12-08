@@ -13,6 +13,7 @@ Endpoint (dò ngày 07/12/2026, API không chính thức nên có thể đổi):
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -93,6 +94,27 @@ class VCIBackend:
         df["time"] = df["time"].dt.normalize()
         return df
 
+    # --- lịch sự kiện làm đổi số cổ phiếu (thưởng, cổ tức cổ phiếu, phát hành, chia tách) ---------------
+    def events(self, start: str, end: str) -> pd.DataFrame:
+        """VCI events (đã dò 08/12: tools/probe_events.py). Chỉ giữ sự kiện làm đổi số cổ phiếu lưu hành,
+        ngày = ngày không hưởng quyền (exrightDate), không có thì ngày niêm yết bổ sung (listingDate).
+        Cột: ngay, loai, ti_le, tieu_de. Rỗng = nguồn trả lời và không có sự kiện."""
+        f, t = pd.Timestamp(start).strftime("%Y%m%d"), pd.Timestamp(end).strftime("%Y%m%d")
+        d = (_req(f"{IQ}/events?ticker={self.symbol}&fromDate={f}&toDate={t}&page=0&size=200") or {})
+        if not d.get("successful", True) and d.get("data") is None:
+            raise VCIError(f"events: {d.get('exception') or d.get('msg')}")
+        rows = []
+        for e in ((d.get("data") or {}).get("content") or []):
+            code, title = str(e.get("eventCode") or ""), str(e.get("eventTitleVi") or "")
+            co_phieu = code == "ISS" or (e.get("category") == "DIVIDEND" and "cổ phiếu" in title.lower()
+                                         and "tiền" not in title.lower())
+            ngay = e.get("exrightDate") or e.get("listingDate")
+            nguon = "ngày không hưởng quyền" if e.get("exrightDate") else "ngày niêm yết bổ sung (thay thế)"
+            if co_phieu and ngay:
+                rows.append({"ngay": str(ngay)[:10], "loai": code, "ti_le": e.get("exerciseRatio"), "tieu_de": title,
+                             "nguon_ngay": nguon})
+        return pd.DataFrame(rows, columns=["ngay", "loai", "ti_le", "tieu_de", "nguon_ngay"])
+
     # --- hồ sơ -------------------------------------------------------------
     def profile(self) -> pd.DataFrame:
         d = (_req(f"{IQ}/company/details?ticker={self.symbol}") or {}).get("data")
@@ -150,8 +172,18 @@ class VCIBackend:
         if not q:
             return pd.DataFrame()
         df = pd.DataFrame(q)
-        df = df[pd.to_numeric(df["lengthReport"], errors="coerce").between(1, 4)]
-        return df.rename(columns={"yearReport": "Năm", "lengthReport": "Kỳ"})
+        df = df[pd.to_numeric(df["lengthReport"], errors="coerce").between(1, 4)].copy()
+        # Giữ nguyên số gốc nguồn trả về (không ghi đè); bản dùng để tính nằm ở df trả ra.
+        if not hasattr(self, "so_goc"):
+            self.so_goc = {}
+        self.so_goc[section] = df.copy()
+        # Số riêng từng quý hay lũy kế? Đối chiếu với số cả năm, không đoán theo quý 4.
+        if section != "BALANCE_SHEET":
+            loai, df = loai_so_lieu(df, pd.DataFrame(d.get("years") or []))
+        else:
+            loai = "thoi_diem"  # bảng cân đối là số dư cuối kỳ, không cộng dồn
+        df["_loai_so"] = loai
+        return df.rename(columns={"yearReport": "Năm", "lengthReport": "Kỳ", "publicDate": "_cong_bo"})
 
     def income(self) -> pd.DataFrame:
         return self._statement("INCOME_STATEMENT")
@@ -163,11 +195,66 @@ class VCIBackend:
         return self._statement("CASH_FLOW")
 
 
+def _fields(df: pd.DataFrame) -> list[str]:
+    """Các cột số liệu BCTC (isa1, cfa2...), bỏ cột thông tin."""
+    return [c for c in df.columns if re.fullmatch(r"[a-z]{2,4}\d+", str(c))]
+
+
+def loai_so_lieu(qdf: pd.DataFrame, ydf: pd.DataFrame, tol: float = 0.03, so_nam: int = 2) -> tuple[str, pd.DataFrame]:
+    """So 4 quý của từng năm với số cả năm (lengthReport 5) trên mọi trường có số.
+    Tổng 4 quý khớp số năm -> 'rieng_quy'. Quý 4 khớp số năm -> 'luy_ke' và tính lại số riêng
+    từng quý bằng phép trừ hai kỳ liền nhau trong năm. Không đủ căn cứ -> 'chua_xac_nhan'.
+    Chỉ xét `so_nam` năm đủ 4 quý gần nhất: số các năm cũ hay bị nguồn trình bày lại (VHM, VIC 2023
+    lệch nhiều dòng) nên không dùng để kết luận cách ghi số hiện nay; mỗi năm xét phải tự đạt 80%."""
+    if qdf.empty or ydf.empty or "yearReport" not in ydf.columns:
+        return "chua_xac_nhan", qdf
+    ydf = ydf[pd.to_numeric(ydf.get("lengthReport", 5), errors="coerce").fillna(5) == 5]
+    cols = [c for c in _fields(qdf) if c in ydf.columns]
+    nam = []  # (tong, luy, n) từng năm, mới nhất trước
+    for y, g in sorted(qdf.groupby("yearReport"), key=lambda t: -int(t[0])):
+        if sorted(pd.to_numeric(g["lengthReport"]).astype(int)) != [1, 2, 3, 4]:
+            continue
+        yr = ydf[ydf["yearReport"] == y]
+        if yr.empty:
+            continue
+        g = g.set_index(pd.to_numeric(g["lengthReport"]).astype(int))
+        tong = luy = n = 0
+        for c in cols:
+            a = pd.to_numeric(yr[c], errors="coerce").iloc[0]
+            v = pd.to_numeric(g[c], errors="coerce")
+            if pd.isna(a) or abs(a) < 1 or v.isna().any():
+                continue
+            n += 1
+            tong += abs(v.sum() - a) <= tol * abs(a)
+            luy += abs(v.loc[4] - a) <= tol * abs(a) and abs(v.loc[4] - v.sum()) > tol * abs(a)
+        if n >= 3:  # mỗi năm cần ít nhất 3 dòng số để so (thực tế VCI có trên 20 dòng)
+            nam.append((tong, luy, n))
+        if len(nam) == so_nam:
+            break
+    if not nam:
+        return "chua_xac_nhan", qdf
+    if all(t / n >= 0.8 for t, _, n in nam):
+        return "rieng_quy", qdf
+    if all(l / n >= 0.8 for _, l, n in nam):
+        out = qdf.copy()  # bản sao: số gốc qdf không bị ghi đè
+        out = out.sort_values(["yearReport", "lengthReport"])
+        ky = pd.to_numeric(out["lengthReport"]).astype(int)
+        ky_truoc = ky.groupby(out["yearReport"]).shift(1)
+        # chỉ trừ khi quý liền trước trong cùng năm có mặt; hở quý thì để trống, không đoán
+        lien = (ky == 1) | (ky_truoc == ky - 1)
+        for c in _fields(out):
+            v = pd.to_numeric(out[c], errors="coerce")
+            prev = v.groupby(out["yearReport"]).shift(1)
+            out[c] = (v - prev.fillna(0)).where(lien)
+        return "luy_ke", out
+    return "chua_xac_nhan", qdf
+
+
 def apply_labels(df: pd.DataFrame | None, labels: dict | None) -> pd.DataFrame | None:
     """Đổi cột mã (isa3, bsa53...) sang tên tiếng Việt; bỏ cột toàn 0 (không áp dụng)."""
     if df is None or df.empty or not labels:
         return df
-    meta = {"Năm", "Kỳ"}
+    meta = {"Năm", "Kỳ", "_loai_so", "_cong_bo"}
     codes = [c for c in df.columns if c in labels]
     nz = [c for c in codes if pd.to_numeric(df[c], errors="coerce").fillna(0).abs().sum() > 0]
     out = df[[c for c in df.columns if c in meta] + nz].rename(columns=labels)

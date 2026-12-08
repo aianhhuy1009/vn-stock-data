@@ -35,13 +35,16 @@ def fake_post(url, body, headers=None, timeout=10):
     else:
         txt = {"fa": '{"diem_bctc":8,"dinh_gia":"Hợp lý","co_do":["nợ vay tăng"]}',
                "macro": '```json\n{"tac_dong":"Tích cực","yeu_to":["lãi suất thấp"]}\n```',
-               "ta": '{"xu_huong":"Tăng","dong_tien":"Vào","entry":[100,102],"sl":96,"tp":[115,120]}'}[agent]
+               "ta": '{"phuong_an":"A2","vsa":"Chưa đủ dữ liệu","tin_hieu":"RSI < 30 & giá > EMA9"}'}[agent]
     return 200, {"candidates": [{"content": {"parts": [{"text": "nghĩ", "thought": True}, {"text": txt}]}}]}
 
 bot._post_json = fake_post
 DATA = {"ok": True, "symbol": "FPT", "exchange": "HOSE", "name": "FPT", "price": {"close": 101},
-        "fa": {"quarters": [{"q": "2026Q3"}], "ratios": {"roe": 25}}, "valuation": {"pe_5y_avg": 18},
-        "ta": {"close": 101, "rsi14": 55}}
+        "fa": {"quarters": [{"q": f"2026Q{i}", "revenue": 100, "net_profit": 20} for i in (3, 2, 1)]
+               + [{"q": "2025Q4", "revenue": 100, "net_profit": 20}], "so_quy": 4,
+               "ratios": {"roe": 25}}, "valuation": {"pe_5y_avg": 18},
+        "icb": {"level1": "Công nghệ"}, "ta": {"close": 101, "rsi14": 55, "ema9": 100, "wma45": 99, "support": [99.5], "low_20d": 98,
+               "resistance": [110, 115], "high_20d": 108, "vol_ratio": 1.0, "chg_1d_pct": 0.5}}
 def data_fn(sym):
     return (200, {**DATA, "symbol": sym}) if sym == "FPT" else (404, {"ok": False})
 
@@ -70,7 +73,7 @@ check("cắt 220 từ", len(r.split()) <= 225, len(r.split()))
 MODE["macro"] = "timeout"; MODE["cio"] = "fail"
 r = run("FPT")
 check("ghi lý do thiếu agent", "⚙️ Thiếu Vĩ mô: timeout" in r, r)
-check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "R:R 1:2.8" in r and "🌏" not in r, r)
+check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "R:R 1:2.5" in r and "🌏" not in r, r)
 MODE.update(macro="ok", cio="ok", quota=True)
 r = run("FPT")
 check("hết hạn mức có lý do", "không có hạn mức miễn phí" in r and "/kiemtra" in r, r)
@@ -124,7 +127,7 @@ class _Msgs:
             return _Resp("", "refusal")
         txt = {"fa": '{"diem_bctc":7,"dinh_gia":"Rẻ","co_do":["x"]}',
                "macro": 'Tôi đã tìm tin.\n{"tac_dong":"Trung tính","yeu_to":["tỷ giá"]}',
-               "ta": '{"xu_huong":"Tăng","dong_tien":"Vào","entry":[100,102],"sl":96,"tp":[115,120]}',
+               "ta": '{"phuong_an":"A2","vsa":"Chưa đủ dữ liệu","tin_hieu":"RSI < 30 & giá > EMA9"}',
                "cio": "<b>📊 FPT – CLAUDE</b>\nok", "ping": "OK"}[agent]
         return _Resp(txt)
 class _Client:

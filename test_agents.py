@@ -37,24 +37,29 @@ for sym in ("FPT", "VCB", "HPG"):
         check(f"{sym}: đầu vào {n} đúng schema", not e, e)
 
 good = {
-    "fa": {"nganh": "Ngân hàng", "diem_bctc": 7, "dinh_gia": "Rẻ", "diem_manh": ["NPL thấp"], "co_do": [], "tom_tat": "P/B 1.6"},
-    "macro": {"tac_dong": "Trung tính", "yeu_to": ["Lãi suất ổn định"], "tin_chinh": ["03/12: NHNN giữ lãi suất"], "rui_ro": "Tỷ giá"},
-    "ta": {"xu_huong": "Giảm", "dong_tien": "Ra", "rsi": 33.9, "entry": None, "sl": 48.5, "tp": [50.9, 53.1], "rr": "1:0", "tin_hieu": "Chờ"},
-    "cio": "📊 <b>BÁO CÁO ĐẦU TƯ: VCB</b> <i>(Ngân hàng)</i>\n🕒 Giá tham chiếu: 49.65\n🎯 <b>KHUYẾN NGHỊ: QUAN SÁT (0%)</b>\n1⃣ a\n2⃣ b\n3⃣ c\n⚠ <b>Rủi ro lớn nhất:</b> d",
+    "fa": {"nganh": "Ngân hàng", "bat_thuong": [{"ky": "2026Q2", "ly_do": "giảm trích lập", "ket_luan": "Đáng lo"}],
+           "diem_manh": ["NPL thấp"], "co_do": [], "tom_tat": "P/B 1.6"},
+    "macro": {"tac_dong": "Trung tính", "do_tin_cay": "Thấp",
+              "yeu_to": [{"bien_so": "Lãi suất huy động", "so_lieu": "ổn định", "huong": "Trung tính", "tac_dong_den": "NIM"}],
+              "tin_chinh": [{"ngay": "2026-12-03", "nguon": "NHNN", "tieu_de": "NHNN giữ lãi suất", "url": "https://sbv.gov.vn/a"}],
+              "tin_dn": [], "rui_ro": "Tỷ giá"},
+    "ta": {"phuong_an": None, "vsa": "Chưa đủ dữ liệu", "vsa_mau": "", "tin_hieu": "Chờ"},
+    "cio": "📊 <b>VCB</b> <i>(Ngân hàng)</i> · Giá 49.65\n⚡ <b>NGẮN HẠN: QUAN SÁT (0%)</b>\n🏛 <b>TRUNG-DÀI HẠN: THEO DÕI</b>\n1⃣ a\n2⃣ b\n3⃣ c\n🚪 <b>Rà soát luận điểm khi:</b> d",
 }
 for n, v in good.items():
     e = agents.validate(v, A[n]["output_schema"])
     check(f"{n}: mẫu đúng qua schema", not e, e)
-bad = agents.validate({"xu_huong": "Tăng mạnh", "dong_tien": "Vào", "entry": [1, 2, 3], "sl": "x", "tp": [], "rr": 2, "tin_hieu": ""},
-                      A["ta"]["output_schema"])
-check("ta: mẫu sai bị bắt (enum, số mục, kiểu)", len(bad) == 3, bad)
+bad = agents.validate({"phuong_an": "giá 25", "vsa": "Mạnh", "tin_hieu": 5}, A["ta"]["output_schema"])
+check("ta: mẫu sai bị bắt (id phương án, enum, kiểu)", len(bad) == 3, bad)
 check("cio: thiếu dòng bị bắt", agents.validate("📊 X\n🏢 a", A["cio"]["output_schema"]) != [])
 check("macro: nhãn cũ Tích cực bị bắt", agents.validate({**good["macro"], "tac_dong": "Tích cực"}, A["macro"]["output_schema"]) != [])
-check("ta: rr null hợp lệ", not agents.validate({**good["ta"], "rr": None}, A["ta"]["output_schema"]))
-check("fa: thiếu khóa bị bắt", any("diem_bctc" in x for x in agents.validate({"nganh": "x"}, A["fa"]["output_schema"])))
-check("kỳ vọng: VCB TA phải Giảm", run_case.expect_check("VCB", "ta", {"xu_huong": "Tăng", "entry": [1, 2]}) != []
-      and run_case.expect_check("VCB", "ta", good["ta"]) == [])
-check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 X\n🎯 <b>KHUYẾN NGHỊ: MUA THĂM DÒ (10%)</b>") != []
+check("macro: tin thiếu URL bị bắt", agents.validate({**good["macro"], "tin_chinh": [{"ngay": "2026-12-03", "nguon": "x", "tieu_de": "t", "url": "không"}]},
+      A["macro"]["output_schema"]) != [])
+check("ta: chọn phương án A1 hợp lệ", not agents.validate({**good["ta"], "phuong_an": "A1"}, A["ta"]["output_schema"]))
+check("fa: thiếu khóa bị bắt", any("bat_thuong" in x for x in agents.validate({"nganh": "x"}, A["fa"]["output_schema"])))
+check("kỳ vọng: TA không còn bị chấm theo lựa chọn của AI (luật do Python)",
+      run_case.expect_check("VCB", "ta", {"phuong_an": "A1"}) == [])
+check("kỳ vọng: CIO VCB không MUA", run_case.expect_check("VCB", "cio", "📊 X\n⚡ <b>NGẮN HẠN: MUA THĂM DÒ (10%)</b>") != []
       and run_case.expect_check("VCB", "cio", good["cio"]) == [])
 
 # Luật bằng code: chọn TP và ma trận quyết định
@@ -66,8 +71,12 @@ check("TP = kháng cự gần nhất, R:R do code tính (FPT 07/12)", t2["tp"] =
 check("entry null -> không có kế hoạch", rules.ke_hoach({"entry": None, "sl": 48, "tp": [50]}, kt)[1] is None)
 OK = {"sl_pct": 3, "rr": 2.5, "dat_sl": True, "dat_rr": True}
 BAD = {**OK, "rr": 1.2, "dat_rr": False}
-def qd(diem, vm, xh, dt="Trung tính", chk=OK, dg="Hợp lý", rsi=55):
-    return rules.quyet_dinh({"diem_bctc": diem, "dinh_gia": dg}, {"tac_dong": vm},
+import datetime as _dt  # noqa: E402
+_HOM_NAY = _dt.date.today().isoformat()
+TIN = [{"ngay": _HOM_NAY, "nguon": "CafeF", "tieu_de": "Lãi suất giảm", "url": "https://cafef.vn/a"},
+       {"ngay": _HOM_NAY, "nguon": "VnExpress", "tieu_de": "Tín dụng tăng", "url": "https://vnexpress.net/b"}]  # 2 tin độc lập
+def qd(diem, vm, xh, dt="Trung tính", chk=OK, dg="Hợp lý", rsi=55, tin=TIN):
+    return rules.quyet_dinh({"diem_bctc": diem, "dinh_gia": dg}, {"tac_dong": vm, "tin_chinh": tin, "do_tin_cay": "Cao"},
                             {"xu_huong": xh, "dong_tien": dt, "rsi": rsi}, chk)["hanh_dong"]
 cases = [
     ((8, "Trung tính", "Tăng"), "MUA CHUẨN VỊ THẾ"),
@@ -78,10 +87,10 @@ cases = [
     ((8, "Thuận lợi", "Giảm"), "QUAN SÁT"),
     ((6.5, "Trung tính", "Tăng"), "MUA THĂM DÒ"),
     ((6.5, "Trung tính", "Đi ngang"), "QUAN SÁT"),
-    ((6.5, "Trung tính", "Giảm"), "ĐỨNG NGOÀI / BÁN"),
+    ((6.5, "Trung tính", "Giảm"), "ĐỨNG NGOÀI"),
     ((5.5, "Trung tính", "Tăng", "Vào"), "LƯỚT SÓNG NGẮN"),
-    ((5.5, "Bất lợi", "Tăng", "Vào"), "ĐỨNG NGOÀI / BÁN"),
-    ((5.5, "Trung tính", "Đi ngang"), "ĐỨNG NGOÀI / BÁN"),
+    ((5.5, "Bất lợi", "Tăng", "Vào"), "ĐỨNG NGOÀI"),
+    ((5.5, "Trung tính", "Đi ngang"), "ĐỨNG NGOÀI"),
 ]
 for args, want in cases:
     got = qd(*args)
@@ -91,18 +100,28 @@ KT_XA = {"close": 20.1, "support": [18.5], "low_20d": 18.9}
 def qd_kt(kt):
     return rules.quyet_dinh({"diem_bctc": 6.5}, {"tac_dong": "Trung tính"}, {"xu_huong": "Giảm"}, None, kt)["hanh_dong"]
 check("FA 6.5 + Giảm + giá về vùng hỗ trợ -> QUAN SÁT", qd_kt(KT_GAN) == "QUAN SÁT", qd_kt(KT_GAN))
-check("FA 6.5 + Giảm + giá xa hỗ trợ -> ĐỨNG NGOÀI", qd_kt(KT_XA) == "ĐỨNG NGOÀI / BÁN", qd_kt(KT_XA))
+check("FA 6.5 + Giảm + giá xa hỗ trợ -> ĐỨNG NGOÀI", qd_kt(KT_XA) == "ĐỨNG NGOÀI", qd_kt(KT_XA))
 check("giá thủng hỗ trợ -> không tính là về vùng", rules.ve_vung_mua({"close": 18, "support": [19.7], "low_20d": 19.6}) is None)
 check("hạ bậc: R:R không đạt -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=BAD) == "QUAN SÁT")
 check("hạ bậc: chưa có kế hoạch -> QUAN SÁT", qd(8, "Trung tính", "Tăng", chk=None) == "QUAN SÁT")
 check("hạ bậc: Đắt -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", dg="Đắt") == "MUA THĂM DÒ")
 check("hạ bậc: RSI 72 -> MUA THĂM DÒ", qd(8, "Trung tính", "Tăng", rsi=72) == "MUA THĂM DÒ")
-check("hạ bậc: Đắt + RSI 72 -> LƯỚT SÓNG NGẮN", qd(8, "Trung tính", "Tăng", dg="Đắt", rsi=72) == "LƯỚT SÓNG NGẮN")
+check("hạ bậc: Đắt + RSI 72 (FA 8) -> QUAN SÁT, không xuống lướt sóng", qd(8, "Trung tính", "Tăng", dg="Đắt", rsi=72) == "QUAN SÁT")
+check("v4.1: RSI 76 -> tối đa QUAN SÁT", qd(8, "Trung tính", "Tăng", rsi=76) == "QUAN SÁT")
+check("v4.1: dòng tiền Ra -> QUAN SÁT", qd(8, "Trung tính", "Tăng", dt="Ra") == "QUAN SÁT")
+check("v4.1: Thuận lợi thiếu bằng chứng tính như Trung tính", qd(8, "Thuận lợi", "Đi ngang", tin=[]) == "QUAN SÁT")
+check("v4.1: entry rộng trên 2% -> QUAN SÁT",
+      qd(8, "Trung tính", "Tăng", chk={**OK, "entry_rong_pct": 3.1, "dat_entry": False}) == "QUAN SÁT")
 check("FA lỗi -> QUAN SÁT", rules.quyet_dinh({"loi": "timeout"}, {"tac_dong": "Thuận lợi"},
       {"xu_huong": "Tăng"}, OK)["hanh_dong"] == "QUAN SÁT")
 fixed = rules.ep_khuyen_nghi("📊 X\n🎯 <b>KHUYẾN NGHỊ: MUA CHUẨN VỊ THẾ (30%)</b>\n1⃣ a",
                              {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"})
 check("CIO viết sai khuyến nghị -> code sửa lại", "KHUYẾN NGHỊ: QUAN SÁT (0%)" in fixed and "MUA" not in fixed, fixed)
+qd2 = {"ngan_han": {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, "trung_dai_han": {"hanh_dong": "TÍCH LŨY"},
+       "hanh_dong": "QUAN SÁT", "ty_trong": "0%"}
+f2 = rules.ep_khuyen_nghi("📊 X\n⚡ <b>NGẮN HẠN: MUA THĂM DÒ (10-20%)</b>\n1⃣ a", qd2)
+check("v4.1: sửa dòng NGẮN HẠN, chèn dòng TRUNG-DÀI HẠN còn thiếu",
+      "NGẮN HẠN: QUAN SÁT (0%)" in f2 and "TRUNG-DÀI HẠN: TÍCH LŨY" in f2 and "MUA" not in f2, f2)
 
 # Chạy run_case end-to-end với Gemini giả
 def fake(url, body, headers=None, timeout=10):

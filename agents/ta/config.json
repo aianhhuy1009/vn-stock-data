@@ -1,6 +1,6 @@
 {
   "ten": "Kỹ thuật",
-  "vai_tro": "Xu hướng, dòng tiền, Entry/SL<=7%/TP với R:R>=1:2",
+  "vai_tro": "Chọn phương án Entry/SL Python đã lập và diễn giải VSA; không tự tạo giá",
   "model": "gemini-3.5-flash-lite",
   "thinking": "low",
   "temperature": null,
@@ -8,7 +8,7 @@
   "timeout_s": 12,
   "google_search": false,
   "json_output": true,
-  "gioi_han_tu": 100,
+  "gioi_han_tu": 80,
   "claude_model": "claude-haiku-5-5",
   "claude_effort": "low",
   "claude_max_tokens": 4000,

@@ -1,19 +1,44 @@
 """
-Luật cố định tính bằng code (0 token, luôn đúng luật), AI chỉ viết lời:
-  ke_hoach(ta, kt)               chọn TP theo kháng cự gần nhất, tính % cắt lỗ và R:R
-  quyet_dinh(fa, mac, ta, chk)   ma trận FA x Vĩ mô x Kỹ thuật + luật hạ bậc -> hành động, tỷ trọng
+Luật cố định tính bằng code (0 token, luôn đúng luật), AI chỉ viết lời. Bản v4.1 (08/12/2026).
+  ke_hoach(ta, kt)        chọn TP theo kháng cự gần nhất, tính % cắt lỗ, R:R, độ rộng vùng entry
+  kiem_vi_mo(mac, today)  đếm tin có ngày, nguồn, URL; thiếu bằng chứng thì độ tin cậy Thấp
+  quyet_dinh(...)         HAI kết luận cho cùng một bộ dữ liệu, nhà đầu tư tự chọn:
+      ngan_han       (vài tuần đến 3 tháng): kỹ thuật, dòng tiền, vùng mua, SL tối đa 7%, R:R từ 2
+      trung_dai_han  (6-24 tháng): FA, định giá, vĩ mô ngành, điều kiện thoát theo luận điểm bằng số
+  Hai kết luận có thể khác nhau, không gộp thành một khuyến nghị.
 """
 from __future__ import annotations
+
+import re
+from datetime import date, datetime
 
 SL_MAX = 7.0      # % cắt lỗ tối đa tính từ giữa vùng entry
 RR_MIN = 2.0      # R:R tối thiểu
 RSI_MAX = 70      # trên mức này: hạ một bậc, không mua đuổi
 VUNG_MUA = 3.0    # giá cách hỗ trợ gần nhất (phía dưới) không quá 3% = đã về vùng giá mục tiêu
 
-LADDER = ["ĐỨNG NGOÀI / BÁN", "QUAN SÁT", "LƯỚT SÓNG NGẮN", "MUA THĂM DÒ", "MUA CHUẨN VỊ THẾ"]
+RSI_TRAN = 75     # trên mức này: tối đa Quan sát
+ENTRY_RONG = 2.0  # % độ rộng vùng entry tối đa
+TIN_TOI_THIEU = 2 # dưới 2 tin có ngày, nguồn, URL trong 30 ngày: độ tin cậy vĩ mô Thấp
+
+# Ngắn hạn. Không biết người dùng có đang giữ cổ phiếu hay không nên không dùng chữ BÁN.
+DUNG_NGOAI = "ĐỨNG NGOÀI"
+LADDER = [DUNG_NGOAI, "QUAN SÁT", "LƯỚT SÓNG NGẮN", "MUA THĂM DÒ", "MUA CHUẨN VỊ THẾ"]
 TY_TRONG = {"MUA CHUẨN VỊ THẾ": "20-30%", "MUA THĂM DÒ": "10-20%", "LƯỚT SÓNG NGẮN": "5-10%",
-            "QUAN SÁT": "0%", "ĐỨNG NGOÀI / BÁN": "0%"}
+            "QUAN SÁT": "0%", DUNG_NGOAI: "0%"}
+TY_TRONG_MAX = {"MUA CHUẨN VỊ THẾ": 30, "MUA THĂM DÒ": 20, "LƯỚT SÓNG NGẮN": 10}
 MUA = {"MUA CHUẨN VỊ THẾ", "MUA THĂM DÒ", "LƯỚT SÓNG NGẮN"}
+
+# Trung-dài hạn (6-24 tháng)
+TICH_LUY = "TÍCH LŨY"                 # đáng sở hữu, định giá còn hợp lý: mua dần ở vùng mua kỹ thuật
+CHO_GIA = "CHỜ GIÁ HẤP DẪN"           # đáng sở hữu nhưng đang đắt
+THEO_DOI = "THEO DÕI"                 # chưa đủ điều kiện sở hữu, theo dõi thêm
+CHUA_PHU_HOP = "CHƯA PHÙ HỢP"         # FA yếu
+THIEU_DL = "CHƯA ĐỦ DỮ LIỆU"
+NGUOI_DANG_GIU = ("Nếu đang nắm giữ: quản trị theo giá vốn và kế hoạch cắt lỗ riêng. "
+                  "Mốc SL trong báo cáo là mốc kỹ thuật tham khảo.")
+# Tin doanh nghiệp (agent Vĩ mô, khóa tin_dn[].loai): rủi ro nặng thì tối đa Quan sát / Theo dõi
+RUI_RO_NANG = {"Kiểm toán ngoại trừ", "Vi phạm pháp lý", "Cảnh báo/kiểm soát"}
 
 
 def _num(x):
@@ -47,21 +72,145 @@ def ke_hoach(ta: dict, kt: dict | None) -> tuple[dict, dict | None]:
         return ta, None
     sl_pct = (mid - sl) / mid * 100
     rr = (tp1 - mid) / (mid - sl)
+    rong = (hi - lo) / lo * 100
     ta["rr"] = f"1:{rr:.1f}"
-    return ta, {"sl_pct": round(sl_pct, 1), "rr": round(rr, 2),
-                "dat_sl": sl_pct <= SL_MAX, "dat_rr": rr >= RR_MIN, "tp_tu_code": bool(levels)}
+    return ta, {"sl_pct": round(sl_pct, 1), "rr": round(rr, 2), "entry_rong_pct": round(rong, 1),
+                "dat_sl": sl_pct <= SL_MAX, "dat_rr": rr >= RR_MIN, "dat_entry": rong <= ENTRY_RONG,
+                "tp_tu_code": bool(levels)}
+
+
+def dong_ket_luan(qd: dict) -> list[str]:
+    """Hai dòng kết luận chuẩn (code viết, CIO không được đổi)."""
+    nh, dh = qd.get("ngan_han") or qd, qd.get("trung_dai_han")
+    out = [f"⚡ <b>NGẮN HẠN: {nh['hanh_dong']} ({nh['ty_trong']})</b>"]
+    if dh:
+        out.append(f"🏛 <b>TRUNG-DÀI HẠN: {dh['hanh_dong']}</b>")
+    return out
+
+
+MIEN_TRU = "<i>Tham khảo, không phải khuyến nghị đầu tư.</i>"
+
+
+def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
+    """Các dòng cố định code tự thêm vào cuối báo cáo (CIO không phải viết, không bị cắt):
+    cảnh báo dữ liệu, mức lỗ dự kiến, dòng cho người đang nắm giữ, lời miễn trừ."""
+    import html
+    out = []
+    if kq and kq.get("data_quality") == "Cảnh báo" and kq.get("canh_bao"):
+        ly = kq["canh_bao"][0].split(": ", 1)[-1]
+        out.append("⚙️ <i>Dữ liệu: " + html.escape(ly, quote=False) + "</i>")
+    nh = qd.get("ngan_han") or {}
+    if nh.get("lo_du_kien_pct") is not None:
+        out.append(f"💰 Chạm SL: lỗ dự kiến ~{nh['lo_du_kien_pct']:g}% tài khoản (giá có thể gap qua SL)")
+    if qd.get("nguoi_dang_giu"):
+        out.append("👤 <i>" + qd["nguoi_dang_giu"] + "</i>")
+    pv = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith("Phân tích BĐS")]
+    if pv:
+        out.append("🏗 <i>" + html.escape(pv[0], quote=False) + "</i>")
+    moc = (kq or {}).get("moc_du_lieu") or {}
+    if moc:
+        phan = []
+        if moc.get("bctc_ky"):
+            phan.append("BCTC " + moc["bctc_ky"] + (f" (công bố {moc['bctc_cong_bo']})" if moc.get("bctc_cong_bo") else ""))
+        if moc.get("phien_gia"):
+            phan.append("giá phiên " + moc["phien_gia"] + (" (chưa đóng cửa)" if moc.get("phien_dang_giao_dich") else ""))
+        if phan:
+            out.append("🗓 <i>Dữ liệu: " + html.escape(", ".join(phan), quote=False) + "</i>")
+    out.append(MIEN_TRU)
+    return out
 
 
 def ep_khuyen_nghi(text: str, qd: dict) -> str:
-    """Nếu CIO viết sai dòng KHUYẾN NGHỊ thì thay bằng quyết định của code."""
-    want = f"KHUYẾN NGHỊ: {qd['hanh_dong']} ({qd['ty_trong']})"
+    """Nếu CIO viết sai dòng kết luận thì thay bằng quyết định của code; thiếu thì chèn sau tiêu đề.
+    Hỗ trợ cả mẫu cũ (một dòng KHUYẾN NGHỊ) và mẫu v4.1 (NGẮN HẠN, TRUNG-DÀI HẠN)."""
     lines = text.splitlines()
+    nh, dh = qd.get("ngan_han") or qd, qd.get("trung_dai_han")
+    want = dong_ket_luan(qd)
+    up = [l.upper() for l in lines]
+    if any("NGẮN HẠN:" in u for u in up) or dh:
+        tags = [("NGẮN HẠN:", nh["hanh_dong"], want[0])] + ([("TRUNG-DÀI HẠN:", dh["hanh_dong"], want[1])] if dh else [])
+        lines = [l for l in lines if "KHUYẾN NGHỊ:" not in l.upper()]
+        for tag, act, good in tags:
+            idx = [i for i, l in enumerate(lines) if tag in l.upper()]
+            if idx:
+                if act not in lines[idx[0]]:
+                    lines[idx[0]] = good
+            else:
+                pos = max([i for i, l in enumerate(lines) if "NGẮN HẠN:" in l.upper()] or [0]) + 1
+                lines.insert(pos, good)
+        return "\n".join(lines)
+    want1 = f"KHUYẾN NGHỊ: {nh['hanh_dong']} ({nh['ty_trong']})"
     for i, line in enumerate(lines):
         if "KHUYẾN NGHỊ" in line.upper():
-            if qd["hanh_dong"] not in line:
-                lines[i] = f"🎯 <b>{want}</b>"
+            if nh["hanh_dong"] not in line:
+                lines[i] = f"🎯 <b>{want1}</b>"
             return "\n".join(lines)
-    return "\n".join([*lines[:1], f"🎯 <b>{want}</b>", *lines[1:]])  # thiếu dòng: chèn sau tiêu đề
+    return "\n".join([*lines[:1], f"🎯 <b>{want1}</b>", *lines[1:]])
+
+
+def dong_ra_soat(qd: dict, toi_da: int = 2) -> str | None:
+    """Dòng 🚪 do Python in từ dieu_kien_ra_soat: điều kiện đã xảy ra đứng trước, kèm số; kỹ thuật ghi đúng mức
+    cảnh báo, không bao giờ ghi "thoát"."""
+    import html
+    import re as _re
+    dk = ((qd.get("trung_dai_han") or {}).get("dieu_kien_ra_soat")
+          or (qd.get("trung_dai_han") or {}).get("dieu_kien_thoat") or [])
+    if not dk:
+        return None
+    phan = []
+    for x in sorted(dk, key=lambda x: not x.get("da_xay_ra"))[:toi_da]:
+        ten = _re.sub(r"\s*\(.*?\)", "", x.get("dieu_kien") or "").replace("Rà soát luận điểm: ", "")
+        if x.get("da_xay_ra"):
+            ten += f" ({x.get('muc') or 'đã xảy ra'}" + (f": {x['so_lieu']}" if x.get("so_lieu") else "") + ")"
+        phan.append(ten)
+    return "🚪 <b>Rà soát luận điểm khi:</b> " + html.escape("; ".join(phan), quote=False)
+
+
+def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None) -> str:
+    """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
+    1) hai dòng kết luận đúng quyết định Python (ep_khuyen_nghi);
+    2) dòng 🚪 luôn là "Rà soát luận điểm khi", không dùng chữ "thoát";
+    3) dòng "Cờ đỏ" in đúng hai mục Python tách riêng (vòng 5): "Cờ đỏ nặng" (co_do) và "Điểm trừ chính"
+       (tiêu chí FA bị trừ điểm đầu tiên); không có thì "Không có";
+    4) dòng ⏸ (không có điểm mua) và dòng 🟢 Entry do Python in từ vung_cho, moc_ky_thuat, entry, sl, tp, rr:
+       AI không tự suy ra vùng chờ hay mốc kỹ thuật."""
+    import html
+    import re as _re
+    e = lambda x: html.escape(str(x), quote=False)  # noqa: E731
+    # dòng người nắm giữ, mức lỗ, miễn trừ do code tự thêm (dong_cuoi): bỏ bản AI tự viết để không lặp
+    lines = [l for l in ep_khuyen_nghi(text, qd).splitlines()
+             if not any(k in l.lower() for k in ("người đang nắm giữ", "miễn trừ", "khuyến nghị đầu tư"))]
+    nh = qd.get("ngan_han") or qd
+    mua = nh.get("hanh_dong") in MUA
+    ta = ta or {}
+    for i, l in enumerate(lines):
+        if l.lstrip().startswith("🚪") or "thoát dài hạn" in l.lower():
+            py = dong_ra_soat(qd)
+            if py:
+                lines[i] = py   # vòng 5: dòng 🚪 do Python in, AI không tự dẫn số (tránh dẫn sai kỳ, sai chiều)
+            else:
+                l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
+                lines[i] = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
+        if fa is not None and "Cờ đỏ" in l:
+            cd = [e(x) for x in (fa.get("co_do") or [])][:2]
+            tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
+            lines[i] = ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
+                        + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có"))
+        if ("⏸" in l or "🟢 Entry" in l) and (ta.get("vung_cho") is not None or ta.get("entry")):
+            ent = ta.get("entry")
+            if mua and isinstance(ent, list) and len(ent) == 2:
+                tp = "/".join(f"{x:g}" for x in ta.get("tp") or [])
+                slp = f" (-{chk['sl_pct']:g}%)" if chk and chk.get("sl_pct") is not None else ""
+                lines[i] = (f"• 🟢 Entry: {ent[0]:g}–{ent[1]:g} | 🔴 SL: {ta.get('sl')}{slp} | 🟡 TP: {tp}"
+                            f" (R:R {ta.get('rr')})")
+            elif not mua:
+                vc, mk = ta.get("vung_cho"), ta.get("moc_ky_thuat")
+                lines[i] = ("• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: " + (f"{vc:g}" if vc is not None else "chưa xác định")
+                            + " | Mốc kỹ thuật: " + (f"{mk:g}" if mk is not None else "chưa xác định"))
+    # không dùng chữ "thoát" ở bất kỳ dòng nào (dễ đọc thành lệnh bán): "dòng tiền thoát" -> "dòng tiền ra"
+    out = "\n".join(lines)
+    out = _re.sub(r"(?i)dòng tiền thoát", "dòng tiền ra", out)
+    return _re.sub(r"\b[Tt]hoát\b", "rà soát", out)
 
 
 def ve_vung_mua(kt: dict | None) -> float | None:
@@ -77,23 +226,86 @@ def ve_vung_mua(kt: dict | None) -> float | None:
     return h if (close - h) / h * 100 <= VUNG_MUA else None
 
 
-def _down(act: str, n: int = 1) -> str:
-    return LADDER[max(0, LADDER.index(act) - n)]
+def _down(act: str, diem: float | None = None, n: int = 1) -> str:
+    """Hạ n bậc. FA từ 6 thì bỏ qua LƯỚT SÓNG NGẮN (lướt sóng chỉ dành cho FA dưới 6):
+    MUA CHUẨN -> MUA THĂM DÒ -> QUAN SÁT."""
+    i = LADDER.index(act)
+    for _ in range(n):
+        i = max(0, i - 1)
+        if LADDER[i] == "LƯỚT SÓNG NGẮN" and diem is not None and diem >= 6:
+            i -= 1
+    return LADDER[i]
 
 
-def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None = None) -> dict:
-    """Ma trận v3 (đã duyệt 07/12/2026). Trả {hanh_dong, ty_trong, ly_do[]}."""
-    ly_do: list[str] = []
-    diem = None if "loi" in fa else _num(fa.get("diem_bctc"))
-    vm = None if "loi" in mac else mac.get("tac_dong")
-    xh = None if "loi" in ta else ta.get("xu_huong")
-    dt = ta.get("dong_tien")
+def _cap(act: str, tran: str) -> str:
+    return act if LADDER.index(act) <= LADDER.index(tran) else tran
+
+
+def _parse_ngay(s) -> date | None:
+    s = str(s or "").strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s[:10], fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
+    """Đếm tin hợp lệ (có ngày trong 30 ngày, nguồn, URL). Không đủ bằng chứng thì độ tin cậy Thấp:
+    thiếu tin không có nghĩa là Trung tính."""
+    if "loi" in mac:
+        return {"tac_dong": None, "do_tin_cay": "Thấp", "so_tin_hop_le": 0, "hien_thi": "Chưa đủ bằng chứng",
+                "rui_ro_dn": [], "rui_ro_dn_nang": [], "rui_ro_dn_chua_xac_nhan": []}
+    t = date.fromisoformat(str(today)[:10]) if today else date.today()
+    # Bằng chứng độc lập: bỏ tin trùng URL, trùng tiêu đề (đăng lại, cùng dẫn một thông cáo),
+    # và tin AI tự ghi mức liên quan "Thấp" (không liên quan trực tiếp tới ngành).
+    ok, seen_url, seen_td = 0, set(), set()
+    for x in mac.get("tin_chinh") or []:
+        if not isinstance(x, dict):
+            continue
+        d = _parse_ngay(x.get("ngay"))
+        url = str(x.get("url", "")).strip().lower().split("?")[0].rstrip("/")
+        td = " ".join(re.sub(r"[^\w\s]", " ", str(x.get("tieu_de", "")).lower()).split()[:8])
+        if not (d and 0 <= (t - d).days <= 30 and x.get("nguon") and url.startswith("http")):
+            continue
+        if x.get("lien_quan") == "Thấp" or url in seen_url or (td and td in seen_td):
+            continue
+        seen_url.add(url)
+        seen_td.add(td)
+        ok += 1
+    tin_cay = mac.get("do_tin_cay") if mac.get("do_tin_cay") in ("Cao", "Trung bình", "Thấp") else "Thấp"
+    if ok < TIN_TOI_THIEU:
+        tin_cay = "Thấp"
+    dn = [x for x in (mac.get("tin_dn") or []) if isinstance(x, dict)]
+    # Chỉ tin NGHIÊM TRỌNG, loại nặng, đã được Python xác minh văn bản gốc mới được phủ quyết.
+    # Tin nặng chưa xác nhận chỉ cảnh báo, không phủ quyết.
+    nang, chua_xn = [], []
+    for x in dn:
+        if x.get("loai") not in RUI_RO_NANG:
+            continue
+        # Chỉ phủ quyết khi Python đã tải và đối chiếu văn bản gốc (agents/xac_minh.py), không dựa nhãn AI
+        if x.get("muc_do") == "Nghiêm trọng" and x.get("xac_minh") is True:
+            nang.append(x)
+        else:
+            chua_xn.append(x)
+    return {"tac_dong": mac.get("tac_dong"), "do_tin_cay": tin_cay, "so_tin_hop_le": ok,
+            # hiển thị: thiếu bằng chứng thì không ghi Trung tính
+            "hien_thi": "Chưa đủ bằng chứng" if tin_cay == "Thấp" or not mac.get("tac_dong") else mac["tac_dong"],
+            "rui_ro_dn": [f"{x.get('ngay', '')} {x.get('loai', '')}: {x.get('tieu_de', '')}".strip() for x in dn],
+            "rui_ro_dn_nang": [x.get("loai") for x in nang],
+            "rui_ro_dn_chua_xac_nhan": [f"Đáng chú ý, chưa xác nhận văn bản gốc: {x.get('loai')}: {x.get('tieu_de', '')}"
+                                        + (f" ({x['xac_minh_ly_do']})" if x.get("xac_minh_ly_do") else "")
+                                        for x in chua_xn]}
+
+
+def ngan_han(diem, dinh_gia, vm, xh, dt, rsi, chk, kt, co_do_nang, ly_do) -> str:
+    """Ma trận v3 (07/12, giữ luật PR 6) + phủ quyết v4.1."""
     bat_loi = vm == "Bất lợi"
-
     if diem is None or xh is None:
-        act = "QUAN SÁT"
         ly_do.append("thiếu " + ("FA" if diem is None else "Kỹ thuật") + ", tối đa Quan sát")
-    elif diem >= 7:
+        return "QUAN SÁT"
+    if diem >= 7:
         if xh == "Tăng":
             act = "MUA THĂM DÒ" if bat_loi else "MUA CHUẨN VỊ THẾ"
             ly_do.append(f"FA {diem:g} + xu hướng Tăng" + (" nhưng vĩ mô Bất lợi" if bat_loi else ""))
@@ -108,7 +320,7 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
             act = "QUAN SÁT"
             ly_do.append(f"FA {diem:g} nhưng xu hướng Giảm: không bắt dao rơi")
     elif diem >= 6:
-        act = {"Tăng": "MUA THĂM DÒ", "Đi ngang": "QUAN SÁT"}.get(xh, "ĐỨNG NGOÀI / BÁN")
+        act = {"Tăng": "MUA THĂM DÒ", "Đi ngang": "QUAN SÁT"}.get(xh, DUNG_NGOAI)
         ly_do.append(f"FA {diem:g} (trung bình) + xu hướng {xh}")
         ht = ve_vung_mua(kt) if xh == "Giảm" else None
         if ht:  # luật anh chốt 07/12: giá giảm nhưng đã về vùng giá mục tiêu thì Quan sát
@@ -119,18 +331,203 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
             act = "LƯỚT SÓNG NGẮN"
             ly_do.append(f"FA {diem:g} yếu, chỉ lướt vì xu hướng Tăng có dòng tiền Vào")
         else:
-            act = "ĐỨNG NGOÀI / BÁN"
+            act = DUNG_NGOAI
             ly_do.append(f"FA {diem:g} yếu + xu hướng {xh}")
 
-    if act == "MUA CHUẨN VỊ THẾ" and fa.get("dinh_gia") == "Đắt":
-        act = "MUA THĂM DÒ"
-        ly_do.append("định giá Đắt: hạ xuống thăm dò")
-    if act in MUA and not (chk and chk["dat_sl"] and chk["dat_rr"]):
+    # Phủ quyết, áp sau ma trận
+    if co_do_nang and act in MUA:
         act = "QUAN SÁT"
-        ly_do.append("chưa có điểm mua đạt cắt lỗ ≤7% và R:R ≥2" if chk is None else
-                     f"R:R {chk['rr']} / cắt lỗ {chk['sl_pct']}% không đạt")
-    rsi = _num(ta.get("rsi"))
-    if act in MUA and rsi is not None and rsi > RSI_MAX:
-        act = _down(act)
+        ly_do.append("có cờ đỏ nặng: tối đa Quan sát")
+    if act in MUA and dt == "Ra":
+        act = "QUAN SÁT"
+        ly_do.append("dòng tiền đang Ra: chờ xác nhận, tối đa Quan sát")
+    if act in MUA and dinh_gia == "Đắt":
+        act = _down(act, diem)
+        ly_do.append("định giá Đắt: hạ một bậc")
+    if act in MUA and not (chk and chk["dat_sl"] and chk["dat_rr"] and chk.get("dat_entry", True)):
+        act = "QUAN SÁT"
+        if chk is None:
+            ly_do.append(f"chưa có điểm mua đạt cắt lỗ ≤{SL_MAX:g}% và R:R ≥{RR_MIN:g}")
+        elif not chk.get("dat_entry", True):
+            ly_do.append(f"vùng entry rộng {chk['entry_rong_pct']}% (tối đa {ENTRY_RONG:g}%)")
+        else:
+            ly_do.append(f"R:R {chk['rr']} / cắt lỗ {chk['sl_pct']}% không đạt")
+    if act in MUA and rsi is not None and rsi > RSI_TRAN:
+        act = "QUAN SÁT"
+        ly_do.append(f"RSI {rsi:g} trên {RSI_TRAN}: không mua đuổi, tối đa Quan sát")
+    elif act in MUA and rsi is not None and rsi > RSI_MAX:
+        act = _down(act, diem)
         ly_do.append(f"RSI {rsi:g} quá mua: hạ một bậc, chỉ mua khi chỉnh về entry")
-    return {"hanh_dong": act, "ty_trong": TY_TRONG[act], "ly_do": ly_do}
+    return act
+
+
+def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) -> dict:
+    """Có đáng sở hữu 6-24 tháng không. Xếp nhãn theo MỘT thứ tự ưu tiên (đi từ trên xuống, gặp là dừng):
+      1. Dữ liệu không đủ                                  -> CHƯA ĐỦ DỮ LIỆU
+      2. FA dưới 6                                          -> CHƯA PHÙ HỢP
+      3. FA 6 đến dưới 7                                    -> THEO DÕI
+      4. FA từ 7 nhưng: cờ đỏ nặng, lợi nhuận Yếu/chưa đủ, vĩ mô Bất lợi (có bằng chứng),
+         hoặc luận điểm tăng trưởng bị phá vỡ (LNST quý giảm 2 quý liền) -> THEO DÕI
+      5. FA từ 7, định giá Đắt                              -> CHỜ GIÁ HẤP DẪN
+      6. FA từ 7, định giá chưa đủ dữ liệu                  -> THEO DÕI
+      7. FA từ 7, Rẻ/Hợp lý, lợi nhuận Tốt/Trung bình       -> TÍCH LŨY
+    Điều kiện rà soát luận điểm không ép nhãn: FA dưới 6, cờ đỏ, LNST quý giảm là đầu vào của các bước trên;
+    thủng hỗ trợ (kỹ thuật) chỉ là cảnh báo hoặc "rủi ro kỹ thuật tăng", không tự đổi nhãn.
+    Vĩ mô "Chưa đủ bằng chứng" không cộng, không loại; chỉ Bất lợi có bằng chứng mới đưa về THEO DÕI."""
+    ly_do: list[str] = []
+    ghi_chu: list[str] = []
+    base = {"dieu_kien_thoat": [], "ky_han": "6-24 tháng", "ghi_chu": ghi_chu}
+    if not fa_c or not (kq or {}).get("bctc_valid", True):
+        return {"hanh_dong": THIEU_DL, "ly_do": ["BCTC chưa đủ để đánh giá sở hữu dài hạn"], **base}
+    if fa_c.get("du_du_lieu") is False:
+        return {"hanh_dong": THIEU_DL,
+                "ly_do": ["thiếu nhóm tiêu chí cốt lõi: " + ", ".join(fa_c.get("nhom_thieu") or [])
+                          + "; điểm gốc 5 không đủ căn cứ để kết luận"], **base}
+    diem, dg, cl = fa_c["diem_bctc"], fa_c["dinh_gia"], fa_c["chat_luong_loi_nhuan"]
+    nang_ly_do = list(fa_c["co_do_nang_ly_do"]) + list(rui_ro_dn_nang)
+    nang = fa_c["co_do_nang"] or bool(rui_ro_dn_nang)
+
+    # Điều kiện thoát theo luận điểm, bằng số. da_xay_ra = đã đúng ngay lúc này.
+    kt = kt or {}
+    q2 = [x for x in (fa_c.get("npat_yoy_q_chi_tiet") or [])[:2] if isinstance(x, dict)]
+    ht = _num(kt.get("low_60d"))
+    sup = [v for v in map(_num, kt.get("support") or []) if v]
+    if sup:
+        ht = min(sup + ([ht] if ht else []))
+    close = _num(kt.get("close"))
+    thoat = [
+        {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": diem < 6, "so_lieu": f"FA {diem:g}/10"},
+        {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ, LNST giảm trên 30% 2 quý, nợ vay tăng trên 50%, "
+                      "kiểm toán ngoại trừ đã xác minh)", "da_xay_ra": nang},
+        _thoat_quy(q2),
+    ]
+    if ht:
+        thoat.append(ra_soat_ky_thuat(ht, kt, ta))
+    # Chỉ bằng chứng CƠ BẢN (LNST quý giảm 2 quý liền) mới làm luận điểm bị phá vỡ.
+    # Thủng hỗ trợ là điều kiện rà soát: tự nó không đổi nhãn dài hạn.
+    pha_vo = [x for x in thoat[2:3] if x["da_xay_ra"]]
+
+    if diem < 6:
+        act = CHUA_PHU_HOP
+        ly_do.append(f"FA {diem:g} dưới 6: doanh nghiệp chưa đạt chuẩn FA tối thiểu để nắm giữ dài")
+    elif diem < 7:
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} trung bình: chờ thêm quý tăng trưởng")
+    elif nang:
+        act = THEO_DOI
+        ly_do.append("có cờ đỏ nặng: " + "; ".join(nang_ly_do))
+    elif cl in ("Yếu", "Chưa đủ dữ liệu"):
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} nhưng chất lượng lợi nhuận {cl}")
+    elif vm == "Bất lợi" and tin_cay != "Thấp":
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} nhưng chu kỳ ngành đang Bất lợi")
+    elif pha_vo:
+        act = THEO_DOI
+        ly_do.append("luận điểm bị phá vỡ: " + "; ".join(x["dieu_kien"] for x in pha_vo))
+    elif dg == "Đắt":
+        act = CHO_GIA
+        ly_do.append(f"FA {diem:g} tốt nhưng định giá Đắt ({fa_c.get('dinh_gia_so_lieu')})")
+    elif dg == "Chưa đủ dữ liệu":
+        act = THEO_DOI
+        ly_do.append(f"FA {diem:g} tốt nhưng chưa đủ dữ liệu định giá ({fa_c.get('dinh_gia_so_lieu')})")
+    else:
+        act = TICH_LUY
+        ly_do.append(f"FA {diem:g}, chất lượng lợi nhuận {cl}, định giá {dg}"
+                     + (", ngành Thuận lợi" if vm == "Thuận lợi" and tin_cay != "Thấp" else ""))
+    # Ghi chú tách khỏi lý do: không phải nguyên nhân của nhãn
+    rs = [x for x in thoat if x.get("loai") == "ra_soat" and x["da_xay_ra"]]
+    if rs:
+        ghi_chu.append(f"{rs[0]['muc']}: {rs[0]['so_lieu']} (chưa có bằng chứng suy yếu cơ bản thì không đổi nhãn)"
+                       if not pha_vo and act in (TICH_LUY, CHO_GIA) else f"{rs[0]['muc']}: {rs[0]['so_lieu']}")
+    if fa_c.get("pham_vi_chua_gom"):
+        ghi_chu.append(fa_c["pham_vi_chua_gom"])
+    if tin_cay == "Thấp":
+        ghi_chu.append("vĩ mô chưa đủ bằng chứng (không cộng, không trừ)")
+    # dieu_kien_ra_soat: tên mới (anh duyệt vòng 3); dieu_kien_thoat giữ để tương thích code cũ
+    return {**base, "hanh_dong": act, "ly_do": ly_do, "dieu_kien_thoat": thoat, "dieu_kien_ra_soat": thoat}
+
+
+def ra_soat_ky_thuat(ht: float, kt: dict, ta: dict | None) -> dict:
+    """Điều kiện rà soát luận điểm theo kỹ thuật (không phải lệnh bán dài hạn):
+      - 1 phiên đóng cửa dưới hỗ trợ lớn kèm dòng tiền Ra      -> muc "Cảnh báo, cần đánh giá lại"
+      - 2 phiên liền đóng dưới hỗ trợ, hoặc 1 phiên kèm VSA phân phối đã xác nhận -> "Rủi ro kỹ thuật tăng"
+    da_xay_ra chỉ để hiển thị; nhãn dài hạn chỉ đổi khi có thêm bằng chứng suy yếu cơ bản."""
+    closes = [_num(x[1]) for x in (kt.get("chart") or [])[-2:] if isinstance(x, (list, tuple)) and len(x) > 1]
+    close = _num(kt.get("close"))
+    if not closes and close is not None:
+        closes = [close]
+    duoi = [c for c in closes if c is not None and c < ht]
+    vsa = kt.get("vsa") or {}
+    phan_phoi = vsa.get("goi_y") == "Cầu yếu, có dấu hiệu phân phối" and vsa.get("xac_nhan")
+    dt_ra = (ta or {}).get("dong_tien") == "Ra"
+    muc = None
+    if close is not None and close < ht and (len(duoi) >= 2 or phan_phoi):
+        muc = "Rủi ro kỹ thuật tăng"
+    elif close is not None and close < ht and dt_ra:
+        muc = "Cảnh báo, cần đánh giá lại"
+    return {"dieu_kien": f"Rà soát luận điểm: đóng cửa dưới hỗ trợ lớn {ht:g} (2 phiên, hoặc kèm dòng tiền Ra, "
+                         "hoặc kèm VSA phân phối đã xác nhận)",
+            "da_xay_ra": muc is not None, "muc": muc, "loai": "ra_soat",
+            "so_lieu": f"đóng cửa {', '.join(f'{c:g}' for c in closes if c is not None)} so với hỗ trợ {ht:g}"}
+
+
+def _thoat_quy(q2: list[dict]) -> dict:
+    """LNST từng quý so với ĐÚNG cùng quý năm trước, 2 quý báo cáo liên tiếp, đều có số hợp lệ.
+    Thiếu quý nào thì ghi rõ, không coi là đã xảy ra."""
+    dk = "LNST quý thấp hơn cùng quý năm trước 2 quý báo cáo liên tiếp"
+    hop_le = len(q2) == 2 and all(_num(x.get("pct")) is not None for x in q2)
+    if not hop_le:
+        return {"dieu_kien": dk, "da_xay_ra": False,
+                "so_lieu": "chưa đủ 2 quý liền có số cùng kỳ để kiểm tra"}
+    so = "; ".join(f"{x['ky']}: {x['lnst']:,.0f} so với {x['lnst_cung_ky']:,.0f} tỷ ({x['pct']:+.1f}%)"
+                   for x in q2)
+    return {"dieu_kien": dk, "da_xay_ra": all(x["pct"] < 0 for x in q2), "so_lieu": so}
+
+
+def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None = None,
+               kq: dict | None = None, fa_code: dict | None = None, today=None) -> dict:
+    """Trả {ngan_han{}, trung_dai_han{}, nguoi_dang_giu, hanh_dong, ty_trong, ly_do (= ngắn hạn, giữ tương thích)}.
+    fa_code: kết quả cham_fa.cham (Python chấm). Không có thì dùng điểm của agent FA (bản cũ)."""
+    ly_do: list[str] = []
+    if fa_code:
+        diem, dg, nang = fa_code["diem_bctc"], fa_code["dinh_gia"], fa_code["co_do_nang"]
+    else:
+        diem = None if "loi" in fa else _num(fa.get("diem_bctc"))
+        dg, nang = fa.get("dinh_gia"), bool(fa.get("co_do_nang"))
+    if kq and not kq.get("bctc_valid", True):
+        diem = None
+    if fa_code and fa_code.get("du_du_lieu") is False:
+        diem = None
+        ly_do.append("FA thiếu nhóm cốt lõi (" + ", ".join(fa_code.get("nhom_thieu") or []) + ")")
+    vmk = kiem_vi_mo(mac, today)
+    vm = vmk["tac_dong"]
+    # Thiếu bằng chứng: nhãn của AI (dù Thuận lợi hay Bất lợi) không được dùng để quyết định,
+    # báo cáo ghi "Chưa đủ bằng chứng" và luật đọc như vậy (không cộng, không trừ).
+    vm_hl = "Chưa đủ bằng chứng" if vmk["do_tin_cay"] == "Thấp" else vm
+    if vm in ("Thuận lợi", "Bất lợi") and vm_hl != vm:
+        ly_do.append(f"vĩ mô {vm} nhưng chưa đủ bằng chứng: không tính")
+    xh = None if "loi" in ta or (kq and not kq.get("technical_valid", True)) else ta.get("xu_huong")
+    dt = ta.get("dong_tien")
+    rsi = _num(ta.get("rsi"))
+    nang_nh = nang or bool(vmk["rui_ro_dn_nang"])
+    act = ngan_han(diem, dg, vm_hl, xh, dt, rsi, chk, kt, nang_nh, ly_do)
+    if act in MUA and kq and kq.get("gia_cu"):
+        act = "QUAN SÁT"
+        ly_do.append(f"giá cũ hơn {5} phiên: không đưa tín hiệu mua")
+    if vmk.get("rui_ro_dn_chua_xac_nhan"):
+        ly_do.append("tin doanh nghiệp chưa xác nhận (chỉ cảnh báo): " + "; ".join(vmk["rui_ro_dn_chua_xac_nhan"][:2]))
+    nh = {"hanh_dong": act, "ty_trong": TY_TRONG[act], "ly_do": ly_do, "ky_han": "vài tuần đến 3 tháng"}
+    if act in MUA and chk:
+        lo = TY_TRONG_MAX[act] * chk["sl_pct"] / 100
+        nh["lo_du_kien_pct"] = round(lo, 1)
+        nh["lo_ghi_chu"] = (f"Mức lỗ tài khoản dự kiến nếu chạm SL: {TY_TRONG_MAX[act]}% x {chk['sl_pct']:g}% "
+                            f"= {lo:.1f}%. Giá có thể gap qua SL nên lỗ thực có thể lớn hơn.")
+    dh = trung_dai_han(fa_code, vm_hl, vmk["do_tin_cay"], kt, ta, kq, vmk["rui_ro_dn_nang"]) if fa_code else None
+    out = {"ngan_han": nh, "nguoi_dang_giu": NGUOI_DANG_GIU, "vi_mo_kiem_tra": vmk,
+           "hanh_dong": act, "ty_trong": TY_TRONG[act], "ly_do": ly_do}
+    if dh:
+        out["trung_dai_han"] = dh
+    if kq:
+        out["data_quality"] = kq.get("data_quality")
+    return out

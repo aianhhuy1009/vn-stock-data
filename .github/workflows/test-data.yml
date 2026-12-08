@@ -31,6 +31,8 @@ jobs:
         run: python test_web.py
       - name: Test cấu hình agent
         run: python test_agents.py
+      - name: Test v4.1 (chỉ số nhiều quý, Agent 0, chấm FA, hai kết luận)
+        run: python test_v41.py
       - name: Lấy dữ liệu thật
         env:
           SYMBOLS: ${{ github.event.inputs.symbols || 'FPT VCB HPG' }}
@@ -45,6 +47,29 @@ jobs:
           echo "===== FPT lần 2 (có cache) ====="
           start=$(date +%s%N); python fetch_data.py FPT > /dev/null
           echo "Thời gian: $(( ($(date +%s%N) - start) / 1000000 )) ms"
+      - name: v4.1 trên dữ liệu thật (số quý VCI trả, lũy kế, Agent 0, chấm FA, hai kết luận)
+        run: |
+          python - <<'PY'
+          import json, datetime, api
+          from agents import kiem_soat, cham_fa, rules
+          today = datetime.date.today().isoformat()
+          for sym in ("FPT", "VCB", "HPG"):
+              code, d = api.analyze(sym)
+              fa = d.get("fa") or {}
+              kq = kiem_soat.kiem_tra(d, today); fc = cham_fa.cham(d, kq)
+              qd = rules.quyet_dinh({}, {"tac_dong": "Trung tính"}, {"xu_huong": "Đi ngang", "dong_tien": "Trung tính"},
+                                    None, d.get("ta"), kq, fc, today)
+              print(f"===== {sym}: {fa.get('so_quy')} quý, liên tiếp {fa.get('lien_tiep')}, loại số {fa.get('loai_so')}, công bố {fa.get('cong_bo')}")
+              print("chi_so", json.dumps(fa.get("chi_so"), ensure_ascii=False))
+              print("bat_thuong", json.dumps(fa.get("bat_thuong"), ensure_ascii=False))
+              print("nguon", json.dumps((d.get("meta") or {}).get("nguon"), ensure_ascii=False))
+              print("Agent 0", kq["data_quality"], kq["canh_bao"], kq["loi_du_lieu"])
+              print("FA", fc["diem_bctc"], fc["dinh_gia"], fc["dinh_gia_so_lieu"], fc["chat_luong_loi_nhuan"],
+                    [(t["ten"], t["diem"]) for t in fc["tieu_chi"]], fc["co_do_nang_ly_do"])
+              print("Dài hạn (giả định TA đi ngang, vĩ mô trung tính):", qd["trung_dai_han"]["hanh_dong"], qd["trung_dai_han"]["ly_do"])
+              import agents
+              print("Kỹ thuật Python:", json.dumps(agents.ky_thuat_code(d), ensure_ascii=False))
+          PY
       - name: Nhãn cột BCTC sau khi đổi tên (để kiểm tra bộ dò cột)
         run: |
           python - <<'PY'

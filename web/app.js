@@ -87,7 +87,19 @@
       <span class="sub">${esc(l.y_nghia)}${l.nguong ? " · Ngưỡng: " + esc(l.nguong) : ""}</span>
       <span class="lb">${ICON[l.muc]} ${LABEL[l.muc]}</span></div>`;
   const lightsOf = (r, g) => `<div class="lights">${r.lights.filter((l) => l.nhom === g).map(lightCard).join("")}</div>`;
-  const list = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "")) ? esc(u) : "");
+  const item = (x) => {
+    if (!x || typeof x !== "object") return esc(x);
+    if (x.bien_so) return `<b>${esc(x.bien_so)}</b>${x.so_lieu ? ": " + esc(x.so_lieu) : ""}${x.huong ? ` <span class="muted small">(${esc(x.huong)})</span>` : ""}`;
+    if (x.tieu_de) {
+      const u = safeUrl(x.url); const t = esc(x.tieu_de);
+      return `<span class="muted small">${esc(x.ngay || "")} · ${esc(x.nguon || x.loai || "")}</span> ${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>` : t}${x.tom_tat ? "<br>" + esc(x.tom_tat) : ""}`;
+    }
+    if (x.dieu_kien) return `${x.da_xay_ra ? "🔴 <b>Đã xảy ra:</b> " : ""}${esc(x.dieu_kien)}${x.so_lieu ? ` <span class="muted">(${esc(x.so_lieu)})</span>` : ""}`;
+    if (x.ky && x.ket_luan) return `<b>${esc(x.ky)}</b> ${esc(x.ly_do || "")} <span class="muted small">(${esc(x.ket_luan)})</span>`;
+    return esc(JSON.stringify(x));
+  };
+  const list = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${item(x)}</li>`).join("")}</ul>` : "");
   const explain = (r, k, title = "Giải thích cho người mới") => (r.explain && r.explain[k] ? `<div class="explain"><div class="h">${title}</div><p>${esc(r.explain[k])}</p></div>` : "");
   const missing = (part) => `<p class="muted">Chưa có dữ liệu phần này (${esc(part)}).</p>`;
 
@@ -103,8 +115,9 @@
          <div class="tile"><div class="k">🟡 Chốt lời</div><div class="v">${tp}</div></div>
          <div class="tile"><div class="k">Lãi/Lỗ kỳ vọng</div><div class="v">${pl.rr ? "1:" + fmt(pl.rr, 1) : "–"}</div></div></div>`
       : `<div class="tiles"><div class="tile"><div class="k">⏸ Điểm mua</div><div class="v">Chưa có</div></div>
-         <div class="tile"><div class="k">Nếu đang giữ: cắt khi thủng</div><div class="v">${fmt(pl.sl)}</div></div></div>
+         <div class="tile"><div class="k">Mốc kỹ thuật (SL tham khảo)</div><div class="v">${fmt(pl.sl)}</div></div></div>
          <p class="note">Hệ thống chỉ cho mua khi cắt lỗ ≤7% và lãi kỳ vọng gấp ≥2 lần lỗ.</p>`;
+    const dh = rec.trung_dai_han;
     const tabs = [["tom_tat", "Tóm tắt"], ["co_ban", "Cơ bản"], ["vi_mo", "Vĩ mô"], ["ky_thuat", "Kỹ thuật"], ["dien_giai", r.explain ? "Kế hoạch & rủi ro" : "Chuyên sâu"]];
     $("result").innerHTML = `
       <section class="card">
@@ -112,10 +125,15 @@
           <div class="muted small">${esc(r.exchange || "")} · ${esc(r.nganh || "")}</div></div>
           <div class="price"><div class="v">${fmt(p.close)}</div><div class="${cls}">${ch > 0 ? "▲" : ch < 0 ? "▼" : ""} ${fmt(ch)}%</div>
           <div class="muted small">nghìn đồng · ${esc(p.date || "")}</div></div></div>
-        <div class="rec ${rec.muc}"><div class="small muted">Khuyến nghị (luật hệ thống)</div>
+        <div class="rec ${rec.muc}"><div class="small muted">⚡ Ngắn hạn (vài tuần đến 3 tháng) · kỹ thuật, dòng tiền</div>
           <div class="act">${ICON[rec.muc]} ${esc(rec.hanh_dong)} <span class="small muted">tỷ trọng ${esc(rec.ty_trong)}</span></div>
-          ${list(rec.ly_do)}</div>
+          ${list(rec.ly_do)}${rec.ngan_han && rec.ngan_han.lo_ghi_chu ? `<p class="note">💰 ${esc(rec.ngan_han.lo_ghi_chu)}</p>` : ""}</div>
+        ${dh ? `<div class="rec ${dh.muc}"><div class="small muted">🏛 Trung-dài hạn (${esc(dh.ky_han || "6-24 tháng")}) · FA, định giá, ngành</div>
+          <div class="act">${ICON[dh.muc]} ${esc(dh.hanh_dong)}</div>${list(dh.ly_do)}
+          ${(dh.dieu_kien_ra_soat || dh.dieu_kien_thoat || []).length ? `<div class="small muted">Rà soát luận điểm khi (kỹ thuật chỉ là cảnh báo):</div>${list(dh.dieu_kien_ra_soat || dh.dieu_kien_thoat)}` : ""}
+          ${(dh.ghi_chu || []).length ? `<div class="small muted">Ghi chú:</div>${list(dh.ghi_chu)}` : ""}</div>` : ""}
         ${plan}
+        ${rec.nguoi_dang_giu ? `<p class="note">👤 ${esc(rec.nguoi_dang_giu)}</p>` : ""}
         <div class="counts">${counts}</div>
         <div class="warnbar">⚠️ <b>Không phải khuyến nghị đầu tư.</b> Chỉ để tham khảo, học cách đọc cổ phiếu.</div>
         <div class="meta"><span class="chip">${r.mode === "deep" ? "Chuyên sâu" : "Báo cáo nhanh"}</span>
@@ -130,7 +148,7 @@
       co_ban: () => {
         const fa = r.fa || {};
         return `${explain(r, "co_ban")}<h2>Sức khỏe tài chính & định giá</h2>${lightsOf(r, "co_ban")}
-          ${fa.loi ? missing(fa.loi) : `<h3>Điểm mạnh</h3>${list(fa.diem_manh) || '<p class="muted">Không có</p>'}<h3>Cờ đỏ</h3>${list(fa.co_do) || '<p class="muted">Không có</p>'}<p class="note">${esc(fa.tom_tat || "")}</p>`}
+          ${fa.loi && !fa.diem_bctc ? missing(fa.loi) : `${(fa.tieu_chi || []).length ? `<h3>Python chấm (${esc(fa.diem_bctc)}/10 · ${esc(fa.dinh_gia || "")} · lợi nhuận ${esc(fa.chat_luong_loi_nhuan || "")})</h3><ul>${fa.tieu_chi.map((t) => `<li>${t.diem > 0 ? "➕" : "➖"} ${esc(t.ten)}: ${esc(t.so_lieu)}</li>`).join("")}</ul>` : ""}${(fa.bat_thuong || []).length ? `<h3>Quý bất thường</h3>${list(fa.bat_thuong)}` : ""}<h3>Điểm mạnh</h3>${list(fa.diem_manh) || '<p class="muted">Không có</p>'}<h3>Cờ đỏ nặng</h3>${list(fa.co_do) || '<p class="muted">Không có</p>'}${(fa.tieu_chi_bi_tru || []).length ? `<h3>Điểm trừ</h3>${list(fa.tieu_chi_bi_tru)}` : ""}${(fa.luu_y_sat_nguong || []).length ? `<h3>Sát ngưỡng</h3>${list(fa.luu_y_sat_nguong)}` : ""}<p class="note">${esc(fa.tom_tat || "")}</p>`}
           <h3>Lợi nhuận sau thuế theo quý (tỷ đồng)</h3><div class="chart" id="ch-npat"></div>
           <h3>Doanh thu theo quý (tỷ đồng)</h3><div class="chart" id="ch-rev"></div>
           <details><summary>Xem bảng số liệu</summary><div class="tablewrap">${qTable(r.quarters)}</div></details>`;
@@ -138,7 +156,7 @@
       vi_mo: () => {
         const m = r.macro || {};
         return `${explain(r, "vi_mo")}<h2>Vĩ mô & ngành</h2>${lightsOf(r, "vi_mo")}
-          ${m.loi ? missing(m.loi) : `<h3>Yếu tố chính</h3>${list(m.yeu_to)}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
+          ${m.loi ? missing(m.loi) : `<h3>Yếu tố chính</h3>${list(m.yeu_to)}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
       },
       ky_thuat: () => {
         const t = r.ta || {};

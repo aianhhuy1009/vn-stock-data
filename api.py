@@ -70,20 +70,35 @@ def to_contract(s: dict) -> tuple[int, dict]:
                   "date": ta.get("date")} if has_price else None,
         "fa": {"unit": "ty_dong", "quarters": quarters, "npat_ttm": fin.get("npat_ttm"),
                "cfo_ttm": fin.get("cfo_ttm"), "cfo_to_npat": fin.get("cfo_to_npat"),
-               "ratios": ratios},
+               "ratios": ratios,
+               # v4.1: chỉ số tổng hợp nhiều quý (Python tính), quý bất thường, kiểm tra dữ liệu
+               "chi_so": fin.get("chi_so") or {}, "bat_thuong": fin.get("bat_thuong") or [],
+               "so_quy": fin.get("so_quy", 0), "lien_tiep": fin.get("lien_tiep"),
+               "so_quy_nguon": fin.get("so_quy_nguon"), "so_quy_luu": fin.get("so_quy_luu"),
+               "so_quy_hop_le": fin.get("so_quy_hop_le"),
+               "loai_so": fin.get("loai_so"), "cong_bo": fin.get("cong_bo")},
         "valuation": {
             "pe_5y_avg": val.get("pe_5y_avg"), "pb_5y_avg": val.get("pb_5y_avg"),
+            "pe_5y_n": val.get("pe_5y_n"), "pb_5y_n": val.get("pb_5y_n"),
+            # v4.1: trung vị lịch sử (dùng để so), số quan sát hợp lệ / tổng, nguồn
+            **{k: val.get(k) for k in ("pe_hist_med", "pb_hist_med", "pe_hist_tong", "pb_hist_tong",
+                                       "pe_hist_nguon", "pb_hist_nguon")},
             "pe_industry": None,  # [GĐ] chưa có nguồn P/E ngành, để null
             "vci_view": s.get("vci_view") or None,  # khuyến nghị + giá mục tiêu của VCI
         },
-        "ta": ({"close": ta["close"], "ema9": ta["ema9"], "wma45": ta["wma45"],
-                "rsi14": ta["rsi14"], "volume": ta["vol"], "vol_avg20": ta["vol_ma20"],
+        "ta": ({"date": ta.get("date"), "close": ta["close"], "ema9": ta["ema9"], "wma45": ta["wma45"],
+                "chg_1d_pct": ta.get("chg_1d_pct"), "rsi14": ta["rsi14"], "volume": ta["vol"], "vol_avg20": ta["vol_ma20"],
                 "vol_ratio": ta["vol_ratio"], "support": ta["support"],
                 "resistance": ta["resistance"], "trend": ta["trend"], "cross_5d": ta["cross_5d"],
-                "chg_20d_pct": ta["chg_20d_pct"],
+                "chg_20d_pct": ta["chg_20d_pct"], "gia_nhay_bat_thuong": ta.get("gia_nhay_bat_thuong") or [],
+                "nguon_gia": ta.get("nguon_gia"), "gia_dieu_chinh": ta.get("gia_dieu_chinh"),
+                "khoi_luong_dieu_chinh": ta.get("khoi_luong_dieu_chinh"),
+                "vsa_volume_unreliable": ta.get("vsa_volume_unreliable"),
+                "khoi_luong_ghi_chu": ta.get("khoi_luong_ghi_chu"), "su_kien_co_phieu": ta.get("su_kien_co_phieu") or [],
                 "high_20d": ta["high_20d"], "low_20d": ta["low_20d"],
                 "high_60d": ta["high_60d"], "low_60d": ta["low_60d"], "high_52w": ta["high_52w"],
-                "low_52w": ta["low_52w"]} if has_price else {"loi": ta.get("error")}),
+                "low_52w": ta["low_52w"], "vsa": ta.get("vsa"),
+                "phien_dang_giao_dich": ta.get("phien_dang_giao_dich")} if has_price else {"loi": ta.get("error")}),
         "chart": ta.get("chart"),  # chỉ webapp dùng; agents.build_inputs không gửi cho AI
         "meta": s.get("meta", {}),
     }

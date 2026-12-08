@@ -133,6 +133,10 @@ def main(argv: list[str]) -> int:
             payload = agents.cio_input(sym, d, fa, o["macro"], ta, chk, qd, kq)
             cio = bot.run_agent("cio", payload, timeout=max(5.0, bot.AGENTS["cio"]["timeout_s"]))
             report(sym, "cio", payload, cio, bot.AGENTS["cio"])
+            if cio.get("ok"):
+                sua = agents.rules.sua_cio(cio["text"], qd, fa)
+                say("Bản gửi người dùng (sau lớp sửa của code)" + (" (không đổi)" if sua == cio["text"] else "")
+                    + ":\n```\n" + sua + "\n```")
     summary = os.getenv("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:

@@ -477,5 +477,17 @@ kqv = kiem_soat.kiem_tra(Dv, "2026-12-08")
 check("vòng 4: Agent 0 ghi cảnh báo khối lượng nhưng vẫn phân tích giá kỹ thuật",
       any(x.startswith("ta.khoi_luong") for x in kqv["canh_bao"]) and kqv["technical_valid"], kqv)
 
+# vòng 4 gđ2: lớp sửa CIO của code
+txt = ("📊 <b>FPT</b>\n⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>\n🏛 <b>TRUNG-DÀI HẠN: CHƯA PHÙ HỢP</b>\n"
+       "• <i>Cờ đỏ:</i> CFO/LNST ở mức 0.49, dưới ngưỡng 0.5.\n🚪 <b>Thoát dài hạn khi:</b> đóng cửa dưới hỗ trợ thì thoát.")
+qd4 = {"ngan_han": {"hanh_dong": "ĐỨNG NGOÀI", "ty_trong": "0%"}, "trung_dai_han": {"hanh_dong": "CHƯA PHÙ HỢP"},
+       "hanh_dong": "ĐỨNG NGOÀI", "ty_trong": "0%"}
+s4 = rules.sua_cio(txt, qd4, {"co_do": ["Biên gộp co lại: 31,02% so với 34,43%"]})
+check("vòng 4: code đổi 'Thoát dài hạn khi' -> 'Rà soát luận điểm khi', bỏ chữ thoát",
+      "Rà soát luận điểm khi" in s4 and "hoát" not in s4, s4)
+check("vòng 4: dòng Cờ đỏ chỉ in cờ đỏ Python, bỏ câu CFO/LNST sát ngưỡng của AI",
+      "Biên gộp co lại" in s4 and "0.49" not in s4, s4)
+check("vòng 4: Python không có cờ đỏ -> 'Không có'", "Cờ đỏ:</i> Không có" in rules.sua_cio(txt, qd4, {"co_do": []}))
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

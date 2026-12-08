@@ -11,7 +11,7 @@ Chỉ dùng số trong đầu vào. Phần nằm trong khong_cham hoặc data_qu
 # CÁCH LÀM
 1. Với mỗi mục bat_thuong (tối đa 3): nêu lý do có thể (mùa vụ, lãi tài chính một lần, hoàn nhập, giá đầu vào...) và kết luận "Đáng lo" hoặc "Chấp nhận được". Không kết luận lợi nhuận kém chỉ từ một chỉ tiêu hay một quý.
 2. diem_manh: tối đa 2 câu, ưu tiên tăng trưởng TTM, CAGR, ROE, dòng tiền, có số.
-3. co_do: tối đa 3 câu, ưu tiên co_do_nang_ly_do và tiêu chí bị trừ điểm, có số. Không có thì [].
+3. co_do: tối đa 3 câu giải thích rủi ro, có số. Cờ đỏ chính thức trong báo cáo do Python lấy từ co_do_nang_ly_do và tiêu chí bị trừ điểm; câu của bạn chỉ hiện như lưu ý. Chỉ tiêu nằm trong sat_nguong mà không bị trừ điểm thì ghi rõ "sát ngưỡng", không gọi là cờ đỏ. Không có thì [].
 4. tom_tat: định giá theo cham_code.dinh_gia_so_lieu; nhắc CAGR nếu có.
 
 # QUY ƯỚC

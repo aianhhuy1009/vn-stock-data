@@ -1,0 +1,290 @@
+{
+  "_ghi_chu": "Ngưỡng THỬ NGHIỆM của mục 'dấu hiệu báo trước' (thiết kế v9). Chưa phải luật: chỉ đổi khi qua kiểm định ngoài mẫu và Anh duyệt. Mỗi lần đổi thêm một dòng vào lich_su_doi.",
+  "phien_ban": "2026-12-09.4",
+  "lich_su_doi": [
+    {
+      "ngay": "2026-12-08",
+      "phien_ban": "2026-12-08.1",
+      "ly_do": "Giá trị khởi đầu theo thiết kế v9 mục 4, 5, 6"
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.1",
+      "ly_do": "Thêm ngưỡng khởi đầu v9 mục 6 cho A1-BĐS, A2, A5, A6, B3a, B3b, B3d, B4-BĐS, B6-BĐS, C1-C4; chuyển các ngưỡng còn viết trong code (A1-SX, A4, B2, B4-SX, B5, B6) ra file này. Không đổi giá trị nào đã có."
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.2",
+      "ly_do": "Anh chốt 09/12: B3d bật khi tăng từ 30% VÀ phần tăng thêm từ 5% vốn chủ kỳ này (vẫn là ngưỡng thử nghiệm); B7 cờ đòn bẩy (b) không bật khi nợ vay ròng <= 0, CFO âm theo dõi riêng; tồn kho BĐS = noc19 + noc24."
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.3",
+      "ly_do": "Anh chốt 09/12 (lần 2): CFO/nợ vay không kích hoạt cờ B7(b). Khóa B7.cfo_no_vay_duoi_pct chuyển sang chi_bao_theo_doi_rieng.cfo_chia_no_vay.duoi_pct (mốc tham khảo, không phải điều kiện B7). B1 không còn gộp vào cờ (b)."
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.4",
+      "ly_do": "Anh chọn phương án 2 (09/12): B7(b) chỉ xét nợ vay ròng/EBITDA, khi nợ ròng > 0 và EBITDA > 0; trên 3 lần theo dõi (Vừa), trên 4 lần nghiêm trọng (Lớn). B7.no_rong_ebitda_tu (4, từ 4 trở lên) thay bằng no_rong_ebitda_theo_doi_tren 3 và no_rong_ebitda_nghiem_trong_tren 4. B7.trai_phieu_tang_tu_pct, trai_phieu_tu_pct_von_chu chuyển sang chi_bao_theo_doi_rieng.trai_phieu_tang (giữ số). Thêm chi_bao_theo_doi_rieng.vay_ngan_han_tang (thử nghiệm)."
+    }
+  ],
+  "lop1": {
+    "phan_vi_tren": 0.9,
+    "phan_vi_duoi": 0.1,
+    "so_lan_mad": 3.0,
+    "moc_quan_sat": {
+      "toi_thieu": 8,
+      "phan_vi": 12,
+      "chinh": 20
+    },
+    "mad_toi_thieu": {
+      "tang_truong_pct": 1.0,
+      "so_ngay": 5.0,
+      "diem_pct": 0.2,
+      "lan": 0.1
+    },
+    "bien_dong_tuyet_doi_toi_thieu": {
+      "tang_truong_pct": 30.0,
+      "so_ngay": 15.0,
+      "diem_pct": 1.0,
+      "lan": 1.0
+    },
+    "ky_goc_nho_pct_tong_tai_san": 1.0
+  },
+  "lop2_quy_mo": {
+    "pct_doanh_thu_4q": 5.0,
+    "pct_tong_tai_san": 2.0
+  },
+  "trong_yeu": {
+    "gia_tri_tien": {
+      "lon": {
+        "pct_doanh_thu_4q": 10.0,
+        "pct_tong_tai_san": 5.0,
+        "pct_von_chu": 10.0,
+        "pct_loi_nhuan_4q": 30.0
+      },
+      "vua": {
+        "pct_doanh_thu_4q": 5.0,
+        "pct_tong_tai_san": 2.0
+      }
+    },
+    "ty_le_loi_nhuan_diem": {
+      "lon": 3.0,
+      "vua": 1.0
+    },
+    "so_ngay": {
+      "lon": 30.0,
+      "vua": 15.0
+    },
+    "ebitda_lai_vay_lan": {
+      "rui_ro_lon_duoi": 1.5,
+      "rui_ro_vua_duoi": 3.0
+    },
+    "no_rong_ebitda_lan": {
+      "rui_ro_lon_tren": 4.0,
+      "rui_ro_vua_tren": 3.0
+    }
+  },
+  "huong_chi_bao": {
+    "_ghi_chu": "phia_kiem: tang | giam | hai_phia (mục 4). tot_khi: tang | giam | khong_mac_dinh (mục 5). don_vi: đơn vị của quan sát (thay đổi so cùng kỳ) để chọn MAD tối thiểu và ngưỡng tuyệt đối.",
+    "ton_kho": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "xdcb": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "nguyen_gia_tscd": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "no_vay": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "phai_thu_kh": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "giam",
+      "don_vi": "tang_truong_pct"
+    },
+    "tra_truoc_kh": {
+      "loai_quan_sat": "so_du_cung_ky",
+      "phia_kiem": "tang",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "tang_truong_pct"
+    },
+    "doanh_thu": {
+      "loai_quan_sat": "quy_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "cfo_ttm": {
+      "loai_quan_sat": "ttm_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "ebit_loi_ttm": {
+      "loai_quan_sat": "ttm_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "ebitda_ttm": {
+      "loai_quan_sat": "ttm_cung_ky",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "tang_truong_pct"
+    },
+    "bien_gop_ttm": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "tang",
+      "don_vi": "diem_pct"
+    },
+    "dio": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "hai_phia",
+      "tot_khi": "khong_mac_dinh",
+      "don_vi": "so_ngay"
+    },
+    "ebitda_lai_vay": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "giam",
+      "tot_khi": "tang",
+      "don_vi": "lan"
+    },
+    "no_rong_ebitda": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "tang",
+      "tot_khi": "giam",
+      "don_vi": "lan"
+    },
+    "cfo_no_vay": {
+      "loai_quan_sat": "ty_le_ttm",
+      "phia_kiem": "giam",
+      "tot_khi": "tang",
+      "don_vi": "diem_pct",
+      "_ghi_chu": "chỉ báo lớp 1 để tham khảo chất lượng dòng tiền; không kích hoạt B7"
+    }
+  },
+  "A3": {
+    "cua_so_quy": 2,
+    "xdcb_giam_tu_pct": 30.0,
+    "nguyen_gia_tang_toi_thieu_pct_phan_giam": 70.0
+  },
+  "B1": {
+    "vay_nh_chia_tien_tu": 1.5
+  },
+  "B7": {
+    "ebitda_lai_vay_duoi": 3.0,
+    "no_rong_ebitda_theo_doi_tren": 3.0,
+    "no_rong_ebitda_nghiem_trong_tren": 4.0,
+    "lech_dang_thuc_no_vay_toi_da_pct": 1.0,
+    "_ghi_chu": "Cờ (a): EBITDA/lãi vay dưới ebitda_lai_vay_duoi (dưới 1,5 Lớn, 1,5 đến dưới 3 Vừa), hoặc EBITDA <= 0 khi có lãi vay và nợ vay. Cờ (b) CHỈ xét nợ vay ròng/EBITDA, và chỉ khi nợ vay ròng > 0 và EBITDA 4 quý > 0: trên no_rong_ebitda_theo_doi_tren bật mức Vừa (theo dõi), trên no_rong_ebitda_nghiem_trong_tren bật mức Lớn (nghiêm trọng). EBITDA <= 0: mẫu số không hợp lệ, cờ (b) Chưa kết luận, không coi là không rủi ro. Trái phiếu tăng, vay ngắn hạn tăng, CFO/nợ vay, B1: chỉ theo dõi riêng (chi_bao_theo_doi_rieng), KHÔNG kích hoạt cờ nào."
+  },
+  "thue_suat_du_phong_pct": 20.0,
+  "rui_ro_nghiem_trong_telegram": {
+    "_ghi_chu": "Chưa kích hoạt ở giai đoạn 1-3",
+    "kich_hoat": false,
+    "danh_sach": [
+      "B1",
+      "B7",
+      "C2",
+      "D8"
+    ]
+  },
+  "A1_SX": {
+    "tra_truoc_tang_tu_pct": 30.0
+  },
+  "A1_BDS": {
+    "tra_truoc_tang_tu_pct": 30.0,
+    "tra_truoc_tu_pct_doanh_thu_4q": 10.0
+  },
+  "A2": {
+    "do_dang_tang_tu_pct": 30.0
+  },
+  "A4": {
+    "capex_chia_khau_hao_tu": 2.0,
+    "xdcb_tu_pct_tong_tai_san": 10.0
+  },
+  "A5": {
+    "dt_chua_thuc_hien_tang_tu_pct": 30.0,
+    "tu_pct_doanh_thu_4q": 5.0
+  },
+  "A6": {
+    "do_dang_tang_tu_pct": 50.0,
+    "tu_pct_doanh_thu_4q": 5.0
+  },
+  "B2": {
+    "chenh_tang_truong_tu_diem": 20.0,
+    "dso_tang_tu_ngay": 15.0
+  },
+  "B3a": {
+    "tu_pct_von_chu": 10.0,
+    "tang_tu_pct": 30.0
+  },
+  "B3b": {
+    "tu_pct_von_chu": 10.0,
+    "tang_tu_pct": 20.0
+  },
+  "B3d": {
+    "_ghi_chu": "Anh chốt 09/12, ngưỡng thử nghiệm chưa kiểm chứng. tu_pct_von_chu áp cho PHẦN TĂNG THÊM (kỳ này − cùng kỳ) chia vốn chủ kỳ này.",
+    "tang_tu_pct": 30.0,
+    "tu_pct_von_chu": 5.0
+  },
+  "B4_SX": {
+    "chenh_thanh_pham_doanh_thu_tu_diem": 25.0
+  },
+  "B4_BDS": {
+    "do_dang_tang_tu_pct": 30.0
+  },
+  "B5": {
+    "tu_pct_ln_truoc_thue": 30.0
+  },
+  "B6": {
+    "cfo_chia_ln_8q_duoi_pct": 50.0
+  },
+  "C1": {
+    "lai_du_thu_tren_du_no_tang_tu_diem": 0.1,
+    "thuc_thu_chia_ghi_so_duoi_pct": 90.0
+  },
+  "C2": {
+    "ty_le_nhom2_tang_tu_diem": 0.3
+  },
+  "C3": {
+    "thu_no_xu_ly_tu_pct_ln_truoc_thue": 15.0
+  },
+  "C4": {
+    "casa_giam_tu_diem": 3.0
+  },
+  "chi_bao_theo_doi_rieng": {
+    "_ghi_chu": "Chỉ báo theo dõi riêng, hiển thị kèm B7, KHÔNG kích hoạt dấu hiệu nào (Anh chốt 09/12, phương án 2).",
+    "cfo_chia_no_vay": {
+      "duoi_pct": 10.0
+    },
+    "trai_phieu_tang": {
+      "_ten": "Biến động cơ cấu huy động vốn",
+      "tang_tu_pct": 50.0,
+      "du_no_tu_pct_von_chu": 10.0,
+      "_ghi_chu": "Trái phiếu dài hạn noc96 tăng so cùng kỳ từ tang_tu_pct VÀ dư nợ từ du_no_tu_pct_von_chu vốn chủ. Ngưỡng cũ của B7(b), giữ nguyên số."
+    },
+    "vay_ngan_han_tang": {
+      "_ten": "Kỳ hạn và thanh khoản",
+      "tang_tu_pct": 50.0,
+      "du_no_tu_pct_von_chu": 10.0,
+      "_ghi_chu": "Vay ngắn hạn bsa56 (gồm vay dài hạn đến hạn) tăng so cùng kỳ từ tang_tu_pct VÀ dư nợ từ du_no_tu_pct_von_chu vốn chủ; kèm trạng thái B1. Ngưỡng thử nghiệm, lấy cùng mức với trái phiếu, chưa kiểm chứng."
+    }
+  }
+}

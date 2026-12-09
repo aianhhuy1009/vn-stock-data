@@ -1,0 +1,4 @@
+{
+  "_mo_ta": "Ngày nghỉ không giao dịch ngoài thứ Bảy, Chủ nhật, dùng để đếm ngày làm việc khi cảnh báo tỷ giá cũ. Các ngày dương lịch cố định (01/01, 30/04, 01/05, 02/09) đã có sẵn trong code. Tết Âm lịch, Giỗ Tổ, ngày nghỉ bù: điền theo thông báo chính thức hằng năm (chưa điền thì chỉ làm cảnh báo bật sớm hơn, không làm sai số).",
+  "ngay_nghi": {}
+}

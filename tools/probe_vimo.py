@@ -1,9 +1,9 @@
-"""Tải mẫu thật (tỷ giá NHNN, bài CPI Cục Thống kê, file Excel CPI tháng 10 và 11/2026) để làm dữ liệu test offline. Chỉ đọc."""
-import os, sys, time, json, urllib.request
+"""In mẫu thật (base64) ra log để làm dữ liệu test offline: đoạn HTML tỷ giá NHNN, danh sách bài CPI, trang bài, Excel CPI."""
+import base64, gzip, re, sys, time, urllib.request
+sys.path.insert(0, ".")
+from vi_mo import nguon_nso
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
-OUT = sys.argv[1] if len(sys.argv) > 1 else "mau"
-os.makedirs(OUT, exist_ok=True)
 
 
 def get(url):
@@ -11,22 +11,33 @@ def get(url):
         return r.read()
 
 
-urls = {
-    "ty_gia.html": "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1",
-    "wp_cpi.json": "https://www.nso.gov.vn/wp-json/wp/v2/posts?search=ch%E1%BB%89%20s%E1%BB%91%20gi%C3%A1%20ti%C3%AAu%20d%C3%B9ng&per_page=6&_fields=id,date,modified,link,title,content",
-    "cpi_2026_11.xlsx": "https://www.nso.gov.vn/wp-content/uploads/2026/12/So-lieu-CPI-chi-so-gia-vang-chi-so-gia-USD-thang-11-va-11-thang-2026.xlsx",
-}
-for name, u in urls.items():
-    b = get(u)
-    open(os.path.join(OUT, name), "wb").write(b)
-    print(name, len(b))
-    time.sleep(2)
-posts = json.load(open(os.path.join(OUT, "wp_cpi.json")))
-import re
-for p in posts:
-    t = re.sub("<[^>]+>", "", p["title"]["rendered"])
-    links = re.findall(r'href="([^"]+\.xlsx)"', p["content"]["rendered"])
-    print(p["date"], t[:90], links)
-    if "Mười v" in t or "tháng Mười và" in t.lower() or "muoi-va-muoi-thang" in p["link"]:
-        if links:
-            b = get(links[0]); open(os.path.join(OUT, "cpi_2026_10.xlsx"), "wb").write(b); print("cpi_2026_10", len(b))
+def dump(name, b):
+    z = base64.b64encode(gzip.compress(b, mtime=0)).decode()
+    print(f"@@BEGIN {name} {len(b)}")
+    for i in range(0, len(z), 200):
+        print("@@" + z[i:i + 200])
+    print(f"@@END {name}")
+
+
+h = get("https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1").decode("utf-8", "ignore")
+i = h.find("công bố tỷ giá trung tâm")
+dump("ty_gia_doan.html", h[max(0, i - 4000):i + 12000].encode())
+time.sleep(2)
+w = get(nguon_nso.WP)
+dump("wp_cpi.json", w)
+import json
+bai = nguon_nso.tim_bai(json.loads(w))
+print("BAI", [(b["published_at"], b["url"]) for b in bai])
+p = get(bai[0]["url"]).decode("utf-8", "ignore")
+links = re.findall(r'<a [^>]*href="[^"]+\.(?:xlsx|docx)"[^>]*>.*?</a>', p, re.S)
+dump("bai_cpi_links.html", "\n".join(links).encode())
+x = nguon_nso.link_excel(p)
+print("XLSX", x)
+dump("cpi.xlsx", get(x))
+# bài tháng trước (để test bài cũ)
+for b in bai[1:2]:
+    pp = get(b["url"]).decode("utf-8", "ignore")
+    xx = nguon_nso.link_excel(pp)
+    print("XLSX_TRUOC", b["published_at"], xx)
+    if xx:
+        dump("cpi_truoc.xlsx", get(xx))

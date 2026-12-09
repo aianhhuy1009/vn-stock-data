@@ -1,0 +1,20 @@
+{
+  "_mo_ta": "Lãi suất do Ngân hàng Nhà nước quy định. Nhập tay: mỗi lần NHNN đổi thì THÊM một mục mới (không sửa, không xóa mục cũ), kèm số quyết định, ngày ký, ngày hiệu lực và đường dẫn văn bản. Bot chọn mục có hiệu lực tại ngày phân tích. Trang lãi suất của NHNN (dttktt.sbv.gov.vn) không trả lời máy chủ nước ngoài nên không tự động được.",
+  "_kiem_chung": "2026-12-09: chưa thấy quyết định nào thay thế 1123/QĐ-NHNN. Căn cứ: thitruongtaichinhtiente.vn 11/08/2026 (NHNN giữ nguyên lãi suất điều hành 6 tháng đầu 2026), baotintuc.vn 10/11/2026 (hoán đổi ngoại tệ 06/11 không phải hạ lãi suất điều hành).",
+  "chi_tieu": {
+    "refinancing_rate": "Lãi suất tái cấp vốn",
+    "rediscount_rate": "Lãi suất tái chiết khấu",
+    "overnight_lending_rate": "Lãi suất cho vay qua đêm trong thanh toán điện tử liên ngân hàng"
+  },
+  "quyet_dinh": [
+    {
+      "document_number": "1123/QĐ-NHNN",
+      "ngay_ky": "2023-06-16",
+      "effective_date": "2023-06-19",
+      "source_url": "https://luatvietnam.vn/tai-chinh/quyet-dinh-1123-qd-nhnn-2023-lai-suat-cho-vay-qua-dem-va-cho-vay-bu-dap-thieu-hut-von-255980-d1.html",
+      "source_url_ghi_chu": "bản đăng lại văn bản trên LuatVietnam; chưa tìm được đường dẫn trên sbv.gov.vn",
+      "thay_the": "950/QĐ-NHNN ngày 23/05/2023",
+      "muc": {"refinancing_rate": 4.5, "rediscount_rate": 3.0, "overnight_lending_rate": 5.0}
+    }
+  ]
+}

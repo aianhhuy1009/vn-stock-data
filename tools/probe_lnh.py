@@ -1,7 +1,7 @@
-"""Dò nguồn lãi suất liên ngân hàng chính thức từ máy chủ Mỹ (chỉ dò, chưa tích hợp; Anh dặn 09/12/2026).
-  1. data.sbv.gov.vn (dữ liệu mở NHNN): có trang, có API (CKAN?), có bộ dữ liệu lãi suất liên ngân hàng?
-  2. sbv.gov.vn trang mới: trang lãi suất liên ngân hàng (giống trang tỷ giá đã dùng)?
-In mã trạng thái, loại nội dung, đoạn chữ quanh từ khóa, liên kết liên quan, robots.txt, điều khoản sử dụng.
+"""Dò nguồn lãi suất liên ngân hàng chính thức từ máy chủ Mỹ, lượt 2 (chỉ dò, chưa tích hợp; Anh dặn 09/12/2026).
+Lượt 1: trang mới https://sbv.gov.vn/vi/lãi-suất-thị-trường-liên-ngân-hàng trả 200 nhưng chưa thấy số;
+data.sbv.gov.vn là ứng dụng một trang (Angular), /api/3 (CKAN) 404. NHNN chặn 403 "No server" khi gọi dồn.
+Lượt 2: đọc kỹ nội dung chính, biểu mẫu, đường gọi dữ liệu ẩn; đọc file JS của data.sbv.gov.vn tìm đường API.
 """
 from __future__ import annotations
 
@@ -13,98 +13,82 @@ import urllib.parse
 import urllib.request
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
-KW = re.compile(r"liên ngân hàng|lien-ngan-hang|qua đêm|interbank|lãi suất|lai-suat|l%C3%A3i|điều khoản|bản quyền|"
-                r"giấy phép|license|api", re.I)
 CTX = ssl.create_default_context()
-DA_XEM: set[str] = set()
+Q = urllib.parse.quote
 
 
-def lay(url, n=2500, timeout=25):
-    if url in DA_XEM:
-        return None
-    DA_XEM.add(url)
-    time.sleep(1.5)  # NHNN chặn khi gọi dồn
+def lay(url, cho=6, timeout=25, raw=False):
+    time.sleep(cho)  # NHNN chặn khi gọi dồn
     t0 = time.time()
     try:
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "vi,en"})
         with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
-            b = r.read(3_000_000)
+            b = r.read(6_000_000)
             print(f"\n=== {url}\n    {r.status} {r.headers.get('Content-Type')} {len(b)}B {time.time()-t0:.1f}s -> {r.geturl()}")
-            return b.decode("utf-8", "replace")
+            return b if raw else b.decode("utf-8", "replace")
     except Exception as e:  # noqa: BLE001
         print(f"\n=== {url}\n    LỖI {type(e).__name__}: {str(e)[:200]} ({time.time()-t0:.1f}s)")
         return None
 
 
-def chu(html):
-    s = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
+def chu(s):
+    s = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", s, flags=re.S | re.I)
     return re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", s)))
 
 
-def tom_tat(url, html, n_doan=8, n_link=40):
-    m = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
-    print("    title:", (m.group(1).strip() if m else "")[:150])
-    t = chu(html)
-    doan = 0
-    for k in re.finditer(r"liên ngân hàng|qua đêm|interbank", t, re.I):
-        print("    …", t[max(0, k.start() - 200):k.end() + 300])
-        doan += 1
-        if doan >= n_doan:
+def soi(url, h):
+    t = chu(h)
+    i = t.find("Tìm kiếm Từ ngày")
+    if i < 0:
+        i = t.find("Lãi suất thị trường liên ngân hàng Tìm")
+    print("    NỘI DUNG CHÍNH:", t[max(0, i - 100):i + 2500] if i >= 0 else "(không thấy mốc)")
+    for m in re.finditer(r"<form[^>]*>", h, re.I):
+        print("    [form]", m.group(0)[:300])
+    for m in re.finditer(r'<input[^>]+name="([^"]+)"[^>]*>', h, re.I):
+        if "_lai" in m.group(1).lower() or "date" in m.group(1).lower() or "ngay" in m.group(1).lower() or "p_p" in m.group(1):
+            print("    [input]", m.group(0)[:250])
+    seen = set()
+    for m in re.finditer(r"(p_p_id=[^&\"'\s]+|p_p_resource_id=[^&\"'\s]+|/o/[A-Za-z0-9_\-/.]+|/api/[A-Za-z0-9_\-/.]+|"
+                         r"[A-Za-z0-9_\-/.:]+\.(?:json|xlsx|xls|csv|xml)\b|portlet_[A-Za-z0-9_]+)", h):
+        v = m.group(0)
+        if v not in seen and len(seen) < 60:
+            seen.add(v)
+            print("    [đường]", v[:200])
+    for m in re.finditer(r"<table[^>]*>.*?</table>", h, re.S | re.I):
+        print("    [bảng]", chu(m.group(0))[:800])
+    for kw in ("Bản quyền", "bản quyền", "ghi rõ nguồn", "Ghi rõ nguồn", "trích dẫn"):
+        j = t.find(kw)
+        if j >= 0:
+            print(f"    [{kw}]", t[max(0, j - 150):j + 250])
             break
-    links = []
-    for href, txt in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.S | re.I):
-        txt = chu(txt).strip()
-        full = urllib.parse.urljoin(url, H.unescape(href))
-        if KW.search(urllib.parse.unquote(full)) or KW.search(txt):
-            links.append((txt[:80], full))
-    for txt, full in list(dict.fromkeys(links))[:n_link]:
-        print(f"    [link] {txt} -> {full}")
-    return [f for _, f in links]
 
 
 def main():
-    # ---- 1. data.sbv.gov.vn
-    for u in ["https://data.sbv.gov.vn/robots.txt", "https://data.sbv.gov.vn/", "http://data.sbv.gov.vn/"]:
-        h = lay(u)
-        if h:
-            print(h[:1500] if u.endswith("robots.txt") else "")
-            if not u.endswith("robots.txt"):
-                tom_tat(u, h)
-    for u in ["https://data.sbv.gov.vn/api/3/action/package_list",
-              "https://data.sbv.gov.vn/api/3/action/package_search?q=" + urllib.parse.quote("lãi suất liên ngân hàng"),
-              "https://data.sbv.gov.vn/dataset", "https://data.sbv.gov.vn/api"]:
-        h = lay(u)
-        if h:
-            print("   ", h[:1500].replace("\n", " "))
-    # ---- 2. sbv.gov.vn
-    h = lay("https://sbv.gov.vn/robots.txt")
+    u = "https://sbv.gov.vn/vi/" + Q("lãi-suất-thị-trường-liên-ngân-hàng")
+    h = lay(u, cho=0)
     if h:
-        print(h[:1500])
-    ung = []
-    for u in ["https://sbv.gov.vn/", "https://www.sbv.gov.vn/",
-              "https://sbv.gov.vn/" + urllib.parse.quote("lãi-suất"),
-              "https://sbv.gov.vn/" + urllib.parse.quote("lãi-suất-liên-ngân-hàng"),
-              "https://sbv.gov.vn/" + urllib.parse.quote("lãi-suất-thị-trường-liên-ngân-hàng"),
-              "https://sbv.gov.vn/" + urllib.parse.quote("tỷ-giá")]:
+        soi(u, h)
+        open("/tmp/lnh.html", "w").write(h)
+    for slug in ("lãi-suất-nhnn-quy-định", "lãi-suất1"):
+        u = "https://sbv.gov.vn/vi/" + Q(slug)
         h = lay(u)
         if h:
-            ung += tom_tat(u, h)
-    # đi theo liên kết có chữ liên ngân hàng / lãi suất (tối đa 8 trang)
-    ung = [u for u in dict.fromkeys(ung) if "sbv.gov.vn" in u and re.search(
-        r"li[eê]n|lai|l%C3%A3i|l%c3%a3i|interbank|qua", urllib.parse.unquote(u), re.I)]
-    for u in ung[:8]:
-        h = lay(u)
-        if h:
-            tom_tat(u, h, n_link=15)
-    # trang điều khoản / bản quyền
-    for u in ["https://sbv.gov.vn/" + urllib.parse.quote("điều-khoản-sử-dụng"), "https://data.sbv.gov.vn/terms"]:
-        h = lay(u)
-        if h:
-            t = chu(h)
-            i = max(t.lower().find("điều khoản"), 0)
-            print("    ", t[i:i + 1200])
-    # ---- 3. trang cũ (đối chứng)
-    lay("https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh", timeout=15)
+            soi(u, h)
+    # data.sbv.gov.vn: ứng dụng Angular -> tìm file main.*.js, đọc đường API
+    h = lay("https://data.sbv.gov.vn/", cho=1)
+    if h:
+        js = re.findall(r'src="([^"]+\.js)"', h)
+        print("    scripts:", js)
+        for s in [x for x in js if "main" in x][:1]:
+            b = lay(urllib.parse.urljoin("https://data.sbv.gov.vn/", s), cho=1)
+            if b:
+                api = sorted(set(re.findall(r"[\"'`](https?://[^\"'`\s]{6,120}|/api[^\"'`\s]{0,120})[\"'`]", b)))
+                print("    đường API trong JS:", len(api))
+                for a in api[:80]:
+                    print("      ", a)
+                for kw in ("lien-ngan-hang", "liên ngân hàng", "interbank", "lai-suat", "lãi suất", "dataset", "dieu-khoan"):
+                    for m in list(re.finditer(re.escape(kw), b, re.I))[:3]:
+                        print(f"    [{kw}]", b[max(0, m.start() - 150):m.end() + 150].replace("\n", " "))
 
 
 if __name__ == "__main__":

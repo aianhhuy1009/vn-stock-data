@@ -93,6 +93,8 @@ def main(argv=None):
                 l1 = d.get("lop1") or {}
                 if l1.get("kich_hoat"):
                     vs += f". Lớp 1 ({l1.get('so_quan_sat')} quan sát): " + "; ".join(l1["kich_hoat"])
+                if d.get("pham_vi"):
+                    vs += ". Phạm vi: " + d["pham_vi"]
                 if d.get("chua_kiem"):
                     vs += ". Chưa kiểm: " + "; ".join(d["chua_kiem"])
                 w(f"| {d['ma']} | {d['ten']} | {d.get('trang_thai')} | {d.get('do_tin_cay') or '—'} | {vn(vs)} |")

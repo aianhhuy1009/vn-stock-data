@@ -353,7 +353,6 @@ def B7(bs, p, cfg):
                     "lai_vay_4q_ty": ty(L), "no_vay_ty": ty(N), "no_rong_ty": ty(NR), "cfo_4q_ty": ty(CF),
                     "ebitda_chia_lai_vay": None if e_l is None else round(e_l, 2),
                     "no_rong_chia_ebitda": None if nr_e is None else round(nr_e, 2),
-                    "cfo_chia_no_vay_pct": None if cf_n is None else round(cf_n, 1),
                     "no_rong_chi_tiet": {k: (ty(v) if isinstance(v, (int, float)) else v) for k, v in nr.items()
                                          if k not in ("thanh_phan_tien", "thanh_phan_dau_tu_ngan_han")},
                     "thanh_phan_tien_ty": {k: ty(v) for k, v in nr["thanh_phan_tien"].items()},
@@ -393,20 +392,17 @@ def B7(bs, p, cfg):
         ly_b.append("nợ vay ròng âm (tiền và đầu tư ngắn hạn lớn hơn nợ vay): không xếp rủi ro đòn bẩy")
     elif E is not None and E <= 0:
         ly_b.append("EBITDA không dương: không tính nợ ròng/EBITDA (tỷ số vô nghĩa), không tự gán rủi ro đòn bẩy")
-    if cf_n is not None:
-        if cf_n < c["cfo_no_vay_duoi_pct"]:
-            co_b = True
-            muc_b = muc_b or "Vừa"
-            ly_b.append(f"CFO 4 quý chỉ bằng {cf_n:.1f}% nợ vay (dưới {c['cfo_no_vay_duoi_pct']:g}%)")
-        else:
-            ly_b.append(f"CFO 4 quý bằng {cf_n:.1f}% nợ vay")
-    elif N is not None and N == 0:
-        ly_b.append("nợ vay bằng 0: không tính CFO/nợ vay")
-    b1 = B1(bs, p, cfg)
-    if b1["dieu_kien_bat"]:
-        co_b = True
-        muc_b = muc_b or "Vừa"
-        ly_b.append("vay ngắn hạn lớn so tiền và CFO âm (như B1)")
+    # Anh chốt 09/12: CFO/nợ vay và B1 (có điều kiện CFO âm) KHÔNG kích hoạt cờ (b). CFO chỉ theo dõi riêng.
+    tdr = cfg["chi_bao_theo_doi_rieng"]["cfo_chia_no_vay"]
+    theo_doi = {"cfo_4q_ty": ty(CF), "cfo_chia_no_vay_pct": None if cf_n is None else round(cf_n, 1),
+                "moc_tham_khao_pct": tdr["duoi_pct"],
+                "duoi_moc": cf_n is not None and cf_n < tdr["duoi_pct"],
+                "ghi_chu": "chỉ báo chất lượng dòng tiền, theo dõi riêng; không kích hoạt cờ B7 nào"}
+    if CF is not None and CF < 0:
+        theo_doi["cfo_4q_am_ty"] = ty(CF)
+    r["theo_doi_rieng"] = theo_doi
+    if B1(bs, p, cfg)["dieu_kien_bat"]:
+        ly_b.append("B1 (vay ngắn hạn lớn so tiền, CFO âm) đang bật nhưng xét riêng ở B1, không gộp vào cờ đòn bẩy")
     # trái phiếu: chỉ dùng kỳ có thuyết minh, đẳng thức nợ vay khớp
     k_tm = ky_thuyet_minh_no_vay_gan_nhat(bs, p)
     if k_tm:
@@ -431,16 +427,13 @@ def B7(bs, p, cfg):
         co_b, muc_b = False, None
         ly_b.append("nợ vay ròng không dương (tiền và đầu tư ngắn hạn từ mức nợ vay trở lên): không bật cờ đòn bẩy; "
                     "các điều kiện trên chỉ ghi nhận")
-    # CFO âm theo dõi riêng, không gộp vào nguyên nhân đòn bẩy
-    if CF is not None and CF < 0:
-        r["theo_doi_rieng"] = {"cfo_4q_am_ty": ty(CF),
-                               "ghi_chu": "dòng tiền kinh doanh 4 quý âm: theo dõi riêng, không phải nguyên nhân của cờ đòn bẩy"}
     r["co_a"] = {"bat": co_a, "muc": muc_a, "nguyen_nhan": ly_a}
     r["co_b"] = {"bat": co_b, "muc": muc_b, "nguyen_nhan": ly_b}
     r["vi_sao"] += [f"(a) {'BẬT' if co_a else 'không bật'}: " + "; ".join(ly_a),
                     f"(b) {'BẬT' if co_b else 'không bật'}: " + "; ".join(ly_b)]
-    if r.get("theo_doi_rieng"):
-        r["vi_sao"].append(f"theo dõi riêng: CFO 4 quý âm {tien(CF)}")
+    if cf_n is not None:
+        r["vi_sao"].append(f"theo dõi riêng (không kích hoạt B7): CFO 4 quý {tien(CF)} = {cf_n:.1f}% nợ vay"
+                           + (f", dưới mốc tham khảo {tdr['duoi_pct']:g}%" if theo_doi["duoi_moc"] else ""))
     r["pham_vi"] = ("EBITDA từ EBIT lõi; nợ vay ngân hàng và trái phiếu trên bảng cân đối; chưa gồm nợ thuê hoạt động, "
                     "lãi vay vốn hóa, trái phiếu đến hạn: không phải bức tranh đòn bẩy hoàn chỉnh")
     r["chua_kiem"] += ["nợ thuê hoạt động", "lịch đáo hạn 12-24 tháng", "lãi vay vốn hóa [Cần PDF]"]

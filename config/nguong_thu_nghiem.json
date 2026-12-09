@@ -1,6 +1,6 @@
 {
   "_ghi_chu": "Ngưỡng THỬ NGHIỆM của mục 'dấu hiệu báo trước' (thiết kế v9). Chưa phải luật: chỉ đổi khi qua kiểm định ngoài mẫu và Anh duyệt. Mỗi lần đổi thêm một dòng vào lich_su_doi.",
-  "phien_ban": "2026-12-09.2",
+  "phien_ban": "2026-12-09.3",
   "lich_su_doi": [
     {
       "ngay": "2026-12-08",
@@ -16,6 +16,11 @@
       "ngay": "2026-12-09",
       "phien_ban": "2026-12-09.2",
       "ly_do": "Anh chốt 09/12: B3d bật khi tăng từ 30% VÀ phần tăng thêm từ 5% vốn chủ kỳ này (vẫn là ngưỡng thử nghiệm); B7 cờ đòn bẩy (b) không bật khi nợ vay ròng <= 0, CFO âm theo dõi riêng; tồn kho BĐS = noc19 + noc24."
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.3",
+      "ly_do": "Anh chốt 09/12 (lần 2): CFO/nợ vay không kích hoạt cờ B7(b). Khóa B7.cfo_no_vay_duoi_pct chuyển sang chi_bao_theo_doi_rieng.cfo_chia_no_vay.duoi_pct (mốc tham khảo, không phải điều kiện B7). B1 không còn gộp vào cờ (b)."
     }
   ],
   "lop1": {
@@ -165,7 +170,8 @@
       "loai_quan_sat": "ty_le_ttm",
       "phia_kiem": "giam",
       "tot_khi": "tang",
-      "don_vi": "diem_pct"
+      "don_vi": "diem_pct",
+      "_ghi_chu": "chỉ báo lớp 1 để tham khảo chất lượng dòng tiền; không kích hoạt B7"
     }
   },
   "A3": {
@@ -179,11 +185,11 @@
   "B7": {
     "ebitda_lai_vay_duoi": 3.0,
     "no_rong_ebitda_tu": 4.0,
-    "cfo_no_vay_duoi_pct": 10.0,
     "trai_phieu_tang_tu_pct": 50.0,
     "trai_phieu_tu_pct_von_chu": 10.0,
     "lech_dang_thuc_no_vay_toi_da_pct": 1.0,
-    "co_b_chi_khi_no_rong_duong": true
+    "co_b_chi_khi_no_rong_duong": true,
+    "_ghi_chu": "Cờ (a): EBITDA/lãi vay dưới ebitda_lai_vay_duoi, hoặc EBITDA <= 0 khi có lãi vay và nợ vay. Cờ (b): chỉ khi nợ vay ròng dương, xét nợ ròng/EBITDA từ no_rong_ebitda_tu, hoặc trái phiếu dài hạn tăng. CFO/nợ vay và B1 KHÔNG kích hoạt cờ nào."
   },
   "thue_suat_du_phong_pct": 20.0,
   "rui_ro_nghiem_trong_telegram": {
@@ -259,5 +265,11 @@
   },
   "C4": {
     "casa_giam_tu_diem": 3.0
+  },
+  "chi_bao_theo_doi_rieng": {
+    "_ghi_chu": "Chỉ báo theo dõi riêng, hiển thị kèm, KHÔNG kích hoạt dấu hiệu nào.",
+    "cfo_chia_no_vay": {
+      "duoi_pct": 10.0
+    }
   }
 }

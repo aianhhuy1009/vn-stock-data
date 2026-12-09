@@ -139,6 +139,11 @@ def _b3(bs, p, cfg, r, fields, tang_tu, tu_pct_vc, ghi_chu, gom_0_la_thieu=False
     ty_, mo_ta = trong_yeu_tien(bs, (a or 0) - (b or 0), p, cfg)
     r["so_lieu"]["trong_yeu_mo_ta"] = mo_ta
     r["chua_kiem"].append(ghi_chu + "; chỉ cảnh báo, không gọi tên bên liên quan")
+    if theo_muc_tang:  # B3d: câu giới hạn dữ liệu theo lời Anh 09/12, không ước đoán nguyên nhân
+        r["pham_vi"] = ("dữ liệu VCI hiện chưa đủ để phân biệt khoản cho vay mới với biến động do phân loại lại. "
+                        "Chưa xác nhận nguyên nhân tăng.")
+        if bat:
+            r["vi_sao"].append("Khoản cho vay tăng bất thường; " + r["pham_vi"])
     return ket_trang_thai(r, bat, l1["ket_luan"], ty_, "Thiếu điều kiện cần", toi_da_tb=True)
 
 

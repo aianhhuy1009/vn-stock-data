@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, ".")
 from dau_hieu.bang_chi_bao import quan_sat  # noqa: E402
 from dau_hieu.chi_so import dang_thuc_no_vay, no_rong, nguyen_gia_cua_so  # noqa: E402
-from dau_hieu.dau_hieu import A3, B7, doc_cau_hinh, tang_truong  # noqa: E402
+from dau_hieu.dau_hieu import A3, B1, B7, doc_cau_hinh, tang_truong  # noqa: E402
 from dau_hieu.du_lieu import BoSo, kiem_luy_ke_truong, lui, phat_sinh_cua_so  # noqa: E402
 from dau_hieu.thong_ke import lop1, mad, phan_vi, trung_vi  # noqa: E402
 
@@ -150,7 +150,22 @@ def test_B7_ebitda_am_no_rong_duong_xet_b_theo_tieu_chi_khac():
     r = B7(bs, "2026Q3", CFG)
     assert r["co_a"]["bat"]
     assert r["so_lieu"]["no_rong_chia_ebitda"] is None  # EBITDA âm: không tính
-    assert r["so_lieu"]["cfo_chia_no_vay_pct"] == 4.0 and r["co_b"]["bat"]  # 200/5000 < 10%
+    # CFO/nợ vay 200/5000 = 4% dưới mốc 10%, nhưng chỉ theo dõi riêng (Anh chốt 09/12): cờ (b) không bật
+    assert r["theo_doi_rieng"]["cfo_chia_no_vay_pct"] == 4.0 and r["theo_doi_rieng"]["duoi_moc"]
+    assert not r["co_b"]["bat"]
+
+
+def test_B7_cfo_va_B1_khong_kich_hoat_co_b_khi_no_rong_duong():
+    # Nợ ròng dương 4900, EBITDA 4 quý 4000 -> 1,23 lần (dưới 4); CFO 4 quý âm; vay ngắn hạn 3000 / tiền 100 (B1 bật).
+    bs = _b7(E_quy=1000, lai_quy=10, vay_nh=3000, vay_dh=2000, tien=100, dtnh=0, cfo_quy=-10)
+    r = B7(bs, "2026Q3", CFG)
+    assert B1(bs, "2026Q3", CFG)["dieu_kien_bat"]
+    assert r["theo_doi_rieng"]["cfo_4q_am_ty"] == -40 and r["theo_doi_rieng"]["duoi_moc"]
+    assert not r["co_b"]["bat"] and not r["co_a"]["bat"] and r["trang_thai"] == "Không bật"
+    assert "cfo_no_vay_duoi_pct" not in CFG["B7"]  # khóa cấu hình đã chuyển ra khỏi B7
+    # đối chứng: nợ ròng / EBITDA từ 4 lần thì cờ (b) bật
+    bs = _b7(E_quy=250, lai_quy=10, vay_nh=3000, vay_dh=2000, tien=100, dtnh=0, cfo_quy=-10)  # 4900 / 1000 = 4,9
+    assert B7(bs, "2026Q3", CFG)["co_b"]["bat"]
 
 
 def test_B7_chieu_nguong_dung_huong():
@@ -164,7 +179,7 @@ def test_B7_chieu_nguong_dung_huong():
     assert r["so_lieu"]["ebitda_chia_lai_vay"] is None
     # nợ vay bằng 0: không tính CFO/nợ vay
     r = B7(_b7(100, 0, 0, 0, 10, 0, 100), "2026Q3", CFG)
-    assert r["so_lieu"]["cfo_chia_no_vay_pct"] is None and not r["co_b"]["bat"]
+    assert r["theo_doi_rieng"]["cfo_chia_no_vay_pct"] is None and not r["co_b"]["bat"]
 
 
 def test_no_rong_thanh_phan_va_ten_goi():
@@ -187,15 +202,6 @@ def test_dang_thuc_lech_thi_khong_doi_chieu():
     note = lambda k, i: {"noc65": 300, "noc66": 200, "noc67": 50, "noc93": 700, "noc94": 700, "noc95": 0, "noc96": 0, "noc97": 0, "noc98": 0}
     bs = _b7(100, 10, 300, 700, 200, 50, 100, note=note)
     assert dang_thuc_no_vay(bs, "2026Q2", 1.0)["ket_qua"] == "cấu trúc nợ vay chưa đối chiếu được"
-
-
-if __name__ == "__main__":
-    import inspect
-    n = 0
-    for name, f in list(globals().items()):
-        if name.startswith("test_") and inspect.isfunction(f):
-            f(); n += 1
-    print(f"{n} bài kiểm đạt")
 
 
 # ---------------------------------------------------------------- bất động sản, dịch vụ, ngân hàng (09/12)
@@ -336,7 +342,9 @@ def test_B3d_tang_35pct_nhung_chi_2pct_von_chu_khong_bat():
     # đối chứng: phần tăng 70 / vốn chủ 1000 = 7% -> đạt cả hai điều kiện
     bs = doc_gia(bs_fn=lambda k, i: {"bsa159": 270.0 if i == 34 else 200.0, "bsa162": 0.0, "bsa78": 1000.0,
                                      "bsa53": 9000.0})
-    assert BD.B3d(bs, "2026Q3", CFG)["dieu_kien_bat"] is True
+    r = BD.B3d(bs, "2026Q3", CFG)
+    assert r["dieu_kien_bat"] is True
+    assert any("chưa đủ để phân biệt khoản cho vay mới" in v and "Chưa xác nhận nguyên nhân tăng" in v for v in r["vi_sao"])
 
 
 def test_B7_no_rong_am_he_so_tra_lai_2_94_chi_bat_co_a():
@@ -347,5 +355,15 @@ def test_B7_no_rong_am_he_so_tra_lai_2_94_chi_bat_co_a():
     assert r["so_lieu"]["ebitda_chia_lai_vay"] == 2.94
     assert r["co_a"]["bat"] and r["co_a"]["muc"] == "Vừa"
     assert not r["co_b"]["bat"] and r["so_lieu"]["no_rong_ty"] == -1079
-    assert any("không bật cờ đòn bẩy" in s for s in r["co_b"]["nguyen_nhan"])
+    assert any("không xếp rủi ro đòn bẩy" in s for s in r["co_b"]["nguyen_nhan"])
     assert r["theo_doi_rieng"]["cfo_4q_am_ty"] == -1079
+
+
+# chạy thẳng: đặt cuối file để gom đủ mọi bài kiểm ở trên
+if __name__ == "__main__":
+    import inspect
+    n = 0
+    for name, f in list(globals().items()):
+        if name.startswith("test_") and inspect.isfunction(f):
+            f(); n += 1
+    print(f"{n} bài kiểm đạt")

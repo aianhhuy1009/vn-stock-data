@@ -91,6 +91,38 @@ def main(argv=None):
     w("\nThuyết minh nợ vay (noc65 đến noc98) trên VCI chỉ có ở quý 2 và quý 4 với mã này nếu ô quý 1, quý 3 ghi —: "
       "Python coi là thiếu số, không phải bằng 0.\n")
 
+    # 1b. số đầu năm và số lũy kế trên BCTC gốc (khi có file --bctc)
+    if bctc.get("so_dau_nam"):
+        y = int(p[:4])
+        q4 = f"{y - 1}Q4"
+        w(f"## 1b. Số đầu năm {y} trên BCTC gốc so VCI {q4}\n")
+        w("BCTC ghi cột đầu năm là \"số điều chỉnh lại\". VCI giữ số đã công bố ở BCTC quý 4 năm trước. Lệch ở đây là "
+          "do trình bày lại, không phải lỗi chép số; Python so cùng kỳ qua ranh giới năm vẫn dùng số VCI cũ.\n")
+        w(f"| Khoản mục | Mã VCI | VCI {q4} | BCTC đầu năm (điều chỉnh lại) | Chênh |")
+        w("| --- | --- | ---: | ---: | --- |")
+        for fld, g in bctc["so_dau_nam"].items():
+            if fld.startswith("_"):
+                continue
+            v = bs.get(fld, q4)
+            ch = "—" if v is None else ("khớp" if abs(v / 1e9 - g) <= nguong_lech else "**trình bày lại " + f(v / 1e9 - g, 1) + "**")
+            w(f"| {bs.nhan(fld)} | {fld} | {t(v)} | {f(g, 1)} | {ch} |")
+        w("")
+    if bctc.get("luy_ke_9_thang"):
+        y = int(p[:4])
+        ks9 = [f"{y}Q1", f"{y}Q2", f"{y}Q3"]
+        w(f"## 1c. Lũy kế 9 tháng trên BCTC gốc so tổng 3 quý riêng của VCI\n")
+        w("| Khoản mục | Mã VCI | " + " | ".join(ks9) + " | Tổng VCI | BCTC 9 tháng | Khớp? |")
+        w("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
+        for fld, g in bctc["luy_ke_9_thang"].items():
+            if fld.startswith("_"):
+                continue
+            vs = [bs.get(fld, k) for k in ks9]
+            tong = None if any(v is None for v in vs) else sum(vs)
+            ok = tong is not None and abs(tong / 1e9 - g) <= nguong_lech
+            w(f"| {bs.nhan(fld)} | {fld} | " + " | ".join(t(v) for v in vs) + f" | {t(tong)} | {f(g, 1)} | "
+              f"{'khớp' if ok else '**lệch**'} |")
+        w("")
+
     # 2. dòng chảy theo quý
     ks = [lui(p, i) for i in range(7, -1, -1)]
     w("## 2. Dòng chảy từng quý (số riêng quý)\n")

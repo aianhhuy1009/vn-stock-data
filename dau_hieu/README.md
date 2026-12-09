@@ -1,6 +1,12 @@
 # Dấu hiệu báo trước (giai đoạn 1, thiết kế v9)
 
-Chỉ kiểm thử và lưu kết quả. Không đổi Telegram, webapp, nhãn FA, khuyến nghị; không gọi AI; không dự báo EPS.
+Giai đoạn 1 đã nghiệm thu (PR 20). Từ 09/12 kết quả hiển thị kèm báo cáo bot Telegram và webapp (`hien_thi.py`, `truc_tiep.py`):
+chỉ hiển thị, ghi "thử nghiệm, chưa kiểm chứng"; không đổi điểm FA, nhãn khuyến nghị; không gửi cho agent AI (0 token); không dự báo EPS.
+Tắt nhanh: biến môi trường `DAU_HIEU_BAO_TRUOC=0` trên Render.
+
+- `truc_tiep.py`: lấy nguyên văn VCI (4 phần BCTC kể cả thuyết minh, nhãn, hồ sơ) giống repo ảnh chụp, chạy `chay`, đệm 6 giờ.
+- `hien_thi.py`: bản gọn cho hợp đồng dữ liệu (`dau_hieu_bao_truoc`), dòng 🔎 Telegram (lời thường, không mã, bỏ trọng yếu Nhỏ),
+  thuật ngữ webapp (mã là gì, cách tính; ngưỡng đọc từ config).
 
 - Dữ liệu: ảnh chụp VCI trong repo riêng `aianhhuy1009/vn-stock-snapshots` (`data/<MÃ>/index.jsonl` + file `.json.gz`).
   `du_lieu.chon_anh_chup(root, ma, den_ngay)` trả đúng bản nhà đầu tư thấy vào ngày đó.

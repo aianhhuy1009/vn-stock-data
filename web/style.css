@@ -175,3 +175,4 @@ details summary { cursor: pointer; color: var(--series-1); font-size: 13px; marg
 .hdot.c1 { fill: var(--series-1); } .hdot.c2 { fill: var(--series-2); } .hdot.c3 { fill: var(--series-3); }
 .bar:hover, .bar.on { opacity: .8; }
 .hit { fill: transparent; }
+.dh > li { margin-bottom: 8px; }

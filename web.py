@@ -234,6 +234,8 @@ def build_short(sym: str, d: dict) -> dict:
         "quarters": [{k: x.get(k) for k in ("q", "revenue", "net_profit", "cfo", "gm_pct", "npat_yoy")}
                      for x in ((d.get("fa") or {}).get("quarters") or [])][:8][::-1],
         "summary_html": _summary_html(p, sym),
+        # dấu hiệu báo trước: Python tính, thử nghiệm, chỉ hiển thị (không vào điểm, không vào AI diễn giải)
+        "dau_hieu": d.get("dau_hieu_bao_truoc"),
         "missing": [f"{names[k]}: {r['error']}" for k, r in p["res"].items() if not r["ok"]],
         "_explain_in": {"ma": sym, "ten": d.get("name"), "nganh": fa.get("nganh"), "gia": d.get("price"),
                         "quyet_dinh": qd, "fa": fa, "vi_mo": mac, "ky_thuat": ta, "kiem_tra_ta": chk},

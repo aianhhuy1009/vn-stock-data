@@ -140,7 +140,7 @@ def A1_SX(bs, p, cfg):
     a, b = bs.get("bsa58", p), bs.get("bsa58", lui(p, 4))
     g, ly_do = tang_truong(a, b, bs.get("bsa53", lui(p, 4)), cfg)
     dt, dt0 = bs.get("isa3", p), bs.get("isa3", lui(p, 4))
-    tl, tl0 = (None if not dt else a / dt * 100), (None if not dt0 or b is None else b / dt0 * 100)
+    tl, tl0 = (None if not dt or a is None else a / dt * 100), (None if not dt0 or b is None else b / dt0 * 100)
     r["so_lieu"] = {"tra_truoc_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g,
                     "tra_truoc_chia_dt_quy_pct": tl, "cung_ky_pct": tl0}
     bat = g is not None and g >= cfg["A1_SX"]["tra_truoc_tang_tu_pct"] and tl is not None and tl0 is not None and tl > tl0
@@ -541,4 +541,15 @@ def chay(bs: BoSo, p: str, cfg: dict | None = None, nhom: str | None = None) -> 
             "data_version": bs.data_version, "fetched_at": bs.fetched_at,
             "cong_bo_vci": bs.cong_bo_vci(p), "phien_ban_cong_thuc": PHIEN_BAN_CONG_THUC,
             "phien_ban_cau_hinh": cfg["phien_ban"], "loai_so": bs.loai_so,
-            "dau_hieu": [f(bs, p, cfg) for f in danh_sach_dau_hieu(nhom)]}
+            "dau_hieu": [_chay_mot(f, bs, p, cfg) for f in danh_sach_dau_hieu(nhom)]}
+
+
+def _chay_mot(f, bs, p, cfg):
+    """Một dấu hiệu lỗi (thiếu trường ở mã lạ) không làm mất các dấu hiệu khác; ghi rõ là lỗi tính, không đoán."""
+    try:
+        return f(bs, p, cfg)
+    except Exception as e:  # noqa: BLE001
+        ten = f.__name__
+        ma = {"A1_SX": "A1-SX", "A1_BDS": "A1-BĐS"}.get(ten, ten.split("_")[0])
+        return {"ma": ma, "ten": ten, "trang_thai": "Lỗi tính", "vi_sao": [f"{type(e).__name__}: {str(e)[:120]}"],
+                "so_lieu": {}, "chua_kiem": []}

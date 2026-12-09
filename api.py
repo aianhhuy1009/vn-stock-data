@@ -101,6 +101,8 @@ def to_contract(s: dict) -> tuple[int, dict]:
                 "low_52w": ta["low_52w"], "vsa": ta.get("vsa"),
                 "phien_dang_giao_dich": ta.get("phien_dang_giao_dich")} if has_price else {"loi": ta.get("error")}),
         "chart": ta.get("chart"),  # chỉ webapp dùng; agents.build_inputs không gửi cho AI
+        # dấu hiệu báo trước (thử nghiệm, chưa kiểm chứng): chỉ hiển thị; không gửi AI, không vào điểm FA
+        "dau_hieu_bao_truoc": s.get("dau_hieu"),
         "meta": s.get("meta", {}),
     }
     return 200, body

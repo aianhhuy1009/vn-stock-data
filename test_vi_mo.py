@@ -236,6 +236,27 @@ check("nguồn lỗi: dùng số đã lưu, ghi rõ lần lấy lỗi, tự đá
       b2["usd_vnd_central"]["value"] == 25694 and "lỗi" in b2["usd_vnd_central"]["ghi_chu"]
       and b2["usd_vnd_central"]["status"] == M.STALE, b2["usd_vnd_central"])
 
+bd = {o["indicator"]: o for o in vi_mo.bang_tu_dem(st, t("2026-12-15T10:00"))}
+check("đệm trống phần nào thì không gọi mạng: dùng bản đã lưu", bd["usd_vnd_central"]["value"] == 25694
+      and bd["cpi_yoy"]["value"] == 3.14, bd["usd_vnd_central"])
+bd = {o["indicator"]: o for o in vi_mo.bang_tu_dem(Kho(), t("2026-12-15T10:00"))}
+check("đệm trống hoàn toàn: ghi 'đang tải', không có số", bd["usd_vnd_central"]["status"] == M.SOURCE_UNAVAILABLE
+      and bd["usd_vnd_central"]["value"] is None and bd["refinancing_rate"]["value"] == 4.5, bd["usd_vnd_central"])
+
+# bot: đệm trống và nguồn chậm thì chỉ chờ VI_MO_CHO giây
+os.environ["VI_MO"] = "on"
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "")
+import bot  # noqa: E402
+import time as _time  # noqa: E402
+_goc_bht = vi_mo.bang_hien_tai
+vi_mo.bang_hien_tai = lambda *a, **k: (_time.sleep(3), [])[1]
+_s = _time.time()
+_r = bot.vi_mo_bang(cho=0.5)
+vi_mo.bang_hien_tai = _goc_bht
+os.environ["VI_MO"] = "off"
+check("bot không chờ quá hạn khi nguồn chậm (0,5 giây), vẫn trả bảng từ đệm", _time.time() - _s < 1.5 and len(_r) > 0,
+      (_time.time() - _s, len(_r)))
+
 import viet_tat  # noqa: E402
 txt = viet_tat.mo_rong("x\n" + line)
 check("Telegram không lồng diễn giải vào thuật ngữ vĩ mô", "(tỷ giá trung tâm)" not in txt.lower() and "(tái cấp vốn)" not in txt, txt)

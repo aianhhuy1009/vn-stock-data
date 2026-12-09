@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutTimeout
 from datetime import datetime, timedelta, timezone
 
 import agents
@@ -439,12 +440,21 @@ def _bao_cao_tho(sym: str, p: dict, cuoi: list, con: int) -> str:
 
 
 # ---------------------------------------------------------------- phân tích
-def vi_mo_bang() -> list[dict]:
-    """Bảng số vĩ mô hiện tại. Tắt bằng VI_MO=off (test offline)."""
+VI_MO_CHO = float(os.getenv("VI_MO_CHO", "4"))  # giây tối đa chờ tải số vĩ mô khi đệm trống
+
+
+def vi_mo_bang(cho: float | None = None) -> list[dict]:
+    """Bảng số vĩ mô hiện tại. Đệm còn thì trả ngay; đệm trống thì chờ tối đa VI_MO_CHO giây, quá thì dùng
+    bản đã lưu (hoặc ghi "đang tải") và để luồng nền tải tiếp. Tắt bằng VI_MO=off (test offline)."""
     if os.getenv("VI_MO", "on").lower() == "off":
         return []
     try:
-        return vi_mo.bang_hien_tai(store)
+        f = _pool.submit(vi_mo.bang_hien_tai, store)
+        try:
+            return f.result(timeout=VI_MO_CHO if cho is None else cho)
+        except FutTimeout:
+            print("Vĩ mô: tải chậm, dùng bản trong đệm", flush=True)
+            return vi_mo.bang_tu_dem(store)
     except Exception as e:  # noqa: BLE001
         print(f"Vĩ mô: lỗi {e}", flush=True)
         return []
@@ -452,7 +462,7 @@ def vi_mo_bang() -> list[dict]:
 
 def vi_mo_text() -> str:
     """Lệnh /vimo: toàn bộ số vĩ mô kèm kỳ, ngày, nguồn, trạng thái (để nghiệm thu)."""
-    bang = vi_mo.bang_hien_thi(vi_mo_bang())
+    bang = vi_mo.bang_hien_thi(vi_mo_bang(cho=20))
     if not bang:
         return "Chưa lấy được số vĩ mô."
     e = lambda v: html.escape(str(v), quote=False)  # noqa: E731

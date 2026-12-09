@@ -94,6 +94,25 @@ def bang_hien_tai(store=None, get=http_get, now: dt.datetime | None = None) -> l
         return [M.thieu("vi_mo", "", M.SOURCE_UNAVAILABLE, None, f"lỗi lấy số vĩ mô ({str(e)[:80]})")]
 
 
+def bang_tu_dem(store, now: dt.datetime | None = None) -> list[dict]:
+    """Chỉ đọc đệm (không gọi mạng): bản còn hạn, không có thì bản tốt gần nhất. Dùng khi không kịp chờ tải."""
+    now = now or M.bay_gio()
+    phan = {}
+    for ten in ("ty_gia", "cpi"):
+        v = None
+        for k in (f"{_KHOA}:{ten}", f"{_KHOA}:{ten}:cuoi"):
+            try:
+                v = store.get_json(k)
+            except Exception:  # noqa: BLE001
+                v = None
+            if v:
+                break
+        phan[ten] = v or [M.thieu("usd_vnd_central" if ten == "ty_gia" else "cpi_yoy", "VND/USD" if ten == "ty_gia" else "%",
+                                  M.SOURCE_UNAVAILABLE, M.NHNN if ten == "ty_gia" else M.CTK,
+                                  "đang tải lần đầu, chưa có số trong bộ nhớ đệm")]
+    return danh_gia(phan["ty_gia"], phan["cpi"], now) + lai_suat.tai_ngay(now.date()) + nguon_nhnn.chua_co_nguon(now)
+
+
 def lam_moi_nen(store=None) -> None:
     """Gọi từ /health: làm ấm đệm ở luồng nền để báo cáo không phải chờ tải trang NHNN."""
     if not _khoa_lam_moi.acquire(blocking=False):

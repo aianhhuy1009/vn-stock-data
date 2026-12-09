@@ -1,11 +1,16 @@
 {
   "_ghi_chu": "Ngưỡng THỬ NGHIỆM của mục 'dấu hiệu báo trước' (thiết kế v9). Chưa phải luật: chỉ đổi khi qua kiểm định ngoài mẫu và Anh duyệt. Mỗi lần đổi thêm một dòng vào lich_su_doi.",
-  "phien_ban": "2026-12-08.1",
+  "phien_ban": "2026-12-09.1",
   "lich_su_doi": [
     {
       "ngay": "2026-12-08",
       "phien_ban": "2026-12-08.1",
       "ly_do": "Giá trị khởi đầu theo thiết kế v9 mục 4, 5, 6"
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.1",
+      "ly_do": "Thêm ngưỡng khởi đầu v9 mục 6 cho A1-BĐS, A2, A5, A6, B3a, B3b, B3d, B4-BĐS, B6-BĐS, C1-C4; chuyển các ngưỡng còn viết trong code (A1-SX, A4, B2, B4-SX, B5, B6) ra file này. Không đổi giá trị nào đã có."
     }
   ],
   "lop1": {
@@ -184,5 +189,69 @@
       "C2",
       "D8"
     ]
+  },
+  "A1_SX": {
+    "tra_truoc_tang_tu_pct": 30.0
+  },
+  "A1_BDS": {
+    "tra_truoc_tang_tu_pct": 30.0,
+    "tra_truoc_tu_pct_doanh_thu_4q": 10.0
+  },
+  "A2": {
+    "do_dang_tang_tu_pct": 30.0
+  },
+  "A4": {
+    "capex_chia_khau_hao_tu": 2.0,
+    "xdcb_tu_pct_tong_tai_san": 10.0
+  },
+  "A5": {
+    "dt_chua_thuc_hien_tang_tu_pct": 30.0,
+    "tu_pct_doanh_thu_4q": 5.0
+  },
+  "A6": {
+    "do_dang_tang_tu_pct": 50.0,
+    "tu_pct_doanh_thu_4q": 5.0
+  },
+  "B2": {
+    "chenh_tang_truong_tu_diem": 20.0,
+    "dso_tang_tu_ngay": 15.0
+  },
+  "B3a": {
+    "tu_pct_von_chu": 10.0,
+    "tang_tu_pct": 30.0
+  },
+  "B3b": {
+    "tu_pct_von_chu": 10.0,
+    "tang_tu_pct": 20.0
+  },
+  "B3d": {
+    "_ghi_chu": "Thiết kế v9 chỉ ghi 'tăng mạnh', chưa có số: Claude đặt giá trị khởi đầu, chờ Anh duyệt",
+    "tang_tu_pct": 30.0,
+    "tu_pct_von_chu": 5.0
+  },
+  "B4_SX": {
+    "chenh_thanh_pham_doanh_thu_tu_diem": 25.0
+  },
+  "B4_BDS": {
+    "do_dang_tang_tu_pct": 30.0
+  },
+  "B5": {
+    "tu_pct_ln_truoc_thue": 30.0
+  },
+  "B6": {
+    "cfo_chia_ln_8q_duoi_pct": 50.0
+  },
+  "C1": {
+    "lai_du_thu_tren_du_no_tang_tu_diem": 0.1,
+    "thuc_thu_chia_ghi_so_duoi_pct": 90.0
+  },
+  "C2": {
+    "ty_le_nhom2_tang_tu_diem": 0.3
+  },
+  "C3": {
+    "thu_no_xu_ly_tu_pct_ln_truoc_thue": 15.0
+  },
+  "C4": {
+    "casa_giam_tu_diem": 3.0
   }
 }

@@ -104,7 +104,14 @@ class BoSo:
         return out, loai
 
     def _sec(self, field: str) -> str:
-        return {"bsa": "BALANCE_SHEET", "isa": "INCOME_STATEMENT", "cfa": "CASH_FLOW", "noc": "NOTE"}[field[:3]]
+        """bs* bảng cân đối, is* kết quả kinh doanh, cf* lưu chuyển tiền, no* thuyết minh (noc DN, nob NH, nos CTCK).
+        Riêng nos*: VCI để một số trường trong bảng cân đối; tìm trong NOTE trước, không có thì bảng cân đối."""
+        pre = field[:2]
+        if pre == "no":
+            if field.startswith("nos") and not any(field in r for r in self.q.get("NOTE", {}).values()):
+                return "BALANCE_SHEET"
+            return "NOTE"
+        return {"bs": "BALANCE_SHEET", "is": "INCOME_STATEMENT", "cf": "CASH_FLOW"}[pre]
 
     def raw(self, field: str, p: str):
         row = self.q[self._sec(field)].get(p)

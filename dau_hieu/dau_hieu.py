@@ -26,6 +26,15 @@ def ty(v, nd=0):
     return None if v is None else round(v / TY, nd)
 
 
+def tien(v) -> str:
+    """Số tiền tỷ đồng để ghi vào câu giải thích; thiếu số ghi rõ, không làm hỏng câu."""
+    return "thiếu số" if v is None else f"{v / TY:,.0f} tỷ"
+
+
+def pct(v, nd=1) -> str:
+    return "—" if v is None else f"{v:+.{nd}f}%"
+
+
 # ------------------------------------------------------------------ tăng trưởng và chuỗi quan sát
 def tang_truong(moi, cu, tong_ts=None, cfg=None):
     """% thay đổi. Kỳ gốc <= 0 hoặc < 1% tổng tài sản: không tính % (mục 4, trường hợp khó)."""
@@ -97,7 +106,12 @@ def ket_trang_thai(rec: dict, bat: bool, bat_thuong: str, trong_yeu: str | None,
         return rec
     if bat_thuong == "Không":
         rec["trang_thai"] = "Không bật"
-        rec["vi_sao"].append("điều kiện bật đạt nhưng không bất thường so với lịch sử riêng: dừng (mục 5 bước 1)")
+        l1 = rec.get("lop1") or {}
+        chi_tiet = (f" (giá trị {l1['gia_tri']:.2f}; {l1['so_quan_sat']} quan sát; trung vị {l1.get('trung_vi', 0):.2f}; "
+                    f"P90 {l1['p_tren']:.2f}; P10 {l1['p_duoi']:.2f}; 3 MAD = {l1['nguong_mad']:.2f})"
+                    if l1.get("p_tren") is not None and l1.get("gia_tri") is not None else "")
+        rec["vi_sao"].append("điều kiện bật đạt nhưng không bất thường so với lịch sử riêng" + chi_tiet +
+                             ": dừng (mục 5 bước 1)")
         return rec
     if trong_yeu == "Nhỏ":
         rec["trang_thai"] = "Watch"
@@ -129,8 +143,8 @@ def A1_SX(bs, p, cfg):
     tl, tl0 = (None if not dt else a / dt * 100), (None if not dt0 or b is None else b / dt0 * 100)
     r["so_lieu"] = {"tra_truoc_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g,
                     "tra_truoc_chia_dt_quy_pct": tl, "cung_ky_pct": tl0}
-    bat = g is not None and g >= 30 and tl is not None and tl0 is not None and tl > tl0
-    r["vi_sao"].append(f"trả trước {ty(a):,.0f} tỷ so {ty(b):,.0f} tỷ cùng kỳ: " +
+    bat = g is not None and g >= cfg["A1_SX"]["tra_truoc_tang_tu_pct"] and tl is not None and tl0 is not None and tl > tl0
+    r["vi_sao"].append(f"trả trước {tien(a)} so {tien(b)} cùng kỳ: " +
                        (f"{g:+.1f}%" if g is not None else ly_do) + " (bật khi từ +30% và tỷ lệ trên doanh thu quý tăng)")
     l1 = lop1(chuoi_so_du(bs, "bsa58", p, cfg), g, "tang", "tang_truong_pct", cfg, "số dư cuối quý so cùng kỳ")
     r["lop1"] = l1
@@ -200,8 +214,8 @@ def A4(bs, p, cfg):
     capex = bs.ttm("cfa19", p, dau=-1.0)
     kh = bs.ttm("cfa2", p)
     x, ts = bs.get("bsa188", p), bs.get("bsa53", p)
-    k1 = capex is not None and kh and capex >= 2 * kh
-    k2 = x is not None and ts and x / ts >= 0.10
+    k1 = capex is not None and kh and capex >= cfg["A4"]["capex_chia_khau_hao_tu"] * kh
+    k2 = x is not None and ts and x / ts * 100 >= cfg["A4"]["xdcb_tu_pct_tong_tai_san"]
     r["so_lieu"] = {"capex_4q_ty": ty(capex), "khau_hao_4q_ty": ty(kh),
                     "capex_chia_khau_hao": None if not kh or capex is None else round(capex / kh, 2),
                     "xdcb_chia_tong_ts_pct": None if not ts or x is None else round(x / ts * 100, 2)}
@@ -243,7 +257,8 @@ def B2(bs, p, cfg):
     r["so_lieu"] = {"phai_thu_ty": ty(a), "cung_ky_ty": ty(b), "phai_thu_tang_pct": g, "doanh_thu_4q_tang_pct": gdt,
                     "dso": n1["dso"], "dso_cung_ky": n0["dso"], "dso_doi_ngay": ddso}
     chenh = None if g is None or gdt is None else g - gdt
-    bat = chenh is not None and chenh >= 20 and ddso is not None and ddso >= 15
+    bat = (chenh is not None and chenh >= cfg["B2"]["chenh_tang_truong_tu_diem"] and ddso is not None
+           and ddso >= cfg["B2"]["dso_tang_tu_ngay"])
     r["vi_sao"].append(f"phải thu {g:+.1f}% so doanh thu 4 quý {gdt:+.1f}%: chênh {chenh:+.1f} điểm (bật khi từ 20); "
                        f"DSO đổi {ddso:+.1f} ngày (bật khi từ +15)" if chenh is not None and ddso is not None else
                        f"thiếu số: {ly}")
@@ -267,7 +282,7 @@ def B4_SX(bs, p, cfg):
                     "doanh_thu_4q_tang_pct": gdt, "ton_kho_bsa16_ty": ty(tk), "ton_kho_cung_ky_ty": ty(tk0),
                     "ton_kho_tang_pct": gtk, "nguyen_lieu_noc17_ty": ty(bs.get("noc17", p)),
                     "nguyen_lieu_cung_ky_ty": ty(bs.get("noc17", lui(p, 4)))}
-    bat = chenh is not None and chenh >= 25
+    bat = chenh is not None and chenh >= cfg["B4_SX"]["chenh_thanh_pham_doanh_thu_tu_diem"]
     r["vi_sao"].append(f"thành phẩm {g:+.1f}% so doanh thu 4 quý {gdt:+.1f}%: chênh {chenh:+.1f} điểm (bật khi từ 25). "
                        "Nguyên liệu tăng chỉ ghi chú (có thể tích trữ)" if chenh is not None else f"thiếu số: {ly}")
     l1 = lop1(chuoi_so_du(bs, "noc20", p, cfg), g, "tang", "tang_truong_pct", cfg, "số dư cuối quý so cùng kỳ")
@@ -297,7 +312,7 @@ def B5(bs, p, cfg):
                     "kieu_so_thuyet_minh": kieu, "lai_tien_gui_noc123_khong_tinh_4q_ty": ty(bs.ttm("noc123", p))}
     qs = {lui(p, i): bs.get("noc155", lui(p, i)) for i in range(4)}
     r["so_lieu"]["noc155_theo_quy_ty"] = {k: ty(v) for k, v in qs.items()}
-    bat = tl is not None and tl >= 30
+    bat = tl is not None and tl >= cfg["B5"]["tu_pct_ln_truoc_thue"]
     r["vi_sao"].append(f"thu nhập ngoài cốt lõi 4 quý {ty(tong):,.0f} tỷ / LN trước thuế 4 quý {ty(pbt):,.0f} tỷ = "
                        f"{tl:.1f}% (bật khi từ 30%)" if tl is not None else "LN trước thuế 4 quý không dương")
     r["chua_kiem"].append("chỉ gọi 'một lần' khi đã kiểm không lặp lại trong lịch sử")
@@ -312,7 +327,7 @@ def B6(bs, p, cfg):
     ln8 = None if bs.ttm("isa20", p) is None or bs.ttm("isa20", lui(p, 4)) is None else bs.ttm("isa20", p) + bs.ttm("isa20", lui(p, 4))
     tl = None if not ln8 or ln8 <= 0 or cfo8 is None else cfo8 / ln8 * 100
     r["so_lieu"] = {"cfo_8q_ty": ty(cfo8), "lnst_8q_ty": ty(ln8), "cfo_chia_ln_pct": None if tl is None else round(tl, 1)}
-    bat = tl is not None and tl < 50
+    bat = tl is not None and tl < cfg["B6"]["cfo_chia_ln_8q_duoi_pct"]
     r["vi_sao"].append(f"CFO 8 quý / LNST 8 quý = {tl:.1f}% (bật khi dưới 50%, chỉ khi LN 8 quý dương)"
                        if tl is not None else "LNST 8 quý không dương hoặc thiếu số: không tính")
     r["lop1"] = None
@@ -449,9 +464,52 @@ def B8(bs, p, cfg):
 DAU_HIEU_SAN_XUAT = [A1_SX, A3, A4, B1, B2, B4_SX, B5, B6, B7, B8]
 
 
-def chay(bs: BoSo, p: str, cfg: dict | None = None) -> dict:
+def nhom_nganh(bs: BoSo) -> str:
+    """Nhóm ngành theo hồ sơ VCI (bảng 'Áp dụng theo nhóm ngành', v9 mục 6).
+    ngan_hang | chung_khoan | bat_dong_san | dich_vu | san_xuat. Vận tải biển, điện, thép, hóa chất vào sản xuất."""
+    pr = bs.profile or {}
+    if pr.get("isBank") or pr.get("comTypeCode") == "NH":
+        return "ngan_hang"
+    if pr.get("comTypeCode") == "CK":
+        return "chung_khoan"
+    if pr.get("comTypeCode") == "BH":
+        return "bao_hiem"
+    icb = str(pr.get("icbCodeLv2") or "")
+    if icb == "8600":
+        return "bat_dong_san"
+    if icb in ("9500", "5300", "5500", "5700", "6500"):  # CNTT, bán lẻ, truyền thông, du lịch giải trí, viễn thông
+        return "dich_vu"
+    return "san_xuat"
+
+
+def danh_sach_dau_hieu(nhom: str):
+    from . import ngan_hang as nh
+    from . import nhom_bds_dv as bd
+    return {
+        "san_xuat": DAU_HIEU_SAN_XUAT,
+        "bat_dong_san": [bd.A1_BDS, bd.A2, A4, B1, bd.B3a, bd.B3b, bd.B3d, bd.B4_BDS, bd.B6_BDS, B7, B8],
+        "dich_vu": [A1_SX, bd.A5, bd.A6, B2, B5, B6, B8],
+        "ngan_hang": [nh.C1, nh.C2, nh.C3, nh.C4],
+        # nhóm D (công ty chứng khoán) thuộc giai đoạn 2; bảo hiểm chưa hỗ trợ
+        "chung_khoan": [],
+        "bao_hiem": [],
+    }[nhom]
+
+
+GHI_CHU_NHOM = {
+    "chung_khoan": "Công ty chứng khoán: nhóm D thuộc giai đoạn 2 (thiết kế v9 mục 13). Giai đoạn 1 chỉ kiểm dữ liệu.",
+    "bao_hiem": "Bảo hiểm: chưa hỗ trợ.",
+    "bat_dong_san": "Bất động sản: A6 đo cùng tồn kho dở dang như A2 nên chỉ tính A2. Tồn kho bất động sản = noc19 + noc24 "
+                    "(VCI chuyển số giữa hai dòng theo quý).",
+    "ngan_hang": "Ngân hàng: B5 và A14 chưa làm (B5 cần dò trường thu nhập ngoài lãi riêng ngân hàng; A14 thuộc giai đoạn 2).",
+}
+
+
+def chay(bs: BoSo, p: str, cfg: dict | None = None, nhom: str | None = None) -> dict:
     cfg = cfg or doc_cau_hinh()
-    return {"ma": bs.sym, "ky": p, "data_version": bs.data_version, "fetched_at": bs.fetched_at,
+    nhom = nhom or nhom_nganh(bs)
+    return {"ma": bs.sym, "ky": p, "nhom_nganh": nhom, "ghi_chu_nhom": GHI_CHU_NHOM.get(nhom),
+            "data_version": bs.data_version, "fetched_at": bs.fetched_at,
             "cong_bo_vci": bs.cong_bo_vci(p), "phien_ban_cong_thuc": PHIEN_BAN_CONG_THUC,
             "phien_ban_cau_hinh": cfg["phien_ban"], "loai_so": bs.loai_so,
-            "dau_hieu": [f(bs, p, cfg) for f in DAU_HIEU_SAN_XUAT]}
+            "dau_hieu": [f(bs, p, cfg) for f in danh_sach_dau_hieu(nhom)]}

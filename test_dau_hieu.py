@@ -196,3 +196,116 @@ if __name__ == "__main__":
         if name.startswith("test_") and inspect.isfunction(f):
             f(); n += 1
     print(f"{n} bài kiểm đạt")
+
+
+# ---------------------------------------------------------------- bất động sản, dịch vụ, ngân hàng (09/12)
+from dau_hieu import nhom_bds_dv as BD  # noqa: E402
+from dau_hieu import ngan_hang as NH  # noqa: E402
+from dau_hieu.dau_hieu import nhom_nganh  # noqa: E402
+from dau_hieu.kiem_du_lieu import kiem  # noqa: E402
+
+
+def _bds(tra_truoc, noc19, noc24=None, dt=100.0):
+    n = len(KY)
+    return doc_gia(bs_fn=lambda k, i: {"bsa58": tra_truoc(i), "bsa170": 0.0, "bsa53": 10000.0, "bsa78": 3000.0,
+                                       "bsa16": noc19(i) + (noc24(i) if noc24 else 0)},
+                   is_fn=lambda k, i: {"isa3": dt},
+                   note_fn=lambda k, i: {"noc19": noc19(i), "noc24": noc24(i) if noc24 else 0.0})
+
+
+def test_A2_dung_noc19_cong_noc24_khi_vci_chuyen_dong():
+    # quý 34 (2026Q3) so quý 30 (2025Q3): tồn kho BĐS 1000 -> 1500 (+50%), dù noc19 riêng nhảy 1000 -> 100 -> 1500
+    noc19 = lambda i: 100.0 if i == 33 else (1500.0 if i == 34 else 1000.0)  # noqa: E731
+    noc24 = lambda i: 1300.0 if i == 33 else 0.0  # noqa: E731
+    bs = _bds(lambda i: 500.0 + (100.0 if i == 34 else 0.0), noc19, noc24)
+    r = BD.A2(bs, "2026Q3", CFG)
+    assert r["so_lieu"]["ton_kho_bds_noc19_noc24_ty"] == 1500 and round(r["so_lieu"]["tang_pct"], 6) == 50.0
+    assert r["dieu_kien_bat"] is True  # +50% từ 30%, trả trước 500 -> 600 tăng
+    # quý 33 (2026Q2): tổng 1400 so 1000 = +40%, không phải -90% như khi chỉ dùng noc19
+    assert round(BD.tong(bs, BD.DO_DANG_BDS, "2026Q2") / T) == 1400
+
+
+def test_A1_BDS_can_ca_tang_truong_va_ty_le_doanh_thu():
+    # trả trước 100 -> 140 (+40%); doanh thu 4 quý 400 -> 35% (đạt 10%)
+    bs = _bds(lambda i: 140.0 if i == 34 else 100.0, lambda i: 1000.0)
+    r = BD.A1_BDS(bs, "2026Q3", CFG)
+    assert round(r["so_lieu"]["tang_pct"], 6) == 40.0 and r["so_lieu"]["tra_truoc_chia_dt_4q_pct"] == 35.0
+    assert r["dieu_kien_bat"] is True
+    bs = _bds(lambda i: 14.0 if i == 34 else 10.0, lambda i: 1000.0, dt=1000.0)  # 14 / 4000 = 0,35% < 10%
+    assert BD.A1_BDS(bs, "2026Q3", CFG)["dieu_kien_bat"] is False
+
+
+def test_B3d_ve_0_la_thieu_so_khong_phai_da_thu():
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa159": 0.0 if i >= 32 else 500.0, "bsa162": 0.0, "bsa78": 3000.0, "bsa53": 9000.0})
+    r = BD.B3d(bs, "2026Q3", CFG)
+    assert r["dieu_kien_bat"] is False and r["du_lieu"] == "Một phần" and "không kết luận" in r["vi_sao"][0]
+
+
+def test_B6_BDS_chi_bat_khi_cfo_8q_am():
+    bs = doc_gia(is_fn=lambda k, i: {"isa20": 10.0}, cf_fn=lambda k, i: {"cfa18": 1.0})  # CFO dương, thấp
+    assert BD.B6_BDS(bs, "2026Q3", CFG)["dieu_kien_bat"] is False
+    bs = doc_gia(is_fn=lambda k, i: {"isa20": 10.0}, cf_fn=lambda k, i: {"cfa18": -1.0})
+    r = BD.B6_BDS(bs, "2026Q3", CFG)
+    assert r["dieu_kien_bat"] is True and r["so_lieu"]["cfo_8q_ty"] == -8
+
+
+def test_A5_A6_nguong_doc_tu_cau_hinh():
+    # doanh thu chưa thực hiện 50 -> 80 (+60%), doanh thu 4 quý 400 -> 20% (đạt 5%)
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa167": 80.0 if i == 34 else 50.0, "bsa76": 0.0, "bsa53": 2000.0},
+                 is_fn=lambda k, i: {"isa3": 100.0}, note_fn=lambda k, i: {"noc19": 30.0 if i == 34 else 20.0})
+    assert BD.A5(bs, "2026Q3", CFG)["dieu_kien_bat"] is True
+    a6 = BD.A6(bs, "2026Q3", CFG)  # noc19 +50% đạt; 30/400 = 7,5% đạt 5%
+    assert round(a6["so_lieu"]["tang_pct"], 6) == 50.0 and a6["dieu_kien_bat"] is True
+    cfg = copy.deepcopy(CFG)
+    cfg["A6"]["do_dang_tang_tu_pct"] = 60.0
+    assert BD.A6(bs, "2026Q3", cfg)["dieu_kien_bat"] is False
+
+
+def _nh(**kw):
+    d = {"bsb104": 1000.0, "bsb265": 6.0, "bsb113": 1000.0, "nob65": 1000.0, "nob66": 330.0,
+         "nob40": 970.0, "nob41": 10.0, "nob42": 5.0, "nob43": 5.0, "nob44": 10.0}
+    return d
+
+
+def test_C1_C2_C4_tinh_tay():
+    def bs_fn(k, i):
+        d = _nh()
+        if i == 34:  # 2026Q3
+            d.update({"bsb265": 8.0, "nob41": 15.0, "nob40": 965.0, "nob66": 290.0})
+        return d
+    bs = doc_gia(bs_fn=lambda k, i: {f: v for f, v in bs_fn(k, i).items() if f.startswith("bs")},
+                 note_fn=lambda k, i: {f: v for f, v in bs_fn(k, i).items() if f.startswith("nob")},
+                 is_fn=lambda k, i: {"isb25": 20.0, "isb26": -10.0, "isa16": 10.0},
+                 cf_fn=lambda k, i: {"cfb75": 17.0, "cfb106": 2.0})
+    c1 = NH.C1(bs, "2026Q3", CFG)
+    # lãi dự thu 8 / dư nợ bình quân 1000 = 0,8% so 0,6% -> +0,2 điểm; thực thu 68/80 = 85% < 90%
+    assert abs(c1["so_lieu"]["doi_diem"] - 0.2) < 1e-9 and c1["so_lieu"]["thuc_thu_chia_ghi_so_pct"] == 85.0
+    assert c1["dieu_kien_bat"] is True
+    c2 = NH.C2(bs, "2026Q3", CFG)  # nhóm 2: 1,5% so 1,0% -> +0,5 điểm (từ 0,3)
+    assert abs(c2["so_lieu"]["doi_diem"] - 0.5) < 1e-9 and c2["dieu_kien_bat"] is True
+    assert abs(c2["so_lieu"]["ty_le_nhom3_5_pct"] - 2.0) < 1e-9
+    c4 = NH.C4(bs, "2026Q3", CFG)  # CASA 29% so 33% -> -4 điểm (giảm từ 3)
+    assert abs(c4["so_lieu"]["doi_diem"] + 4.0) < 1e-9 and c4["dieu_kien_bat"] is True
+    c3 = NH.C3(bs, "2026Q3", CFG)  # thu nợ 8 / LNTT 40 = 20% (từ 15%)
+    assert c3["so_lieu"]["ty_le_pct"] == 20.0 and c3["dieu_kien_bat"] is True
+
+
+def test_nhom_nganh_va_truong_nos_trong_bang_can_doi():
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa53": 1.0})
+    for prof, nhom in (({"isBank": True}, "ngan_hang"), ({"comTypeCode": "CK"}, "chung_khoan"),
+                       ({"icbCodeLv2": "8600"}, "bat_dong_san"), ({"icbCodeLv2": "9500"}, "dich_vu"),
+                       ({"icbCodeLv2": "2700"}, "san_xuat")):
+        bs.profile = prof
+        assert nhom_nganh(bs) == nhom
+    assert bs._sec("nos446") == "BALANCE_SHEET"  # không có trong NOTE giả -> bảng cân đối
+    assert bs._sec("nob41") == "NOTE" and bs._sec("bsb104") == "BALANCE_SHEET" and bs._sec("cfb75") == "CASH_FLOW"
+
+
+def test_kiem_ton_kho_thuyet_minh_0_la_thieu_khong_phai_lech():
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa16": 100.0, "bsa53": 500.0, "bsa96": 500.0},
+                 note_fn=lambda k, i: {"noc19": 0.0 if i == 33 else 100.0})
+    k = [x for x in kiem(bs, "2026Q3", "san_xuat", CFG) if x["ten"].startswith("Thuyết minh tồn kho")][0]
+    assert k["ket_qua"] == "đạt" and "không có thuyết minh tồn kho ở 2026Q2" in k["chi_tiet"]
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa16": 100.0}, note_fn=lambda k, i: {"noc19": 50.0 if i == 33 else 100.0})
+    k = [x for x in kiem(bs, "2026Q3", "san_xuat", CFG) if x["ten"].startswith("Thuyết minh tồn kho")][0]
+    assert k["ket_qua"] == "lệch" and "2026Q2" in k["chi_tiet"]

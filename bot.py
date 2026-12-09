@@ -139,7 +139,29 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
         if not bo:
             break
         lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
+    # 09/12 (ảnh GMD): các dòng cuối (vĩ mô chính thức, dấu hiệu BCTC...) dài nên phần CIO còn ít chỗ, clip cắt
+    # theo thứ tự dòng làm mất cả mục 1-3 lẫn dòng ⏸/Entry. Bỏ tiếp theo thứ tự ưu tiên thấp trước, luôn giữ
+    # phần đầu (tiêu đề, kết luận, Vì sao) và dòng kế hoạch ⏸/🟢 Entry.
+    while n() > limit:
+        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None]
+        if not bo:
+            break
+        lines.pop(min(bo, key=lambda i: (_uu_tien(lines[i]), -i)))
+    # gạch ━ thừa (hai gạch liền nhau hoặc gạch cuối) sau khi bỏ dòng
+    lines = [l for i, l in enumerate(lines)
+             if not (l.startswith("━") and (i + 1 == len(lines) or lines[i + 1].startswith("━")))]
     return clip("\n".join(lines), limit)
+
+
+def _uu_tien(l: str) -> int | None:
+    """Thứ tự bỏ khi phải rút gọn sâu (số nhỏ bỏ trước). None = không bỏ."""
+    t = l.lstrip()
+    if "⏸" in t or "🟢" in t or "Vì sao" in t or t.startswith("━"):
+        return None
+    for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("2⃣", 2), ("Cờ đỏ", 3), ("1⃣", 4), ("3⃣", 5)):
+        if k in t:
+            return v
+    return None
 
 
 def clip(text: str, limit: int = MAX_WORDS) -> str:

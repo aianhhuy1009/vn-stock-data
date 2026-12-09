@@ -706,13 +706,24 @@ check("08/12: có điều kiện đã xảy ra -> 'Cần rà soát luận điể
             " Theo dõi thêm nếu sau này: FA xuống dưới 6", r7)
 
 # 08/12 (ảnh HAH): dòng 👤 chỉ nhắc mốc SL khi báo cáo có; VSA viết tên kèm nghĩa, phiên, giá
-check("08/12: QUAN SÁT có mốc kỹ thuật -> 👤 nêu đúng mốc đó, không nói 'Mốc SL trong báo cáo'",
-      "Mốc kỹ thuật 45.2 (dòng ⏸)" in rules.nguoi_dang_giu("QUAN SÁT", {"moc_ky_thuat": 45.2})
-      and "Mốc SL trong báo cáo" not in rules.nguoi_dang_giu("QUAN SÁT", {"moc_ky_thuat": 45.2}))
-check("08/12: không có mốc nào -> 'Báo cáo này chưa có mốc SL'",
-      rules.nguoi_dang_giu("ĐỨNG NGOÀI", {}).endswith("Báo cáo này chưa có mốc SL."))
-check("08/12: có Entry -> 👤 nêu mốc SL cụ thể",
-      "Mốc SL 42 trong báo cáo" in rules.nguoi_dang_giu("MUA THĂM DÒ", {"entry": [44, 45], "sl": 42}))
+# 09/12 (ảnh GMD): dòng 👤 tự giải thích, không trỏ tới dòng khác ("dòng ⏸", "trong báo cáo") vì dòng đó có thể bị rút gọn mất
+_ng = rules.nguoi_dang_giu("ĐỨNG NGOÀI", {"vung_cho": 47.12, "moc_ky_thuat": 46.41})
+check("09/12: ĐỨNG NGOÀI -> 👤 nói rõ mốc 46.41 nằm dưới hỗ trợ gần nhất 47.12, không nhắc 'dòng ⏸'",
+      "Mốc kỹ thuật 46.41 (dưới hỗ trợ gần nhất 47.12) chỉ để tham khảo, không phải lệnh cắt lỗ." in _ng
+      and "dòng" not in _ng and "⏸" not in _ng, _ng)
+check("09/12: có mốc nhưng thiếu vùng chờ -> vẫn nói mốc là gì",
+      "Mốc kỹ thuật 45.2 (dưới hỗ trợ gần nhất)" in rules.nguoi_dang_giu("QUAN SÁT", {"moc_ky_thuat": 45.2}))
+check("08/12: không có mốc nào -> 'Báo cáo này chưa có mốc cắt lỗ kỹ thuật'",
+      rules.nguoi_dang_giu("ĐỨNG NGOÀI", {}).endswith("Báo cáo này chưa có mốc cắt lỗ kỹ thuật."))
+_nm = rules.nguoi_dang_giu("MUA THĂM DÒ", {"entry": [44, 45], "sl": 42})
+check("09/12: có Entry -> 👤 nêu SL kèm vùng mua, không 'trong báo cáo'",
+      "Mốc cắt lỗ kỹ thuật (SL) 42 (dưới vùng mua 44–45) chỉ để tham khảo." in _nm and "trong báo cáo" not in _nm, _nm)
+# mọi nhánh của 👤: không câu nào trỏ tới ký hiệu của dòng khác
+_ky_hieu = ("⏸", "🟢", "🔴", "🟡", "🚪", "dòng ", "trong báo cáo", "ở trên", "bên dưới")
+for _act, _ta in (("MUA CHUẨN VỊ THẾ", {"entry": [10, 11], "sl": 9.5}), ("LƯỚT SÓNG NGẮN", {"entry": None, "sl": 9}),
+                  ("QUAN SÁT", {"vung_cho": 12, "moc_ky_thuat": 11.8}), ("ĐỨNG NGOÀI", {"moc_ky_thuat": "x"}), ("ĐỨNG NGOÀI", None)):
+    _t = rules.nguoi_dang_giu(_act, _ta)
+    check(f"09/12: 👤 tự giải thích ({_act}, {_ta})", not any(k in _t for k in _ky_hieu), _t)
 ta_v = {"vsa": "Cung cạn, cầu hấp thụ", "vsa_gan_nhat": {"ngay": "2026-12-05", "mau": "SOS", "huong": "Tăng", "gia": 46.9,
         "so_lieu": "KL 2.1 lần TB20, biên độ 1.6 lần TB, đóng cửa 90% thân nến"}}
 cio_v = "📊 HAH\n3⃣ <b>KỸ THUẬT (Giảm, dòng tiền Vào)</b>\n• Dòng tiền vào, SOS gần hỗ trợ."

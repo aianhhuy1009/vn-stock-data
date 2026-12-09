@@ -1,12 +1,11 @@
-"""Dò nguồn lãi suất liên ngân hàng chính thức từ máy chủ Mỹ, lượt 3 (chỉ dò, chưa tích hợp; Anh dặn 09/12/2026).
-Lượt 2: https://sbv.gov.vn/vi/lãi-suất1 có sẵn bảng HTML: lãi suất NHNN quy định + lãi suất BQ liên ngân hàng
-(Qua đêm, 1 tuần, 2 tuần, 1, 3, 6, 9 tháng, doanh số). Trang /vi/lãi-suất-thị-trường-liên-ngân-hàng dựng bảng bằng
-JS (Liferay, trường thoihan, laiSuatBQLienNganHang, doanhSo). data.sbv.gov.vn có chặn bot (Imperva), không thấy API.
-Lượt 3: lấy ngày áp dụng của bảng, ghi chú, và đường gọi dữ liệu lịch sử (Từ ngày - Đến ngày).
+"""Dò nguồn lãi suất liên ngân hàng chính thức từ máy chủ Mỹ, lượt 4 (chỉ dò, chưa tích hợp; Anh dặn 09/12/2026).
+Lượt 3: trang NHNN gọi JSON công khai (Liferay headless-delivery, không cần đăng nhập):
+  GET https://sbv.gov.vn/o/headless-delivery/v1.0/content-structures/3450260/structured-contents?pageSize=100&sort=datePublished:desc
+Lượt 4: gọi thử JSON đó: số bản ghi, ngày sớm nhất, cấu trúc một bản ghi; tìm mã cấu trúc của trang lãi suất NHNN quy định.
 """
 from __future__ import annotations
 
-import html as H
+import json
 import re
 import ssl
 import time
@@ -15,61 +14,68 @@ import urllib.request
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 CTX = ssl.create_default_context()
-Q = urllib.parse.quote
+BASE = "https://sbv.gov.vn/o/headless-delivery/v1.0/content-structures/{}/structured-contents"
 
 
-def lay(url, cho=6, timeout=25):
+def lay(url, cho=8):
     time.sleep(cho)
     t0 = time.time()
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "vi,en", "Accept": "*/*"})
-        with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
-            b = r.read(6_000_000)
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json", "Accept-Language": "vi"})
+        with urllib.request.urlopen(req, timeout=30, context=CTX) as r:
+            b = r.read(20_000_000)
             print(f"\n=== {url}\n    {r.status} {r.headers.get('Content-Type')} {len(b)}B {time.time()-t0:.1f}s")
             return b.decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        print(f"\n=== {url}\n    LỖI HTTP {e.code}: {e.read(400).decode('utf-8','replace')[:400]} ({time.time()-t0:.1f}s)")
+        print(f"\n=== {url}\n    LỖI HTTP {e.code}: {e.read(400).decode('utf-8','replace')[:400]}")
     except Exception as e:  # noqa: BLE001
-        print(f"\n=== {url}\n    LỖI {type(e).__name__}: {str(e)[:200]} ({time.time()-t0:.1f}s)")
+        print(f"\n=== {url}\n    LỖI {type(e).__name__}: {str(e)[:200]}")
     return None
 
 
-def chu(s):
-    s = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", s, flags=re.S | re.I)
-    return re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", s)))
+def gon(it):
+    out = {"id": it.get("id"), "title": it.get("title"), "datePublished": it.get("datePublished"),
+           "dateModified": it.get("dateModified"), "friendlyUrlPath": it.get("friendlyUrlPath")}
+    for f in it.get("contentFields") or []:
+        if f.get("nestedContentFields"):
+            out.setdefault(f["name"], []).append({n["name"]: (n.get("contentFieldValue") or {}).get("data")
+                                                  for n in f["nestedContentFields"]})
+        else:
+            out[f["name"]] = (f.get("contentFieldValue") or {}).get("data")
+    return out
 
 
-def soi_trang(h):
-    # bảng + 600 ký tự chữ quanh mỗi bảng (ngày áp dụng, ghi chú)
-    for m in re.finditer(r"<table[^>]*>.*?</table>", h, re.S | re.I):
-        t = chu(m.group(0))
-        if "liên" in t or "Loại lãi suất" in t:
-            truoc = chu(h[max(0, m.start() - 3000):m.start()])[-500:]
-            sau = chu(h[m.end():m.end() + 4000])[:700]
-            print("    [TRƯỚC BẢNG]", truoc)
-            print("    [BẢNG]", t)
-            print("    [SAU BẢNG]", sau)
-    # đoạn script gọi dữ liệu
-    for m in re.finditer(r"<script[^>]*>(.*?)</script>", h, re.S | re.I):
-        s = m.group(1)
-        if re.search(r"nestedContentFields|laiSuatBQ|loaiLaiSuat|structured|headless|fetch\(", s):
-            for k in re.finditer(r"(fetch\([^;]{0,400}|[\"'`][^\"'`]*(?:headless|structured|/o/)[^\"'`]*[\"'`]|"
-                                 r"contentStructureId[^,;]{0,80}|siteId[^,;]{0,80}|groupId[^,;]{0,80}|"
-                                 r"filter[^,;]{0,200}|p_auth[^,;]{0,60}|Authorization[^,;]{0,80}|x-csrf[^,;]{0,80})", s, re.I):
-                print("    [script]", k.group(0)[:450].replace("\n", " "))
-            print("    [script đầu]", re.sub(r"\s+", " ", s)[:1500])
-    for kw in ("Bản quyền", "ghi rõ nguồn", "Ghi rõ nguồn"):
-        t = chu(h)
-        j = t.find(kw)
-        if j >= 0:
-            print(f"    [{kw}]", t[max(0, j - 200):j + 300])
+def tom(ma, n_in=3):
+    s = lay(BASE.format(ma) + "?pageSize=100&sort=datePublished:desc", cho=0 if ma == 3450260 else 8)
+    if not s:
+        return
+    d = json.loads(s)
+    items = d.get("items") or []
+    print("    totalCount", d.get("totalCount"), "lastPage", d.get("lastPage"), "items", len(items))
+    print("    khóa bản ghi:", sorted(items[0].keys()) if items else None)
+    for it in items[:n_in]:
+        print("    MỚI:", json.dumps(gon(it), ensure_ascii=False)[:1500])
+    if items:
+        print("    CŨ NHẤT trang 1:", json.dumps(gon(items[-1]), ensure_ascii=False)[:600])
+    return d
 
 
 def main():
-    for slug in ("lãi-suất1", "lãi-suất-thị-trường-liên-ngân-hàng"):
-        h = lay("https://sbv.gov.vn/vi/" + Q(slug), cho=0 if slug == "lãi-suất1" else 8)
-        if h:
-            soi_trang(h)
+    d = tom(3450260)
+    if d and (d.get("lastPage") or 1) > 1:
+        s = lay(BASE.format(3450260) + f"?pageSize=100&sort=datePublished:desc&page={d['lastPage']}")
+        if s:
+            it = (json.loads(s).get("items") or [])
+            if it:
+                print("    CŨ NHẤT toàn bộ:", json.dumps(gon(it[-1]), ensure_ascii=False)[:600])
+    # mã cấu trúc lãi suất NHNN quy định
+    h = lay("https://sbv.gov.vn/vi/" + urllib.parse.quote("lãi-suất-nhnn-quy-định"))
+    if h:
+        ma = sorted(set(re.findall(r"content-structures/(\d+)", h)))
+        print("    mã cấu trúc trên trang LS NHNN quy định:", ma)
+        for m in ma:
+            if m != "3450260":
+                tom(int(m), n_in=2)
 
 
 if __name__ == "__main__":

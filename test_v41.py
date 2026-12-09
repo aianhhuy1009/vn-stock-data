@@ -765,5 +765,10 @@ import viet_tat as _vt
 _v = _vt.mo_rong("• Mẫu VSA gần nhất: SOW (lực cung mạnh), phiên 2026-11-11")
 check("09/12: SOW đã kèm nghĩa -> không thêm 'Lực cung mạnh (VSA) (SOW)'", "SOW (lực cung mạnh)" in _v and "(VSA) (SOW)" not in _v, _v)
 
+_v2 = _vt.mo_rong("• Biến số ngành: chênh lệch lãi suất cho vay và huy động (NIM); nợ xấu")
+check("09/12 (VCB): '(NIM)' đứng sau phần diễn giải -> không lồng ngoặc", "huy động (NIM)" in _v2 and "((" not in _v2
+      and "(ngân hàng) (NIM)" not in _v2, _v2)
+_v3 = _vt.mo_rong("NIM 3,1%")
+check("09/12: NIM đứng một mình vẫn được ghi chữ đầy đủ", "(NIM)" in _v3, _v3)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

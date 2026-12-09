@@ -3,6 +3,7 @@ Dùng: python3 tools/doi_chieu.py HPG 2026Q3 --snap ../vn-stock-snapshots/data -
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -40,11 +41,14 @@ def main(argv=None):
     ap.add_argument("--snap", default="../vn-stock-snapshots/data")
     ap.add_argument("--den-ngay", default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--bctc", default=None, help="file JSON số chép tay từ BCTC gốc (tools/bctc_tay/)")
     a = ap.parse_args(argv)
     cfg = doc_cau_hinh()
     doc = chon_anh_chup(a.snap, a.ma, a.den_ngay)
     bs = BoSo(doc)
     p = a.ky
+    bctc = json.load(open(a.bctc, encoding="utf-8")) if a.bctc else {"so_du": {}, "ghi_chu": {}}
+    nguong_lech = 0.5  # tỷ đồng: sai lệch do làm tròn khi chép tay
     p1, p2, p4 = lui(p, 1), lui(p, 2), lui(p, 4)
     L = []
     w = L.append
@@ -58,8 +62,8 @@ def main(argv=None):
 
     # 1. bảng cân đối
     w("## 1. Số dư cuối kỳ (bảng cân đối, thuyết minh)\n")
-    w(f"| Khoản mục | Mã VCI | {p4} | {p2} | {p1} | {p} | Anh ghi số BCTC {p} |")
-    w("| --- | --- | ---: | ---: | ---: | ---: | --- |")
+    w(f"| Khoản mục | Mã VCI | {p4} | {p2} | {p1} | {p} | Số BCTC gốc {p} | Khớp? |")
+    w("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
     rows = [("Hàng tồn kho (gộp)", "bsa16"), ("Dự phòng giảm giá tồn kho", "bsa17"), ("  Hàng đi đường", "noc16"),
             ("  Nguyên liệu, vật liệu", "noc17"), ("  Chi phí SXKD dở dang", "noc19"), ("  Thành phẩm", "noc20"),
             ("  Hàng hóa", "noc21"), ("  Hàng gửi đi bán", "noc22"),
@@ -75,7 +79,15 @@ def main(argv=None):
             ("Vốn chủ sở hữu", "bsa78"), ("Tổng tài sản", "bsa53")]
     for ten, fld in rows:
         vals = [bs.get(fld, k) for k in (p4, p2, p1, p)]
-        w(f"| {ten} | {fld} | " + " | ".join(t(v) for v in vals) + " |  |")
+        g = bctc["so_du"].get(fld)
+        if g is None:
+            kh = bctc["ghi_chu"].get(fld, "")
+            if kh and vals[-1] is None:
+                kh = "Cả hai không có. " + kh
+        else:
+            kh = "khớp" if vals[-1] is not None and abs(vals[-1] / 1e9 - g) <= nguong_lech else \
+                ("**LỆCH " + f(vals[-1] / 1e9 - g, 1) + "**" if vals[-1] is not None else "**VCI thiếu**")
+        w(f"| {ten} | {fld} | " + " | ".join(t(v) for v in vals) + f" | {f(g, 1) if g is not None else ''} | {kh} |")
     w("\nThuyết minh nợ vay (noc65 đến noc98) trên VCI chỉ có ở quý 2 và quý 4 với mã này nếu ô quý 1, quý 3 ghi —: "
       "Python coi là thiếu số, không phải bằng 0.\n")
 
@@ -133,6 +145,17 @@ def main(argv=None):
             w(f"- Nguyên giá TSCĐ hữu hình {k}: đầu năm noc36 {t(d['dau_nam'])} + tăng lũy kế noc37 {t(d['tang_luy_ke'])} "
               f"+ giảm lũy kế noc38 {t(d['giam_luy_ke'])} = {t(d['dau_nam'] + d['tang_luy_ke'] + d['giam_luy_ke'])} so cuối kỳ "
               f"noc35 {t(d['cuoi_ky'])}: **{'khớp' if d['khop'] else 'lệch ' + t(d['lech'])}**. Vậy noc37 là tăng LŨY KẾ từ đầu năm.")
+    nam = int(p[:4])
+    q4 = f"{nam - 1}Q4"
+    for k in (f"{nam}Q1", f"{nam}Q2", f"{nam}Q3", f"{nam}Q4"):
+        if k > p:
+            break
+        dn, ck = bs.get("noc36", k), bs.get("noc35", q4)
+        if dn is not None and ck is not None:
+            lech = dn - ck
+            w(f"- Số đầu năm {k} (noc36 {t(dn)}) so cuối năm trước {q4} (noc35 {t(ck)}): "
+              + ("**khớp**." if abs(lech) < 0.5e9 else f"**lệch {t(lech, 1)}**: có thể BCTC đã trình bày lại số đầu năm; "
+                 "VCI vẫn giữ số cũ của kỳ trước, so sánh tồn kho, TSCĐ qua ranh giới năm cần thận trọng."))
     w("")
 
     # 5. dấu hiệu

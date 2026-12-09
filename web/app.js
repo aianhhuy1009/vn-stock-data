@@ -127,6 +127,20 @@
     const nhom = a.filter((x) => /^cpi_g\d+_yoy$/.test(x.ma));
     return `<h3>Số liệu chính thức</h3><p class="note">Python lấy trực tiếp từ Ngân hàng Nhà nước và Cục Thống kê, không qua AI. Lãi suất liên ngân hàng là lãi suất bình quân các ngân hàng vay nhau, NHNN đăng chậm khoảng 1 ngày làm việc. Chưa có số thì ghi rõ, không thay bằng 0.</p><ul>${chinh.map(soLieuDong).join("")}</ul>${nhom.length ? `<details><summary>CPI 11 nhóm hàng so với cùng kỳ</summary><ul>${nhom.map(soLieuDong).join("")}</ul></details>` : ""}`;
   };
+  // v4.2: bảng đánh giá tác động vĩ mô lên doanh nghiệp (hỗ trợ, không đổi điểm hay khuyến nghị)
+  const danhGia = (g) => {
+    if (!g) return "";
+    const li = (a) => (a || []).map((x) => `<li>${esc(x)}</li>`).join("");
+    const hang = (t, v) => (v ? `<tr><th>${esc(t)}</th><td>${v}</td></tr>` : "");
+    const kenh = (g.kenh || []).map((k) => `<li><b>${esc(k.chi_tieu)}</b>: ${esc(k.so_lieu)} (${esc(k.ky || "")}, ${esc(k.nguon || "")}${k.so_cu ? ", số cũ" : ""}) · kênh ${esc(k.kenh || "")}${k.ngan_han ? " · ngắn hạn " + esc(k.ngan_han) : ""}${k.trung_dai_han ? " · trung-dài hạn " + esc(k.trung_dai_han) : ""}${k.dien_giai ? `<br><span class="muted small">${esc(k.dien_giai)}</span>` : ""}</li>`).join("");
+    const bc = g.bang_chung || {};
+    return `<h3>Đánh giá tác động vĩ mô lên doanh nghiệp</h3><p class="note">Phần hỗ trợ đánh giá, không đổi điểm cơ bản hay khuyến nghị. Mức độ ảnh hưởng là tác động lớn hay nhỏ; độ tin cậy là nhận định chắc đến đâu.</p>
+      <table class="kv">${hang("Ngắn hạn (1-3 tháng)", esc(g.ngan_han))}${hang("Trung-dài hạn (6-24 tháng)", esc(g.trung_dai_han))}${hang("Mức độ ảnh hưởng", esc(g.muc_do || ""))}${hang("Độ tin cậy", esc(g.do_tin_cay))}
+      ${hang("Yếu tố tích cực", li(g.tich_cuc) ? `<ul>${li(g.tich_cuc)}</ul>` : "")}${hang("Yếu tố bất lợi", li(g.bat_loi) ? `<ul>${li(g.bat_loi)}</ul>` : "")}${hang("Điều cần theo dõi", li(g.theo_doi) ? `<ul>${li(g.theo_doi)}</ul>` : "")}
+      ${hang("Bằng chứng", esc(`${bc.du_lieu_chinh_thuc || 0} chỉ tiêu chính thức · ${bc.tin_tuc || 0} tin hợp lệ`))}</table>
+      ${kenh ? `<h4>Kênh tác động (số do Python lấy từ nguồn chính thức)</h4><ul>${kenh}</ul>` : ""}
+      ${g.ket_luan ? `<p><b>Kết luận:</b> ${esc(g.ket_luan)}</p>` : ""}${(g.ghi_chu || []).length ? `<p class="muted small">${esc(g.ghi_chu.join("; "))}</p>` : ""}`;
+  };
   const list = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${item(x)}</li>`).join("")}</ul>` : "");
   const explain = (r, k, title = "Giải thích cho người mới") => (r.explain && r.explain[k] ? `<div class="explain"><div class="h">${title}</div><p>${esc(r.explain[k])}</p></div>` : "");
   const missing = (part) => `<p class="muted">Chưa có dữ liệu phần này (${esc(part)}).</p>`;
@@ -218,7 +232,7 @@
       vi_mo: () => {
         const m = r.macro || {};
         return `${explain(r, "vi_mo")}<h2>Vĩ mô & ngành</h2>${lightsOf(r, "vi_mo")}
-          ${m.loi ? missing(m.loi) : `${soLieu(m.so_lieu_chinh_thuc)}<h3>Yếu tố chính</h3>${list(m.yeu_to) || '<p class="muted">Chưa có yếu tố có bằng chứng.</p>'}${(m.bien_so_nganh || []).length ? `<h3>Biến số ngành cần theo dõi</h3><p class="note">${esc(m.bien_so_nganh_ghi_chu || "chưa có tin kiểm chứng")}</p>${list(m.bien_so_nganh)}` : ""}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
+          ${m.loi ? missing(m.loi) : `${danhGia(m.danh_gia_tac_dong)}${soLieu(m.so_lieu_chinh_thuc)}<h3>Yếu tố chính</h3>${list(m.yeu_to) || '<p class="muted">Chưa có yếu tố có bằng chứng.</p>'}${(m.bien_so_nganh || []).length ? `<h3>Biến số ngành cần theo dõi</h3><p class="note">${esc(m.bien_so_nganh_ghi_chu || "chưa có tin kiểm chứng")}</p>${list(m.bien_so_nganh)}` : ""}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
       },
       ky_thuat: () => {
         const t = r.ta || {};

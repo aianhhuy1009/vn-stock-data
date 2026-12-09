@@ -68,6 +68,7 @@ Test offline: `python test_web.py` (giả lập AI, không tốn tiền).
 - Point-in-time: chỉ dùng số có ngày công bố trước thời điểm phân tích. Lịch sử lưu ở repo vn-stock-snapshots (`data/vi_mo/`), chỉ nối thêm.
 - Telegram có 1 dòng 🌐 do Python in; lệnh `/vimo` xem đủ bảng; webapp tab Vĩ mô có mục "Số liệu chính thức"; `GET /vimo` (X-API-Key).
 - `/health` làm ấm đệm ở luồng nền. Tắt cả phần này: biến `VI_MO=off`.
+- Bản v4.2 (Anh duyệt 09/12/2026): Agent Vĩ mô trả thêm `danh_gia_tac_dong` cho từng cổ phiếu: ngắn hạn (1-3 tháng) và trung-dài hạn (6-24 tháng) theo 4 mức (Rất tích cực, Tích cực, Trung tính, Bất lợi; thiếu cơ sở thì "Chưa đủ cơ sở"), mức độ ảnh hưởng (Nhỏ, Trung bình, Lớn) tách khỏi độ tin cậy, kênh tác động gắn mã chỉ tiêu chính thức. `agents/rules.danh_gia_vi_mo` điền số, ngày, nguồn, trạng thái từ bảng chính thức, bỏ kênh không có số, đếm hai loại bằng chứng (dữ liệu chính thức, tin tức). Bảng chỉ hỗ trợ CIO và hiển thị: KHÔNG vào điểm FA, nhãn, luật khuyến nghị (cổng "từ 2 tin" của nhãn giữ nguyên). Test: `python test_vi_mo_tac_dong.py`.
 - Test: `python test_vi_mo.py` (mẫu thật trong `vi_mo/mau/`). Chạy thật từ máy chủ Mỹ: Actions > "Dò nguồn vĩ mô chính thức".
 - `vi_mo/` và `config/` được chép sang repo vn-stock-snapshots (`tools/`): sửa ở đây rồi chép sang.
 

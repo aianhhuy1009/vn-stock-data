@@ -68,10 +68,20 @@ def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
         "fa": {**meta, "chi_so": fa_.get("chi_so") or {}, "bat_thuong": fa_.get("bat_thuong") or [],
                "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})},
                "cham_code": cham, "data_quality": _dq(kq)},
-        "macro": {**meta, "ngay": today},
+        "macro": {**meta, "ngay": today, "dac_thu_dn": dac_thu_dn(d)},
         "ta": {**meta, "ky_thuat": {k: v for k, v in (d.get("ta") or {}).items() if k != "vsa"},
                "code": ky_thuat_code(d)},
     }
+
+
+def dac_thu_dn(d: dict) -> dict:
+    """Đặc thù tài chính để Agent Vĩ mô xét tác động lên CHÍNH doanh nghiệp (v4.2, Anh duyệt 09/12/2026).
+    Chỉ số Python có; thứ không có (nợ ngoại tệ, doanh thu xuất khẩu) ghi rõ là không có, AI không được đoán."""
+    cs = (d.get("fa") or {}).get("chi_so") or {}
+    out = {"loai_dn": d.get("sector_type"), "nganh": d.get("icb"),
+           "no_vay_tren_von_chu": cs.get("no_vay_vcsh"), "no_vay_thay_doi_4_quy_pct": cs.get("no_vay_4q_pct"),
+           "khong_co_du_lieu": ["nợ vay ngoại tệ", "tỷ trọng doanh thu xuất khẩu", "chi phí nhập khẩu"]}
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def ky_thuat_code(d: dict) -> dict:

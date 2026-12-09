@@ -177,3 +177,7 @@ details summary { cursor: pointer; color: var(--series-1); font-size: 13px; marg
 .hit { fill: transparent; }
 .dh > li { margin-bottom: 8px; }
 .vt { margin-top: 16px; border-top: 1px solid var(--border, #ddd); padding-top: 8px; }
+table.kv { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 0.95em; }
+table.kv th { text-align: left; font-weight: 600; padding: 4px 8px 4px 0; vertical-align: top; width: 42%; }
+table.kv td { padding: 4px 0; vertical-align: top; }
+table.kv ul { margin: 0; padding-left: 18px; }

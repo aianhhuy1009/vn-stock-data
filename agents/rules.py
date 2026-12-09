@@ -277,6 +277,16 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
             lines[i] = l
     bs = (mac or {}).get("bien_so_nganh") or []
     hv = next((i for i, l in enumerate(lines) if "VĨ M" in l and not l.lstrip().startswith("•")), None)
+    tv = dong_vi_mo((mac or {}).get("danh_gia_tac_dong"))
+    if tv and hv is not None:
+        lines[hv] = tv  # v4.2: mức tác động ngắn hạn, trung-dài hạn do Python in từ bảng đã chuẩn hóa
+    elif hv is not None and isinstance(mac, dict) and "loi" in mac:
+        # Agent Vĩ mô lỗi: CIO không có gì để dựa, mọi câu AI viết ở mục này là suy đoán -> bỏ, nói rõ không có
+        j = hv + 1
+        while j < len(lines) and lines[j].lstrip().startswith("•"):
+            j += 1
+        lines[hv:j] = ["2⃣ <b>VĨ MÔ & NGÀNH (chưa có đánh giá)</b>",
+                       "• Agent Vĩ mô lỗi ở lần chạy này: không có đánh giá vĩ mô, không suy đoán."]
     if bs and hv is not None:
         lines.insert(hv + 1, "• " + e(f"Biến số ngành cần theo dõi ({(mac or {}).get('bien_so_nganh_ghi_chu') or 'chưa có tin kiểm chứng'}): "
                                      + "; ".join(bs)))
@@ -337,7 +347,9 @@ def vi_mo_khong_tim_kiem(mac: dict) -> dict:
     """Lượt gọi Vĩ mô không có tìm kiếm thật (429, tắt tìm kiếm, model dự phòng): mọi tin và số liệu
     là AI tự nêu, không kiểm chứng được. Bỏ hết, giữ câu rủi ro chung; hiển thị Chưa đủ bằng chứng."""
     return {"tac_dong": "Chưa đủ bằng chứng", "do_tin_cay": "Thấp", "yeu_to": [], "tin_chinh": [],
-            "tin_dn": [], "rui_ro": mac.get("rui_ro") or "", "khong_tim_kiem": True}
+            "tin_dn": [], "rui_ro": mac.get("rui_ro") or "", "khong_tim_kiem": True,
+            # v4.2: bảng đánh giá vẫn giữ vì kênh chỉ dẫn số chính thức Python điền lại (danh_gia_vi_mo)
+            **({"danh_gia_tac_dong": mac["danh_gia_tac_dong"]} if isinstance(mac.get("danh_gia_tac_dong"), dict) else {})}
 
 
 def _url_bai_viet(url: str) -> bool:
@@ -626,3 +638,120 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
     if kq:
         out["data_quality"] = kq.get("data_quality")
     return out
+
+
+# ---------------------------------------------------------------- v4.2: đánh giá tác động vĩ mô (hỗ trợ, không vào nhãn)
+MUC_TAC_DONG = ("Rất tích cực", "Tích cực", "Trung tính", "Bất lợi")
+CHUA_DU_CO_SO = "Chưa đủ cơ sở"
+_TIN_CAY = ("Thấp", "Trung bình", "Cao")
+
+
+def _so_vn(v: float, unit: str | None) -> str:
+    le = 0 if unit == "VND/USD" else 2
+    s = f"{v:,.{le}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    s = s.rstrip("0").rstrip(",") if "," in s else s
+    if unit == "VND/USD":
+        return f"{s} đồng/USD"
+    if unit == "%":
+        return ("+" if v > 0 else "") + s + "%"
+    return s + "%/năm" if unit == "%/năm" else s
+
+
+def _so_lech(txt: str, v: float) -> bool:
+    """Diễn giải có số giá trị (kèm %, đồng, VND: 7.1%, 7,1 %, 25.694 đồng) khác giá trị chỉ tiêu gắn kèm -> True.
+    Số chỉ kỳ hạn/thời gian ('6 tháng', '1 tuần', 'năm 2026') không xét. Không có số giá trị -> False."""
+    for m in re.findall(r"(\d[\d.,]*)\s*(?=%|đồng|vnđ|vnd)", txt, flags=re.IGNORECASE):
+        m = m.rstrip(".,")
+        cands = {m.replace(",", "."), m.replace(".", "").replace(",", ".")}
+        try:
+            if not any(abs(float(c) - v) < 0.005 for c in cands if c):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def danh_gia_vi_mo(mac: dict, so_lieu: list[dict] | None, vmk: dict | None) -> dict:
+    """Chuẩn hóa bảng danh_gia_tac_dong của Agent Vĩ mô (Anh duyệt 09/12/2026, bản v4.2).
+    - Hai loại bằng chứng: dữ liệu chính thức (Python đếm chỉ tiêu AVAILABLE/STALE mà agent dùng) và tin tức
+      (số tin hợp lệ do kiem_vi_mo đếm). Quy tắc 2 tin chỉ áp cho tin tức, không phủ nhận dữ liệu chính thức.
+    - Số, ngày, nguồn, trạng thái của mỗi kênh do Python điền từ bảng chính thức; kênh dẫn chỉ tiêu không có số bị bỏ.
+    - Không có dữ liệu chính thức dùng được VÀ dưới 2 tin: 'Chưa đủ cơ sở', tin cậy Thấp.
+    - Chỉ để hỗ trợ đánh giá: KHÔNG dùng trong rules.quyet_dinh, không đổi điểm FA, nhãn, luật khuyến nghị."""
+    if "loi" in mac:
+        return mac
+    dg = mac.get("danh_gia_tac_dong") if isinstance(mac.get("danh_gia_tac_dong"), dict) else {}
+    bang = {o.get("indicator"): o for o in so_lieu or []}
+    kenh, bo, bo_dg = [], [], []
+    for k in (dg.get("kenh") or [])[:3]:
+        if not isinstance(k, dict):
+            continue
+        o = bang.get(k.get("ma"))
+        if not o or o.get("value") is None or o.get("status") not in ("AVAILABLE", "STALE"):
+            bo.append(str(k.get("ma")))
+            continue
+        ngay = o.get("effective_date") or o.get("reference_period")
+        dg_txt = k.get("dien_giai")
+        if dg_txt and _so_lech(dg_txt, o["value"]):
+            bo_dg.append(str(k["ma"]))  # agent ghi số khác chỉ tiêu được gắn (vd nói kỳ 1 tháng nhưng gắn qua đêm)
+            dg_txt = None
+        kenh.append({
+            "ma": k["ma"], "chi_tieu": o.get("ten") or k["ma"], "kenh": k.get("kenh"), "dien_giai": dg_txt,
+            "ngan_han": k.get("ngan_han") if k.get("ngan_han") in ("Tích cực", "Trung tính", "Bất lợi") else None,
+            "trung_dai_han": k.get("trung_dai_han") if k.get("trung_dai_han") in ("Tích cực", "Trung tính", "Bất lợi") else None,
+            "so_lieu": _so_vn(o["value"], o.get("unit")), "ky": ngay, "nguon": o.get("source_name"),
+            "trang_thai": o.get("status"), "so_cu": o.get("status") == "STALE"})
+    so_tin = int((vmk or {}).get("so_tin_hop_le") or 0)
+    co_dl = len({k["ma"] for k in kenh})
+    nh = dg.get("ngan_han") if dg.get("ngan_han") in MUC_TAC_DONG else CHUA_DU_CO_SO
+    dh = dg.get("trung_dai_han") if dg.get("trung_dai_han") in MUC_TAC_DONG else CHUA_DU_CO_SO
+    tc = dg.get("do_tin_cay") if dg.get("do_tin_cay") in _TIN_CAY else "Thấp"
+    md = dg.get("muc_do") if dg.get("muc_do") in ("Nhỏ", "Trung bình", "Lớn") else None
+    ghi = []
+    if not dg:
+        ghi.append("Agent Vĩ mô không trả bảng đánh giá")
+    if bo:
+        ghi.append("bỏ kênh dẫn chỉ tiêu chưa có số chính thức: " + ", ".join(bo))
+    if bo_dg:
+        ghi.append("bỏ diễn giải có số không khớp chỉ tiêu gắn kèm: " + ", ".join(bo_dg))
+    if co_dl == 0 and so_tin < TIN_TOI_THIEU:
+        nh = dh = CHUA_DU_CO_SO
+        tc = "Thấp"
+        ghi.append(f"không có dữ liệu chính thức dùng được và dưới {TIN_TOI_THIEU} tin hợp lệ")
+    else:
+        tran = "Cao"
+        if co_dl == 0 or so_tin < TIN_TOI_THIEU:
+            tran = "Trung bình"  # chỉ một loại bằng chứng
+        if any(k["so_cu"] for k in kenh):
+            tran = "Trung bình"
+            ghi.append("có chỉ tiêu là số cũ")
+        if _TIN_CAY.index(tc) > _TIN_CAY.index(tran):
+            tc = tran
+    for ten, v in (("ngan_han", nh), ("trung_dai_han", dh)):
+        if v == "Rất tích cực" and tc == "Thấp":  # mức mạnh nhất cần bằng chứng tương xứng
+            if ten == "ngan_han":
+                nh = "Tích cực"
+            else:
+                dh = "Tích cực"
+    out = {"ngan_han": nh, "trung_dai_han": dh, "muc_do": md if (nh, dh) != (CHUA_DU_CO_SO,) * 2 else None,
+           "do_tin_cay": tc, "kenh": kenh,
+           "tich_cuc": [str(x) for x in (dg.get("tich_cuc") or [])][:2],
+           "bat_loi": [str(x) for x in (dg.get("bat_loi") or [])][:2],
+           "theo_doi": [str(x) for x in (dg.get("theo_doi") or [])][:2],
+           "ket_luan": dg.get("ket_luan") if (nh, dh) != (CHUA_DU_CO_SO,) * 2 else None,
+           "bang_chung": {"du_lieu_chinh_thuc": co_dl, "tin_tuc": so_tin},
+           "vai_tro": "hỗ trợ đánh giá, không đổi điểm FA hay khuyến nghị"}
+    if ghi:
+        out["ghi_chu"] = ghi
+    return {**mac, "danh_gia_tac_dong": out}
+
+
+def dong_vi_mo(dg: dict | None) -> str | None:
+    """Tiêu đề mục 2⃣ do Python in từ bảng đánh giá (AI không tự đổi mức)."""
+    if not dg:
+        return None
+    if dg["ngan_han"] == dg["trung_dai_han"] == CHUA_DU_CO_SO:
+        return "2⃣ <b>VĨ MÔ & NGÀNH (chưa đủ cơ sở đánh giá)</b>"
+    md = f" · ảnh hưởng {dg['muc_do'].lower()}" if dg.get("muc_do") else ""
+    return (f"2⃣ <b>VĨ MÔ & NGÀNH (ngắn hạn {dg['ngan_han'].lower()} · trung-dài hạn {dg['trung_dai_han'].lower()}"
+            f"{md} · tin cậy {dg['do_tin_cay'].lower()})</b>")

@@ -231,6 +231,9 @@ def cho_agent(bang: list[dict]) -> list[dict]:
             "ngay_ap_dung": o.get("effective_date"), "van_ban": o.get("document_number"),
             "nguon": o.get("source_name"), "loai_nguon": o.get("source_status"), "trang_thai": o.get("status"),
             "doanh_so_ty_dong": o.get("doanh_so_ty_dong"), "doi_chieu_nhnn": o.get("doi_chieu_nhnn"),
+            "so_voi_truoc": (f"{'+' if o['thay_doi_diem_pct'] > 0 else ''}{o['thay_doi_diem_pct']:g} điểm % so với "
+                             f"{o['so_sanh_ngay']} ({o['so_sanh_gia_tri']:g}%)") if o.get("thay_doi_diem_pct") is not None
+            and o.get("value") is not None else None,
             "ghi_chu": o.get("ghi_chu")}.items()
             if v is not None})
     return out

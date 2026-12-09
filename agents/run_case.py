@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import agents  # noqa: E402
+import vi_mo  # noqa: E402
 
 CASES = agents.DIR / "cases"
 out: list[str] = []
@@ -28,6 +29,24 @@ out: list[str] = []
 def say(s: str = "") -> None:
     print(s, flush=True)
     out.append(s)
+
+
+def bang_vi_mo(live: bool) -> list[dict]:
+    """Số vĩ mô chính thức cho Agent Vĩ mô: --live lấy thật từ NHNN, Cục Thống kê; không thì dùng mẫu thật trong vi_mo/mau."""
+    if live:
+        return vi_mo.thu_thap()
+    mau = Path(vi_mo.__file__).parent / "mau"
+    r = {"content-structures/3450260": "lnh.json", "content-structures/3450482": "ls_dieu_hanh_nhnn.json",
+         "sbv.gov.vn": "ty_gia_doan.html", "wp-json": "wp_cpi.json", "tin-tuc-thong-ke": "bai_cpi_links.html",
+         ".xlsx": "cpi_2026_11.xlsx"}
+
+    def get(url, timeout=None):
+        for k, f in r.items():
+            if k in url:
+                return (mau / f).read_bytes()
+        raise OSError("không có mẫu cho " + url)
+    import datetime as _dt
+    return vi_mo.thu_thap(get, _dt.datetime(2026, 12, 9, 10, 0, tzinfo=vi_mo.M.VN))
 
 
 def load_case(sym: str, live: bool) -> dict:
@@ -114,6 +133,8 @@ def main(argv: list[str]) -> int:
             f"{fa_code['dinh_gia']} ({fa_code.get('dinh_gia_so_lieu')}), lợi nhuận {fa_code['chat_luong_loi_nhuan']}, "
             f"cờ đỏ nặng {fa_code['co_do_nang_ly_do'] or 'không'}")
         inputs = agents.build_inputs(sym, d, today, kq, fa_code)
+        vm = bang_vi_mo(live)
+        inputs["macro"]["so_lieu_chinh_thuc"] = vi_mo.cho_agent(vm)
         names = ["fa", "macro", "ta"] if which == "all" else [which]
         if dry:
             for n in names:
@@ -132,6 +153,9 @@ def main(argv: list[str]) -> int:
             o["ta"] = agents.gop_ta(o["ta"], inputs["ta"].get("code"))
             ta, chk, qd = agents.tong_hop(d, fa, o["macro"], o["ta"], kq, fa_code, today)
             o["macro"] = agents.them_bien_so_nganh(o["macro"], d, qd)
+            o["macro"] = agents.rules.danh_gia_vi_mo(o["macro"], vm, qd.get("vi_mo_kiem_tra"))
+            say("Đánh giá tác động vĩ mô (sau chuẩn hóa của Python):\n```json\n"
+                + json.dumps(o["macro"].get("danh_gia_tac_dong"), ensure_ascii=False, indent=1) + "\n```")
             dh = qd.get("trung_dai_han") or {}
             say(f"Code: TP {ta.get('tp')} · kiểm tra {chk}\n\nNgắn hạn {qd['hanh_dong']} ({qd['ty_trong']}): "
                 + "; ".join(qd["ly_do"]) + f"\n\nTrung-dài hạn {dh.get('hanh_dong')}: " + "; ".join(dh.get("ly_do", [])))

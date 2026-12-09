@@ -145,6 +145,19 @@ _vt = [t for t in set(re.findall(r"(?<![\w/-])[A-ZĐ][A-Z0-9Đ\u00C0-\u1EF9]+(?:
 check("mọi từ viết tắt trên giao diện đều có trong từ điển diễn giải", not _vt, sorted(_vt))
 check("báo cáo kèm diễn giải từ viết tắt có mặt", {"LNST", "EBITDA", "P/E", "Signal"} <= {v["tu"] for v in r["viet_tat"]},
       [v["tu"] for v in r["viet_tat"]])
+# Telegram (Anh 09/12): chữ đầy đủ kèm viết tắt ở lần đầu, báo cáo dài nhiều viết tắt vẫn trong giới hạn từ
+_dai = "📊 <b>FPT</b>\n" + "\n".join(f"• LNST tăng YoY, P/E thấp, ROE cao, RSI 55, EBITDA tốt, CFO/LNST 1,1, TTM tăng, "
+                                     f"CAGR 3 năm 12%, dòng {i} " + "chữ " * 12 for i in range(14))
+_goc = agents.rules.sua_cio
+agents.rules.sua_cio = lambda t, *a, **k: t
+try:
+    _tg = bot.bao_cao("FPT", {"qd": {}, "cio": {"ok": True, "text": _dai}, "dh": DH_MAU})
+finally:
+    agents.rules.sua_cio = _goc
+_tg_txt = re.sub(r"<[^>]+>", "", _tg)
+check("Telegram ghi chữ đầy đủ kèm viết tắt lần đầu",
+      "Lợi nhuận sau thuế (LNST)" in _tg_txt and "(EBITDA)" in _tg_txt and _tg_txt.count("(LNST)") == 1, _tg_txt[:400])
+check("Telegram nhiều viết tắt vẫn trong giới hạn từ", len(_tg.split()) <= bot.MAX_WORDS, len(_tg.split()))
 check("dấu hiệu báo trước không gửi cho agent AI", not any("B7(a)" in b or "dau_hieu" in b or "2,94" in b for b in bodies))
 check("trừ 1 lượt", r["quota"]["new_left"] == 2, r["quota"])
 

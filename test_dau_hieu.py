@@ -443,8 +443,10 @@ def test_hien_thi_tom_tat_va_dong_telegram():
     assert "B7(a)" in ma_td and "B7(b)" in ma_td and "Signal / Watch" in ma_td
     assert tt["nhan"] == "thử nghiệm, chưa kiểm chứng" and "không tính vào điểm FA" in tt["khong_anh_huong"]
     d = HT.dong_telegram(tt)
-    assert d.startswith("🔎") and "B7" not in d and "khả năng trả lãi yếu (lợi nhuận trước lãi vay, thuế, khấu hao chỉ gấp 2,94 lần lãi vay)" in d
-    assert "EBITDA" not in d  # Telegram không để viết tắt chưa giải thích
+    assert d.startswith("🔎") and "B7" not in d and "khả năng trả lãi yếu (lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA) chỉ gấp 2,94 lần lãi vay)" in d
+    # Anh 09/12: Telegram ghi chữ đầy đủ kèm viết tắt; mo_rong không ghi lặp lần nữa
+    import viet_tat
+    assert viet_tat.mo_rong(d) == d
     assert "thử nghiệm, chưa kiểm chứng" in d and "Q3/2026" in d
 
 
@@ -531,6 +533,14 @@ def test_khong_de_ma_vci_tran_ra_giao_dien():
     assert not MA_VCI_TRAN.findall(txt), MA_VCI_TRAN.findall(txt)
     assert tt["ghi_chu"][0]["vi_sao"][0].startswith("Vay ngắn hạn")
     assert "A6" in [g["ma"] for g in tt["thuat_ngu"]]  # mã nhắc trong ghi chú nhóm cũng có thuật ngữ
+
+
+def test_telegram_ghi_chu_day_du_kem_viet_tat_lan_dau():
+    import viet_tat
+    t = viet_tat.mo_rong("<b>FPT</b> LNST tăng 12% YoY, CFO/LNST 0,8; P/E 8,5. LNST quý sau, EBITDA gấp 3 lần, giá trên HOSE")
+    assert t == ("<b>FPT</b> lợi nhuận sau thuế (LNST) tăng 12% so với cùng kỳ năm trước (YoY), dòng tiền kinh doanh chia "
+                 "lợi nhuận sau thuế (CFO/LNST) 0,8; giá chia lợi nhuận mỗi cổ phiếu (P/E) 8,5. LNST quý sau, "
+                 "lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA) gấp 3 lần, giá trên HOSE"), t
 
 
 def test_tu_viet_tat_trong_dau_hieu_deu_co_dien_giai():

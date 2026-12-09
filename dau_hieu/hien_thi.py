@@ -245,12 +245,12 @@ def tom_tat(kq: dict, cfg: dict, kiem_du_lieu: list | None = None) -> dict:
 def _cum_telegram(x: dict) -> str:
     if x["ma"] == "B7(a)":
         m = re.search(r"gấp (\d+(?:,\d+)?) lần lãi vay", " ".join(x["vi_sao"]))
-        return (f"khả năng trả lãi yếu (lợi nhuận trước lãi vay, thuế, khấu hao chỉ gấp {m.group(1)} lần lãi vay)"
+        return (f"khả năng trả lãi yếu (lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA) chỉ gấp {m.group(1)} lần lãi vay)"
                 if m else "khả năng trả lãi yếu")
     if x["ma"] == "B7(b)":
         m = re.search(r"gấp (\d+(?:,\d+)?) lần EBITDA", " ".join(x["vi_sao"]))
-        return (f"nợ vay ròng cao (gấp {m.group(1)} lần lợi nhuận trước lãi vay, thuế, khấu hao)"
-                if m else "nợ vay ròng cao so với lợi nhuận trước lãi vay, thuế, khấu hao")
+        return (f"nợ vay ròng cao (gấp {m.group(1)} lần lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA))"
+                if m else "nợ vay ròng cao so với lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA)")
     return TEN_NGAN.get(x["ma"], x["ten"].lower())
 
 
@@ -264,5 +264,5 @@ def dong_telegram(tt: dict | None, toi_da: int = 3) -> str | None:
     cum = list(dict.fromkeys(_cum_telegram(x) for x in hien))
     them = len(cum) - toi_da
     txt = "; ".join(cum[:toi_da]) + (f"; thêm {them} dấu hiệu trên webapp" if them > 0 else "")
-    return ("🔎 <i>Dấu hiệu BCTC " + html.escape(_ky_viet(tt.get("ky")), quote=False) + f" ({NHAN}, không tính vào điểm): "
+    return ("🔎 <i>Dấu hiệu báo cáo tài chính " + html.escape(_ky_viet(tt.get("ky")), quote=False) + f" ({NHAN}, không tính vào điểm): "
             + html.escape(txt, quote=False) + ".</i>")

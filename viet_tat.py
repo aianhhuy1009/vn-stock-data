@@ -57,7 +57,7 @@ VIET_TAT = [
     ("P10", "Phân vị 10%", "chỉ 10% số quan sát trước đây thấp hơn mức này."),
     ("Signal", "Tín hiệu", "đạt điều kiện, bất thường so với lịch sử riêng và đủ lớn: đáng lưu ý."),
     ("Watch", "Theo dõi", "đạt điều kiện nhưng còn thiếu căn cứ hoặc quy mô nhỏ: chỉ theo dõi."),
-    ("RSI", "Chỉ số sức mạnh tương đối (RSI14)", "trên 70 là mua nhiều (quá mua), dưới 30 là bán nhiều (quá bán)."),
+    ("RSI", "Chỉ số sức mạnh tương đối", "trên 70 là mua nhiều (quá mua), dưới 30 là bán nhiều (quá bán)."),
     ("EMA9", "Đường trung bình giá 9 phiên (lũy thừa)", "xu hướng ngắn hạn."),
     ("WMA45", "Đường trung bình giá 45 phiên (có trọng số)", "xu hướng trung hạn."),
     ("MA20", "Trung bình 20 phiên", ""),
@@ -109,3 +109,40 @@ def tim(text: str) -> list[dict]:
 
 def co(k: str) -> bool:
     return k in _TU
+
+
+# Telegram (Anh 09/12): ghi chữ đầy đủ kèm viết tắt ở lần xuất hiện đầu, ví dụ
+# "lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA)". Bỏ qua tên riêng, đơn vị tiền, từ nội bộ.
+KHONG_MO_RONG_TELEGRAM = {"HOSE", "HNX", "UPCOM", "VN-Index", "VCI", "USD", "JPY", "EUR", "CNY", "VN", "VD", "AI", "API",
+                          "CIO", "Signal", "Watch", "capex", "MA20", "TB20", "KL", "TB"}
+GIU_HOA = {"NHNN", "GDP", "CPI", "FDI", "EU", "ĐHĐCĐ"}  # tên riêng: giữ chữ hoa đầu
+
+
+def _ten_trong_cau(k: str) -> str:
+    ten = _TU[k][0]
+    return ten if k in GIU_HOA else ten[:1].lower() + ten[1:]
+
+
+def mo_rong(text: str, bo_qua: set | None = None) -> str:
+    """Lần đầu mỗi ký hiệu xuất hiện: 'tên đầy đủ (KÝ HIỆU)'. Không đụng thẻ HTML; không lặp khi tên đã đứng ngay trước."""
+    bo_qua = KHONG_MO_RONG_TELEGRAM | (bo_qua or set())
+    phan = re.split(r"(<[^>]+>)", str(text))
+    dau = {}  # ký hiệu -> (đoạn, vị trí) lần đầu
+    for i, p in enumerate(phan):
+        if i % 2:
+            continue
+        for k, m in _MAU:
+            if k not in bo_qua and k not in dau:
+                mm = m.search(p)
+                if mm:
+                    dau[k] = (i, mm.start(), mm.end())
+    for k, (i, a, b) in sorted(dau.items(), key=lambda x: (x[1][0], -x[1][1])):  # cuối đoạn trước, giữ vị trí
+        p = phan[i]
+        ten = _ten_trong_cau(k)
+        if p[:a].rstrip(" (").lower().endswith(ten.lower()):
+            continue
+        truoc = re.sub(r"<[^>]+>", "", "".join(phan[:i])) + p[:a]
+        if re.search(r"(?:^|[\n.!?:•])[^\w(]*$", truoc):  # đầu câu, đầu dòng: viết hoa
+            ten = ten[:1].upper() + ten[1:]
+        phan[i] = p[:a] + f"{ten} ({k})" + p[b:]
+    return "".join(phan)

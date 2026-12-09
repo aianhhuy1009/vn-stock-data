@@ -149,8 +149,8 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
     if pv:
         out.append("🏗 <i>" + html.escape(pv[0], quote=False) + "</i>")
     if any(g.startswith("Công ty chứng khoán") for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or [])):
-        out.append("🏗 <i>Công ty chứng khoán: điểm FA tạm (chấm 3/5 nhóm, bỏ biên gộp và dòng tiền vì không hợp ngành); "
-                   "bộ chấm riêng đang kiểm định</i>")
+        out.append("🏗 <i>Công ty chứng khoán: điểm FA tạm (chấm 2/5 nhóm, không chấm biên gộp, dòng tiền, nợ vay/vốn chủ "
+                   "vì chưa hợp ngành); bộ chấm riêng đang kiểm định, chưa dùng để phát tín hiệu TÍCH LŨY</i>")
     moc = (kq or {}).get("moc_du_lieu") or {}
     if moc:
         phan = []
@@ -553,6 +553,11 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
         act = TICH_LUY
         ly_do.append(f"FA {diem:g}, chất lượng lợi nhuận {cl}, định giá {dg}"
                      + (", ngành Thuận lợi" if vm == "Thuận lợi" and tin_cay != "Thấp" else ""))
+    # Bản vá chuyển tiếp CTCK (Anh chốt 09/12): chính sách tạm, KHÔNG phải hệ quả của thang điểm hay kết luận về DN
+    if fa_c.get("diem_tam") and act == TICH_LUY:
+        act = THEO_DOI
+        ly_do.append("bộ chấm công ty chứng khoán đang kiểm định, chưa dùng để phát tín hiệu TÍCH LŨY "
+                     "(chính sách tạm thời, không phải kết luận doanh nghiệp không đáng đầu tư)")
     # Ghi chú tách khỏi lý do: không phải nguyên nhân của nhãn
     rs = [x for x in thoat if x.get("loai") == "ra_soat" and x["da_xay_ra"]]
     if rs:

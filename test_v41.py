@@ -792,7 +792,7 @@ check("CTCK: N/A theo ngành không bị coi là thiếu dữ liệu",
       fck["du_du_lieu"] and not ({"bien_gop", "dong_tien"} & set(fck["nhom_thieu"])), fck)
 check("CTCK: ghi N/A rõ lý do và phiên bản",
       fck["phien_ban_fa"].startswith("ctck-chuyen-tiep") and fck["diem_tam"]
-      and all("không phù hợp đặc thù ngành" in v["trang_thai"] for v in fck["na_nganh"].values())
+      and all(v["trang_thai"].startswith("N/A") for v in fck["na_nganh"].values())
       and any("không phù hợp đặc thù ngành" in k for k in fck["khong_cham"]), fck)
 check("CTCK: CFO vẫn hiển thị để phân tích, không chấm",
       any(x.startswith("CFO 4 quý") and "không chấm" in x for x in fck["tham_khao"]),
@@ -800,6 +800,16 @@ check("CTCK: CFO vẫn hiển thị để phân tích, không chấm",
 check("CTCK: ghi chú bộ chấm riêng đang kiểm định, báo cáo có dòng 🏗",
       "đang kiểm định" in fck["pham_vi_chua_gom"]
       and any(x.startswith("🏗") and "chứng khoán" in x for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}})))
+check("CTCK: ngưỡng nợ vay/vốn chủ 1,5 thành N/A, không trừ, vẫn hiện tỷ lệ",
+      "don_bay" not in fck["diem_nhom"] and "don_bay" in fck["na_nganh"]
+      and "chưa được chuẩn hóa" in fck["na_nganh"]["don_bay"]["trang_thai"]
+      and any(x.startswith("Nợ vay/vốn chủ") and "không chấm" in x for x in fck["tham_khao"]), fck)
+check("CTCK: nhóm cốt lõi còn tăng trưởng và hiệu quả", cham_fa.NHOM_COT_LOI["ctck"] == ("tang_truong", "hieu_qua"))
+_tl = rules.trung_dai_han({**_fc(7), "diem_tam": True}, "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK: FA 7 nhưng bộ chấm đang kiểm định -> THEO DÕI, ghi rõ là chính sách tạm",
+      _tl["hanh_dong"] == "THEO DÕI" and any("chưa dùng để phát tín hiệu TÍCH LŨY" in x for x in _tl["ly_do"]), _tl)
+check("Không phải CTCK: FA 7 vẫn TÍCH LŨY như cũ",
+      rules.trung_dai_han(_fc(7), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "TÍCH LŨY")
 check("Doanh nghiệp thường không bị ảnh hưởng", "phien_ban_fa" not in fcx and "bien_gop" in cham_fa.NHOM_COT_LOI["khac"], fcx)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

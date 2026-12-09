@@ -148,6 +148,9 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
     pv = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith("Phân tích BĐS")]
     if pv:
         out.append("🏗 <i>" + html.escape(pv[0], quote=False) + "</i>")
+    if any(g.startswith("Công ty chứng khoán") for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or [])):
+        out.append("🏗 <i>Công ty chứng khoán: điểm FA tạm (chấm 3/5 nhóm, bỏ biên gộp và dòng tiền vì không hợp ngành); "
+                   "bộ chấm riêng đang kiểm định</i>")
     moc = (kq or {}).get("moc_du_lieu") or {}
     if moc:
         phan = []

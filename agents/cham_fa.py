@@ -14,7 +14,21 @@ Cờ đỏ nặng: điểm tối đa 6. Ngưỡng chép từ prompt v4 anh đã 
 """
 from __future__ import annotations
 
+import os
+
 DIEM_GOC = 5.0
+# Bản vá chuyển tiếp cho công ty chứng khoán (Anh duyệt lộ trình 09/12/2026): biên gộp và CFO/LNST không phù hợp
+# đặc thù ngành nên N/A (không cộng, không trừ, KHÔNG phân bổ lại trọng số). Tắt bằng FA_CTCK_CHUYEN_TIEP=0 để quay
+# lại cách chấm cũ. Bộ chấm riêng (v2.x) đang kiểm định, chưa đưa vào đây.
+PHIEN_BAN_CTCK = "ctck-chuyen-tiep-1 (2026-12-09)"
+NA_CTCK = "N/A: không phù hợp đặc thù ngành"
+GHI_CHU_CTCK = ("Công ty chứng khoán: biên gộp và dòng tiền kinh doanh không phù hợp đặc thù ngành nên không chấm "
+                "(không cộng, không trừ, không dồn điểm sang nhóm khác). Điểm tạm trên {n}/5 nhóm, chưa phải điểm FA "
+                "chuẩn hóa; bộ chấm riêng cho công ty chứng khoán đang kiểm định")
+
+
+def ctck_chuyen_tiep() -> bool:
+    return os.environ.get("FA_CTCK_CHUYEN_TIEP", "1") != "0"
 TRAN_CO_DO = 6.0
 RE_PCT = -15.0    # thấp hơn TB 5 năm ít nhất 15% (và LNST TTM còn tăng) = Rẻ
 DAT_PCT = 20.0    # cao hơn TB 5 năm trên 20% mà LNST không tăng tương ứng = Đắt
@@ -46,7 +60,9 @@ SAT_NGUONG = {"%": 1.5, "x": 0.1}   # cách ngưỡng trong khoảng này: ghi "
 # 3 nhóm thiếu tối đa 1, 2 nhóm (BĐS, Xây dựng) không được thiếu nhóm nào.
 NHOM_COT_LOI = {"bank": ("tang_truong", "chat_luong_tai_san", "hieu_qua"),
                 "bds": ("tang_truong", "don_bay"),
-                "khac": ("tang_truong", "bien_gop", "hieu_qua", "dong_tien", "don_bay")}
+                "khac": ("tang_truong", "bien_gop", "hieu_qua", "dong_tien", "don_bay"),
+                # Công ty chứng khoán khi bật bản vá: bỏ 2 nhóm N/A theo ngành (không phải thiếu dữ liệu)
+                "ctck": ("tang_truong", "hieu_qua", "don_bay")}
 
 
 def can_co(n: int) -> int:
@@ -62,6 +78,7 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     v = d.get("valuation") or {}
     nhom = nhom_nganh(d)
     bank = nhom == "Ngân hàng"
+    ctck = nhom == "Chứng khoán" and ctck_chuyen_tiep()
     tc: list[dict] = []
     khong: list[str] = []
     co_dl: set[str] = set()     # nhóm có dữ liệu (đã xét, kể cả khi không cộng trừ)
@@ -213,13 +230,28 @@ def cham(d: dict, kq: dict | None = None) -> dict:
     for t in tc:
         rong[t["nhom"]] = rong.get(t["nhom"], 0) + t["diem"]
     rong = {k: max(-1, min(1, x)) for k, x in rong.items()}
+    na_nganh: dict[str, dict] = {}
+    if ctck:
+        # Vẫn tính để đối chiếu với cách cũ (diem_bctc_cu), nhưng không đưa vào điểm
+        for nh, ten in (("bien_gop", "biên gộp"), ("dong_tien", "dòng tiền kinh doanh (CFO/LNST)")):
+            na_nganh[nh] = {"ten": ten, "trang_thai": NA_CTCK, "diem_neu_cham_cach_cu": rong.pop(nh, None),
+                            "so_lieu": [t["so_lieu"] for t in tc if t["nhom"] == nh]}
+        tc = [t for t in tc if t["nhom"] not in na_nganh]
+        co_dl -= set(na_nganh)
+        khong = [x for x in khong if x != "dòng tiền"] + [f"{v['ten']} ({NA_CTCK})" for v in na_nganh.values()]
+        sat = [x for x in sat if not x["chi_tieu"].startswith(("Biên gộp", "CFO"))]
+    diem_cu = DIEM_GOC + sum(rong.values()) + sum(v["diem_neu_cham_cach_cu"] or 0 for v in na_nganh.values())
     diem = DIEM_GOC + sum(rong.values())
     diem = max(1.0, min(10.0, diem))
+    diem_cu = max(1.0, min(10.0, diem_cu))
     if nang:
         diem = min(diem, TRAN_CO_DO)
+        diem_cu = min(diem_cu, TRAN_CO_DO)
     diem = int(diem) if float(diem).is_integer() else diem  # in "6/10" thay vì "6.0/10"
+    diem_cu = int(diem_cu) if float(diem_cu).is_integer() else diem_cu
 
-    loai_nganh = "bank" if bank else "bds" if nhom in ("Bất động sản", "Xây dựng") else "khac"
+    loai_nganh = ("bank" if bank else "bds" if nhom in ("Bất động sản", "Xây dựng")
+                  else "ctck" if ctck else "khac")
     cot_loi = NHOM_COT_LOI[loai_nganh]
     thieu_nhom = [x for x in cot_loi if x not in co_dl]
     du = len(cot_loi) - len(thieu_nhom) >= can_co(len(cot_loi))
@@ -233,9 +265,18 @@ def cham(d: dict, kq: dict | None = None) -> dict:
                 tham_khao.append(f"{ten_tk} {x:g}%")
     pham_vi = ("Phân tích BĐS/Xây dựng chưa gồm tồn kho, chi phí dở dang, người mua trả tiền trước, "
                "nợ vay đến hạn: chưa phải đánh giá FA đầy đủ") if nhom in ("Bất động sản", "Xây dựng") else None
-    return {"nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "tham_khao": tham_khao, "pham_vi_chua_gom": pham_vi, "diem_nhom": rong, "khong_cham": khong,
+    if ctck:
+        pham_vi = GHI_CHU_CTCK.format(n=len(NHOM_COT_LOI["ctck"]))
+        # CFO bỏ khỏi điểm nhưng vẫn hiển thị để phân tích khi có số
+        cfo, cr = _n(cs.get("cfo_ttm")), _n(cs.get("cfo_to_npat"))
+        if cfo is not None:
+            tham_khao.append(f"CFO 4 quý {cfo:,.0f} tỷ" + (f" (CFO/LNST {cr:.2f})" if cr is not None else "")
+                             + ", chỉ để phân tích, không chấm điểm")
+    ctck_out = ({"phien_ban_fa": PHIEN_BAN_CTCK, "diem_tam": True, "so_nhom_cham": len(NHOM_COT_LOI["ctck"]),
+                 "diem_bctc_cu": diem_cu, "na_nganh": na_nganh} if ctck else {})
+    return {**ctck_out, "nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "tham_khao": tham_khao, "pham_vi_chua_gom": pham_vi, "diem_nhom": rong, "khong_cham": khong,
             "du_du_lieu": du, "nhom_thieu": thieu_nhom, "sat_nguong": sat,
-            "chat_luong_loi_nhuan": chat_luong(cs, bt, bank, kc, r),
+            "chat_luong_loi_nhuan": "Chưa đủ dữ liệu" if ctck else chat_luong(cs, bt, bank, kc, r),
             **dinh_gia(d, kq, npat_g),
             "co_do_nang": bool(nang), "co_do_nang_ly_do": nang,
             "npat_ttm_yoy_pct": npat_g,

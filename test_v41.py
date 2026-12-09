@@ -770,5 +770,36 @@ check("09/12 (VCB): '(NIM)' đứng sau phần diễn giải -> không lồng ng
       and "(ngân hàng) (NIM)" not in _v2, _v2)
 _v3 = _vt.mo_rong("NIM 3,1%")
 check("09/12: NIM đứng một mình vẫn được ghi chữ đầy đủ", "(NIM)" in _v3, _v3)
+# ================================================================ bản vá chuyển tiếp công ty chứng khoán (09/12)
+print("--- test bản vá chuyển tiếp CTCK")
+Dck = contract(H); Dck["symbol"] = "CKX"; Dck["icb"] = {"level1": "Tài chính", "level2": "Dịch vụ tài chính"}
+kqck = kiem_soat.kiem_tra(Dck, "2026-12-08")
+os.environ["FA_CTCK_CHUYEN_TIEP"] = "0"
+fck_cu = cham_fa.cham(Dck, kqck)
+os.environ.pop("FA_CTCK_CHUYEN_TIEP")
+fck = cham_fa.cham(Dck, kqck)
+check("CTCK: tắt bản vá -> chấm như cũ (đường cũ giữ nguyên để đối chiếu)",
+      "phien_ban_fa" not in fck_cu and any(t["nhom"] in ("bien_gop", "dong_tien") for t in fck_cu["tieu_chi"])
+      or ("bien_gop" in fck_cu["diem_nhom"] or "dong_tien" in fck_cu["diem_nhom"]), fck_cu)
+check("CTCK: biên gộp và CFO không cộng trừ, không nằm trong điểm",
+      not any(t["nhom"] in ("bien_gop", "dong_tien") for t in fck["tieu_chi"])
+      and "bien_gop" not in fck["diem_nhom"] and "dong_tien" not in fck["diem_nhom"], fck)
+check("CTCK: điểm = 5 + các nhóm còn lại, không phân bổ lại trọng số",
+      fck["diem_bctc"] == max(1, 5 + sum(fck["diem_nhom"].values())) or fck["co_do_nang"], fck)
+check("CTCK: điểm cũ lưu lại để đối chiếu và bằng điểm khi tắt bản vá",
+      fck["diem_bctc_cu"] == fck_cu["diem_bctc"], (fck["diem_bctc_cu"], fck_cu["diem_bctc"]))
+check("CTCK: N/A theo ngành không bị coi là thiếu dữ liệu",
+      fck["du_du_lieu"] and not ({"bien_gop", "dong_tien"} & set(fck["nhom_thieu"])), fck)
+check("CTCK: ghi N/A rõ lý do và phiên bản",
+      fck["phien_ban_fa"].startswith("ctck-chuyen-tiep") and fck["diem_tam"]
+      and all("không phù hợp đặc thù ngành" in v["trang_thai"] for v in fck["na_nganh"].values())
+      and any("không phù hợp đặc thù ngành" in k for k in fck["khong_cham"]), fck)
+check("CTCK: CFO vẫn hiển thị để phân tích, không chấm",
+      any(x.startswith("CFO 4 quý") and "không chấm" in x for x in fck["tham_khao"]),
+      fck["tham_khao"])
+check("CTCK: ghi chú bộ chấm riêng đang kiểm định, báo cáo có dòng 🏗",
+      "đang kiểm định" in fck["pham_vi_chua_gom"]
+      and any(x.startswith("🏗") and "chứng khoán" in x for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}})))
+check("Doanh nghiệp thường không bị ảnh hưởng", "phien_ban_fa" not in fcx and "bien_gop" in cham_fa.NHOM_COT_LOI["khac"], fcx)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

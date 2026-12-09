@@ -146,8 +146,11 @@ kw = {next((k for k, v in bot.PROMPTS.items() if v == x.get("system")), "?"): x 
 check("Claude: Haiku cho 3 agent, Sonnet cho CIO",
       [kw[k]["model"] for k in ("fa", "macro", "ta", "cio")] == ["claude-haiku-5-5"] * 3 + ["claude-sonnet-5-5"])
 check("Claude: chỉ Vĩ mô có web search", [k for k in kw if kw[k].get("tools")] == ["macro"]
-      and kw["macro"]["tools"][0]["type"] == "web_search_20260318"
+      and kw["macro"]["tools"][0]["type"] == "web_search_20250305"
       and "user_location" not in kw["macro"]["tools"][0])
+check("Claude: Vĩ mô chỉ tìm ở trang tin tài chính VN và trang chính thức, tối đa 2 lượt",
+      "cafef.vn" in kw["macro"]["tools"][0].get("allowed_domains", []) and "sbv.gov.vn" in kw["macro"]["tools"][0]["allowed_domains"]
+      and "blocked_domains" not in kw["macro"]["tools"][0] and kw["macro"]["tools"][0]["max_uses"] == 2, kw["macro"]["tools"][0])
 check("Claude: effort low, không gửi temperature", all(x["output_config"] == {"effort": "low"} and "temperature" not in x
                                                        for x in kw.values()), {k: x.get("output_config") for k, x in kw.items()})
 CL["mode"], CL["kw"] = "search400", []; calls.clear()

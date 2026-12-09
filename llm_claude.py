@@ -8,6 +8,7 @@ Cấu hình mỗi agent đọc từ agents/<ten>/config.json (khóa claude_*), b
   CLAUDE_MODEL_FA / _MACRO / _TA / _CIO  model (mặc định Haiku 5.5, CIO Sonnet 5.5)
   CLAUDE_EFFORT                          low | medium | high (mặc định low: nhanh, ít token)
   CLAUDE_SEARCH_MAX_USES                 số lượt web search tối đa của agent Vĩ mô (mặc định 2, $0.01/lượt)
+  CLAUDE_SEARCH_TOOL                     loại công cụ tìm kiếm (mặc định web_search_20250305, bản cơ bản)
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ DEFAULT_MODEL = {"fa": "claude-haiku-5-5", "macro": "claude-haiku-5-5",
                  "ta": "claude-haiku-5-5", "cio": "claude-sonnet-5-5", "giai_thich": "claude-sonnet-5-5"}
 EFFORT = os.getenv("CLAUDE_EFFORT", "").strip()
 SEARCH_MAX_USES = int(os.getenv("CLAUDE_SEARCH_MAX_USES", "2"))
+SEARCH_TOOL = os.getenv("CLAUDE_SEARCH_TOOL", "web_search_20250305").strip()
 # Sonnet 5.5 hỗ trợ fallback phía máy chủ khi bộ lọc an toàn từ chối (refusal)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
@@ -96,6 +98,28 @@ def _usd(model: str, r) -> float:
     return cost_usd(getattr(r, "model", None) or model, r.usage, searches)
 
 
+def _chi_tiet(r) -> str:
+    """Phần log thêm để biết token đi đâu: cache, công cụ máy chủ, các khối nội dung (09/12)."""
+    u, out = r.usage, []
+    for k in ("cache_read_input_tokens", "cache_creation_input_tokens"):
+        v = getattr(u, k, None)
+        if v:
+            out.append(f"{k.split('_')[0]}_{k.split('_')[1]}={v}")
+    st = getattr(u, "server_tool_use", None)
+    if st is not None:
+        d = st.model_dump(exclude_none=True) if hasattr(st, "model_dump") else dict(vars(st))
+        d = {k: v for k, v in d.items() if v}
+        if d:
+            out.append("tool=" + ",".join(f"{k}:{v}" for k, v in d.items()))
+    loai: dict = {}
+    for b in getattr(r, "content", None) or []:
+        t = getattr(b, "type", "?")
+        loai[t] = loai.get(t, 0) + 1
+    if set(loai) - {"text"}:
+        out.append("blocks=" + ",".join(f"{k}:{v}" for k, v in loai.items()))
+    return (" " + " ".join(out)) if out else ""
+
+
 def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, want_json: bool,
          timeout: float, parse_json) -> dict:
     t0 = time.time()
@@ -112,8 +136,14 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
         "output_config": {"effort": effort},
     }
     if search:
-        kw["tools"] = [{"type": "web_search_20260318", "name": "web_search",
-                        "max_uses": int(cfg.get("claude_search_max_uses") or SEARCH_MAX_USES)}]
+        # 09/12 (Anh duyệt cắt đầu vào Vĩ mô): bản tìm kiếm cơ bản 20250305 không kèm lớp chạy code lọc kết quả
+        # (bản 20260318 kéo đầu vào lên 26-62 nghìn token kể cả khi không tìm). Chỉ tìm ở trang tin tài chính VN
+        # và trang chính thức, để kết quả gắn với mã đang phân tích.
+        tool = {"type": cfg.get("claude_search_tool") or SEARCH_TOOL, "name": "web_search",
+                "max_uses": int(cfg.get("claude_search_max_uses") or SEARCH_MAX_USES)}
+        if cfg.get("claude_search_domains"):
+            tool["allowed_domains"] = list(cfg["claude_search_domains"])
+        kw["tools"] = [tool]
         # Không đặt user_location: web search của Claude không nhận country VN (HTTP 400).
         # Tin tiếng Việt vẫn tìm được nhờ prompt và tên mã trong câu truy vấn.
     use_fallbacks = model in FALLBACK_MODELS
@@ -160,7 +190,7 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
     searches = getattr(getattr(r.usage, "server_tool_use", None), "web_search_requests", 0) or 0
     u = r.usage
     print(f"Bot: claude {agent} {getattr(r, 'model', model)} in={u.input_tokens} out={u.output_tokens} "
-          f"search={searches} stop={r.stop_reason} {ms}ms usd={base['usd']:.5f}", flush=True)
+          f"search={searches} stop={r.stop_reason} {ms}ms usd={base['usd']:.5f}{_chi_tiet(r)}", flush=True)
     if not want_json:
         return {**base, "ok": bool(text.strip()), "text": text, "error": "trả rỗng", "ms": ms,
                 "tim_kiem": searches > 0}
@@ -178,7 +208,7 @@ def ping(model: str, search: bool = False) -> str:
                 "messages": [{"role": "user", "content": "Trả lời đúng 1 chữ: OK"}]}
     tag = model + (" + web search" if search else "")
     if search:
-        kw["tools"] = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 1}]
+        kw["tools"] = [{"type": SEARCH_TOOL, "name": "web_search", "max_uses": 1}]
         kw["messages"] = [{"role": "user", "content": "Tìm 1 tin về chỉ số VN-Index hôm nay, trả lời 1 câu."}]
     try:
         r = client().with_options(timeout=25).messages.create(**kw)

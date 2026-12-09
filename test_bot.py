@@ -153,6 +153,10 @@ check("Claude: Vĩ mô chỉ tìm ở trang tin tài chính VN và trang chính 
       and "blocked_domains" not in kw["macro"]["tools"][0] and kw["macro"]["tools"][0]["max_uses"] == 2, kw["macro"]["tools"][0])
 check("Claude: effort low, không gửi temperature", all(x["output_config"] == {"effort": "low"} and "temperature" not in x
                                                        for x in kw.values()), {k: x.get("output_config") for k, x in kw.items()})
+CL["kw"] = []; os.environ["CLAUDE_SEARCH_TOOL"] = "web_search_20260318"; run("FPT"); os.environ.pop("CLAUDE_SEARCH_TOOL")
+_m = [x for x in CL["kw"] if x.get("tools")]
+check("Claude: biến CLAUDE_SEARCH_TOOL trên Render thắng config (đổi lại nhanh không cần sửa code)",
+      _m and _m[0]["tools"][0]["type"] == "web_search_20260318", [x.get("tools") for x in CL["kw"]])
 CL["mode"], CL["kw"] = "search400", []; calls.clear()
 r = run("FPT")
 check("Claude web search 400 -> Vĩ mô chạy lại không tìm kiếm", r and "Thiếu" not in r

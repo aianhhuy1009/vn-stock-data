@@ -26,7 +26,7 @@ DEFAULT_MODEL = {"fa": "claude-haiku-5-5", "macro": "claude-haiku-5-5",
                  "ta": "claude-haiku-5-5", "cio": "claude-sonnet-5-5", "giai_thich": "claude-sonnet-5-5"}
 EFFORT = os.getenv("CLAUDE_EFFORT", "").strip()
 SEARCH_MAX_USES = int(os.getenv("CLAUDE_SEARCH_MAX_USES", "2"))
-SEARCH_TOOL = os.getenv("CLAUDE_SEARCH_TOOL", "web_search_20250305").strip()
+SEARCH_TOOL = "web_search_20250305"  # biến môi trường CLAUDE_SEARCH_TOOL (đọc lúc gọi) thắng config
 # Sonnet 5.5 hỗ trợ fallback phía máy chủ khi bộ lọc an toàn từ chối (refusal)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
@@ -139,7 +139,7 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
         # 09/12 (Anh duyệt cắt đầu vào Vĩ mô): bản tìm kiếm cơ bản 20250305 không kèm lớp chạy code lọc kết quả
         # (bản 20260318 kéo đầu vào lên 26-62 nghìn token kể cả khi không tìm). Chỉ tìm ở trang tin tài chính VN
         # và trang chính thức, để kết quả gắn với mã đang phân tích.
-        tool = {"type": cfg.get("claude_search_tool") or SEARCH_TOOL, "name": "web_search",
+        tool = {"type": os.getenv("CLAUDE_SEARCH_TOOL", "").strip() or cfg.get("claude_search_tool") or SEARCH_TOOL, "name": "web_search",
                 "max_uses": int(cfg.get("claude_search_max_uses") or SEARCH_MAX_USES)}
         if cfg.get("claude_search_domains"):
             tool["allowed_domains"] = list(cfg["claude_search_domains"])
@@ -208,7 +208,7 @@ def ping(model: str, search: bool = False) -> str:
                 "messages": [{"role": "user", "content": "Trả lời đúng 1 chữ: OK"}]}
     tag = model + (" + web search" if search else "")
     if search:
-        kw["tools"] = [{"type": SEARCH_TOOL, "name": "web_search", "max_uses": 1}]
+        kw["tools"] = [{"type": os.getenv("CLAUDE_SEARCH_TOOL", "").strip() or SEARCH_TOOL, "name": "web_search", "max_uses": 1}]
         kw["messages"] = [{"role": "user", "content": "Tìm 1 tin về chỉ số VN-Index hôm nay, trả lời 1 câu."}]
     try:
         r = client().with_options(timeout=25).messages.create(**kw)

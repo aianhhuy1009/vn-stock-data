@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 import agents
 import llm_claude
 import store
+from dau_hieu import hien_thi as dau_hieu_hien_thi
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -399,6 +400,9 @@ def bao_cao(sym: str, p: dict) -> str:
     """Văn bản HTML cuối: CIO (hoặc bản dự phòng) + các dòng cố định do code thêm, tổng tối đa MAX_WORDS."""
     qd, cio = p["qd"], p["cio"]
     cuoi = agents.rules.dong_cuoi(qd, p.get("kq"))
+    dh = dau_hieu_hien_thi.dong_telegram(p.get("dh"))  # thử nghiệm, chỉ hiển thị; trước lời miễn trừ
+    if dh:
+        cuoi.insert(max(len(cuoi) - 1, 0), dh)
     con = MAX_WORDS - sum(len(x.split()) for x in cuoi)
     if cio["ok"]:
         lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa"), p.get("ta"), p.get("chk"), p.get("macro")).splitlines()
@@ -452,7 +456,7 @@ def run_pipeline(sym: str, d: dict) -> dict:
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     usd += cio.get("usd", 0.0)
     return {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
-            "usd": round(usd, 6), "inputs": inputs, "kq": kq}
+            "usd": round(usd, 6), "inputs": inputs, "kq": kq, "dh": d.get("dau_hieu_bao_truoc")}
 
 
 def analyze_symbol(sym: str, data_fn) -> str:

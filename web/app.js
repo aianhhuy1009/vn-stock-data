@@ -115,6 +115,25 @@
   const explain = (r, k, title = "Giải thích cho người mới") => (r.explain && r.explain[k] ? `<div class="explain"><div class="h">${title}</div><p>${esc(r.explain[k])}</p></div>` : "");
   const missing = (part) => `<p class="muted">Chưa có dữ liệu phần này (${esc(part)}).</p>`;
 
+  // Dấu hiệu báo trước từ BCTC (thử nghiệm, chưa kiểm chứng): Python tính, chỉ hiển thị, không vào điểm
+  const TT_ICON = { Signal: "🔴", Watch: "🟡" };
+  function dhBlock(r) {
+    const d = r.dau_hieu;
+    if (!d) return `<h3>🔎 Dấu hiệu báo trước từ BCTC</h3><p class="muted small">Chưa tính được cho báo cáo này.</p>`;
+    const row = (x) => `<li><b>${TT_ICON[x.trang_thai] || ""} ${esc(x.ma)} · ${esc(x.ten)}</b> <span class="muted small">(${esc(x.trang_thai)}${x.muc ? ", mức " + esc(x.muc) : ""})</span>
+      ${(x.vi_sao || []).length ? `<ul>${x.vi_sao.map((v) => `<li class="small">${esc(v)}</li>`).join("")}</ul>` : ""}
+      ${x.pham_vi ? `<div class="muted small">Phạm vi: ${esc(x.pham_vi)}</div>` : ""}</li>`;
+    const bat = d.bat || [];
+    return `<h3>🔎 Dấu hiệu báo trước từ BCTC ${esc(d.ky || "")}</h3>
+      <p class="note">${esc(d.nhan)}. ${esc(d.khong_anh_huong || "")} Nhóm ${esc(d.ten_nhom || "")}: đã xét ${esc(d.so_dau_hieu_da_xet)} dấu hiệu${d.ghi_chu_nhom ? ". " + esc(d.ghi_chu_nhom) : ""}.</p>
+      ${bat.length ? `<ul class="dh">${bat.map(row).join("")}</ul>` : '<p class="muted">Không có dấu hiệu nào bật ở kỳ này.</p>'}
+      ${(d.theo_doi_rieng || []).length ? `<h4>Theo dõi riêng (không bật dấu hiệu)</h4><ul>${d.theo_doi_rieng.map((t) => `<li class="small">${esc(t)}</li>`).join("")}</ul>` : ""}
+      ${(d.ghi_chu || []).length ? `<h4>Ghi chú biến động lớn</h4><ul>${d.ghi_chu.map((g) => `<li class="small">${esc((g.vi_sao || []).join("; "))}</li>`).join("")}</ul>` : ""}
+      ${(d.du_lieu_lech || []).length ? `<p class="note">⚙️ Kiểm dữ liệu chưa khớp: ${esc(d.du_lieu_lech.join("; "))}</p>` : ""}
+      ${(d.thuat_ngu || []).length ? `<details><summary>Thuật ngữ: mỗi mã là gì, tính thế nào</summary><dl class="gloss">${d.thuat_ngu.map((g) => `<dt>${esc(g.ma)}</dt><dd>${esc(g.la_gi)}<br><span class="muted small">Cách tính: ${esc(g.cach_tinh)}</span></dd>`).join("")}</dl></details>` : ""}
+      <p class="muted small">Công thức ${esc(d.phien_ban_cong_thuc || "")} · cấu hình ${esc(d.phien_ban_cau_hinh || "")}</p>`;
+  }
+
   function render(r) {
     const p = r.price || {}; const rec = r.recommendation; const pl = r.plan;
     const ch = p.change_pct; const cls = ch > 0 ? "up" : ch < 0 ? "down" : "";
@@ -162,6 +181,7 @@
         const fa = r.fa || {};
         return `${explain(r, "co_ban")}<h2>Sức khỏe tài chính & định giá</h2>${lightsOf(r, "co_ban")}
           ${fa.loi && !fa.diem_bctc ? missing(fa.loi) : `${(fa.tieu_chi || []).length ? `<h3>Python chấm (${esc(fa.diem_bctc)}/10 · ${esc(fa.dinh_gia || "")} · lợi nhuận ${esc(fa.chat_luong_loi_nhuan || "")})</h3><ul>${fa.tieu_chi.map((t) => `<li>${t.diem > 0 ? "➕" : "➖"} ${esc(t.ten)}: ${esc(t.so_lieu)}</li>`).join("")}</ul>` : ""}${(fa.bat_thuong || []).length ? `<h3>Quý bất thường</h3>${list(fa.bat_thuong)}` : ""}<h3>Điểm mạnh</h3>${list(fa.diem_manh) || '<p class="muted">Không có</p>'}<h3>Cờ đỏ nặng</h3>${list(fa.co_do) || '<p class="muted">Không có</p>'}${(fa.tieu_chi_bi_tru || []).length ? `<h3>Điểm trừ</h3>${list(fa.tieu_chi_bi_tru)}` : ""}${(fa.luu_y_sat_nguong || []).length ? `<h3>Sát ngưỡng</h3>${list(fa.luu_y_sat_nguong)}` : ""}<p class="note">${esc(fa.tom_tat || "")}</p>`}
+          ${dhBlock(r)}
           <h3>Lợi nhuận sau thuế theo quý (tỷ đồng)</h3><div class="chart" id="ch-npat"></div>
           <h3>Doanh thu theo quý (tỷ đồng)</h3><div class="chart" id="ch-rev"></div>
           <details><summary>Xem bảng số liệu</summary><div class="tablewrap">${qTable(r.quarters)}</div></details>`;

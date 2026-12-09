@@ -1,6 +1,7 @@
 """Bài kiểm công thức dấu hiệu báo trước (thiết kế v9 mục 6A). Dữ liệu giả lập, số tính tay ghi trong từng bài.
 Chạy: python3 -m pytest -q test_dau_hieu.py  (hoặc python3 test_dau_hieu.py)"""
 import copy
+import os
 import sys
 
 sys.path.insert(0, ".")
@@ -414,6 +415,96 @@ def test_B7_vay_ngan_han_tang_manh_chi_canh_bao_ky_han():
     assert vn["dat_nguong"] and vn["tang_pct"] == 140.0 and vn["chia_von_chu_pct"] == 60.0
     assert any(c.startswith("Kỳ hạn và thanh khoản") for c in r["theo_doi_rieng"]["canh_bao"])
     assert not r["co_b"]["bat"] and r["trang_thai"] == "Không bật"
+
+
+# ---------------------------------------------------------------- hiển thị trên bot và webapp (09/12)
+from dau_hieu import hien_thi as HT  # noqa: E402
+from dau_hieu import truc_tiep as TT  # noqa: E402
+from dau_hieu.dau_hieu import chay  # noqa: E402
+
+
+def _nlg_gia():
+    bs = _b7(E_quy=163, lai_quy=55.5, vay_nh=1712, vay_dh=3340, tien=3836, dtnh=2295, cfo_quy=-269.75)
+    bs.doc["raw"]["PROFILE"] = {"icbCodeLv2": "8600"}
+    bs.profile = bs.doc["raw"]["PROFILE"]
+    return bs
+
+
+def test_hien_thi_tom_tat_va_dong_telegram():
+    bs = _nlg_gia()
+    tt = HT.tom_tat(chay(bs, "2026Q3", CFG, "san_xuat"), CFG)
+    b7 = [x for x in tt["bat"] if x["ma"].startswith("B7")]
+    assert [x["ma"] for x in b7] == ["B7(a)"] and b7[0]["muc"] == "Vừa"  # chỉ cờ a, cờ b không hiện
+    assert "2,94" in b7[0]["vi_sao"][0]  # số kiểu Việt
+    assert any("-1.079" not in t and "nợ vay" in t for t in tt["theo_doi_rieng"])  # CFO/nợ vay chỉ theo dõi riêng
+    ma_td = [g["ma"] for g in tt["thuat_ngu"]]
+    assert "B7(a)" in ma_td and "B7(b)" in ma_td and "Signal / Watch" in ma_td
+    assert tt["nhan"] == "thử nghiệm, chưa kiểm chứng" and "không tính vào điểm FA" in tt["khong_anh_huong"]
+    d = HT.dong_telegram(tt)
+    assert d.startswith("🔎") and "B7" not in d and "khả năng trả lãi yếu (EBITDA chỉ gấp 2,94 lần lãi vay)" in d
+    assert "thử nghiệm, chưa kiểm chứng" in d and "Q3/2026" in d
+
+
+def test_dong_telegram_an_muc_nho_va_khong_co_gi():
+    tt = {"ky": "2026Q3", "bat": [{"ma": "A4", "ten": "x", "trang_thai": "Watch", "muc": "Nhỏ", "vi_sao": []}]}
+    assert HT.dong_telegram(tt) is None and HT.dong_telegram(None) is None
+    tt["bat"] = [{"ma": m, "ten": m, "trang_thai": "Watch", "muc": "Vừa", "vi_sao": []} for m in ("A4", "B2", "B3a", "B5")]
+    d = HT.dong_telegram(tt)
+    assert "thêm 1 dấu hiệu trên webapp" in d and "B2" not in d and "phải thu tăng nhanh hơn doanh thu" in d
+
+
+def test_truc_tiep_lay_raw_cung_dinh_dang_anh_chup():
+    bs = _nlg_gia()
+    raw = bs.doc["raw"]
+    raw["METRICS"] = {}
+
+    def goi(url):
+        for s in ("BALANCE_SHEET", "INCOME_STATEMENT", "CASH_FLOW", "NOTE"):
+            if url.endswith("section=" + s):
+                return {"data": raw[s]}
+        return {"data": raw["METRICS"] if url.endswith("/metrics") else raw["PROFILE"]}
+    tt = TT.tinh("nlg", goi=goi)
+    assert tt["ky"] == "2026Q3" and tt["nhom_nganh"] == "bat_dong_san"
+    assert any(x["ma"] == "B7(a)" for x in tt["bat"])
+    # VCI không trả số quý: báo lỗi, không tính bừa
+    try:
+        TT.tinh("NLG", goi=lambda url: {"data": {"quarters": []}})
+        assert False, "phải báo lỗi"
+    except RuntimeError as e:
+        assert "không trả số quý" in str(e)
+
+
+def test_lay_du_lieu_gan_dau_hieu_va_loi_khong_lam_hong_bao_cao():
+    os.environ["CACHE_OFF"] = "1"
+    import pandas as pd
+    import api
+    import fetch_data as fd
+
+    class BE:  # giả nguồn VCI: rỗng mọi phần, chỉ để kiểm đường đi của dấu hiệu
+        mode = "vci"
+
+        def __init__(self):
+            pass
+        ohlcv = lambda self, a, b: pd.DataFrame()  # noqa: E731
+        income = balance = cashflow = ratio = profile = lambda self: pd.DataFrame()  # noqa: E731
+
+    goc = TT.tinh
+    try:
+        TT.tinh = lambda sym: {"ky": "2026Q3", "bat": []}
+        out = fd.get_snapshot("ABC", backend=BE())
+        assert out["dau_hieu"] == {"ky": "2026Q3", "bat": []} and "dau_hieu_loi" not in out
+        def hong(sym):
+            raise RuntimeError("VCI lỗi")
+        TT.tinh = hong
+        out = fd.get_snapshot("ABC", backend=BE())
+        assert out["dau_hieu"] is None and "VCI lỗi" in out["dau_hieu_loi"]
+        assert "dh" not in (out["meta"].get("errors") or {})  # không tính là lỗi nguồn dữ liệu
+        out["fin"] = {"quarters": [{"p": "2026Q3"}]}
+        out["dau_hieu"] = {"ky": "2026Q3"}
+        code, body = api.to_contract(out)
+        assert code == 200 and body["dau_hieu_bao_truoc"] == {"ky": "2026Q3"}
+    finally:
+        TT.tinh = goc
 
 
 # chạy thẳng: đặt cuối file để gom đủ mọi bài kiểm ở trên

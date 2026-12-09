@@ -43,6 +43,7 @@ CALL_TIMEOUT = float(os.getenv("CALL_TIMEOUT", "8"))  # giây cho mỗi lệnh g
 CACHE_DIR = os.getenv("CACHE_DIR", "/tmp/vn_cache")
 TTL_FUND = 6 * 3600   # BCTC/ratio/ngành: 6 giờ
 TTL_PRICE = 120       # giá: 2 phút
+DAU_HIEU_BAT = os.getenv("DAU_HIEU_BAO_TRUOC", "1") != "0"  # tắt nhanh bằng biến môi trường nếu cần
 
 
 # ----------------------------------------------------------------------------
@@ -104,7 +105,7 @@ def _cache_get(key, ttl):
     path = os.path.join(CACHE_DIR, key + ".pkl")
     try:
         if time.time() - os.path.getmtime(path) < ttl:
-            return pd.read_pickle(path)
+            return pd.read_pickle(path)  # đọc được cả pickle thường (dict của dấu hiệu báo trước)
     except (OSError, Exception):
         pass
     return None
@@ -113,7 +114,12 @@ def _cache_get(key, ttl):
 def _cache_put(key, df):
     try:
         os.makedirs(CACHE_DIR, exist_ok=True)
-        df.to_pickle(os.path.join(CACHE_DIR, key + ".pkl"))
+        if hasattr(df, "to_pickle"):
+            df.to_pickle(os.path.join(CACHE_DIR, key + ".pkl"))
+        else:
+            import pickle
+            with open(os.path.join(CACHE_DIR, key + ".pkl"), "wb") as fh:
+                pickle.dump(df, fh)
     except Exception:
         pass
 
@@ -631,6 +637,10 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
         jobs["ev"] = (lambda: be.events((end - timedelta(days=120)).isoformat(), end.isoformat()), 6 * 3600)
     if hasattr(be, "labels"):
         jobs["lab"] = (lambda: pd.Series(be.labels()), 7 * 24 * 3600)
+    if DAU_HIEU_BAT and getattr(be, "mode", None) == "vci":
+        # dấu hiệu báo trước (thử nghiệm): Python, 0 token; chỉ hiển thị, không vào agent AI hay điểm FA
+        from dau_hieu import truc_tiep as dh_truc_tiep
+        jobs["dh"] = (lambda: dh_truc_tiep.tinh(sym), TTL_FUND)
     res, errs, got = {}, {}, {}
     with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
         futs = {k: ex.submit(_safe, fn, f"{sym}_{k}_{SOURCE}", ttl) for k, (fn, ttl) in jobs.items()}
@@ -641,6 +651,7 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
                 res[k], err = None, f"timeout>{CALL_TIMEOUT}s" if not str(e) else str(e)[:120]
             if err:
                 errs[k] = err
+    dh_loi = errs.pop("dh", None)  # thiếu dấu hiệu không làm hỏng báo cáo, không tính là lỗi nguồn
 
     lab = res.get("lab")
     labels = lab.to_dict() if isinstance(lab, pd.Series) else None
@@ -699,6 +710,10 @@ def get_snapshot(symbol: str, backend: Backend | None = None) -> dict:
     }
     if errs:
         out["meta"]["errors"] = errs
+    if "dh" in jobs:
+        out["dau_hieu"] = res.get("dh") if isinstance(res.get("dh"), dict) else None
+        if dh_loi or out["dau_hieu"] is None:
+            out["dau_hieu_loi"] = dh_loi or "không có kết quả"
     return out
 
 

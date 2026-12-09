@@ -1,5 +1,6 @@
 """Chạy thử webapp offline (giả lập AI và dữ liệu, không tốn tiền). python test_web.py"""
-import json, os, sys, threading, time, urllib.error, urllib.request
+import json
+import re, os, sys, threading, time, urllib.error, urllib.request
 os.environ.update(GEMINI_API_KEY="k", WEB_ACCESS_CODES="An:ma-an-123,Binh:ma-binh-456", WEB_USER_PER_DAY="3",
                   WEB_DEEP_PER_DAY="1", WEB_IP_PER_DAY="50", WEB_BUDGET_DAY_USD="0.5", WEB_BUDGET_MONTH_USD="10",
                   DATA_API_KEY="khoa-chu", TELEGRAM_BOT_TOKEN="")
@@ -18,6 +19,7 @@ def fake_post(url, body, headers=None, timeout=10):
     sys_prompt = body["systemInstruction"]["parts"][0]["text"]
     agent = next(k for k, v in bot.PROMPTS.items() if v == sys_prompt)
     calls.append(agent)
+    bodies.append(json.dumps(body, ensure_ascii=False))
     txt = {"fa": '{"nganh":"Công nghệ","diem_bctc":7.5,"dinh_gia":"Rẻ","diem_manh":["LNST tăng 12%"],"co_do":[],"tom_tat":"P/E 8,5 so với TB 19"}',
            "macro": '{"tac_dong":"Trung tính","yeu_to":["Lãi suất ổn định"],"tin_chinh":["05/12: tin A"],"rui_ro":"Tỷ giá"}',
            "ta": '{"xu_huong":"Tăng","dong_tien":"Vào","rsi":55,"entry":[50,51],"sl":48,"tp":[56,58],"tin_hieu":"Giá trên WMA45 <script>"}',
@@ -39,11 +41,25 @@ def run_agent(agent, payload, **kw):  # gán chi phí giả để kiểm tra tr�
 bot.run_agent = run_agent
 
 
+bodies = []
+# dấu hiệu báo trước giống NLG Q3/2026 (bản gọn dau_hieu.hien_thi.tom_tat)
+DH_MAU = {"nhan": "thử nghiệm, chưa kiểm chứng", "ky": "2026Q3", "nhom_nganh": "bat_dong_san", "ten_nhom": "Bất động sản",
+          "so_dau_hieu_da_xet": 11, "da_xet": ["B7"],
+          "bat": [{"ma": "B7(a)", "ten": "Khả năng trả lãi", "trang_thai": "Signal", "muc": "Vừa",
+                   "vi_sao": ["EBITDA chỉ gấp 2,94 lần lãi vay (dưới 3)"], "pham_vi": "EBITDA từ EBIT lõi"},
+                  {"ma": "A4", "ten": "Đang đầu tư mở rộng", "trang_thai": "Watch", "muc": "Nhỏ", "vi_sao": ["x"], "pham_vi": None}],
+          "ghi_chu": [], "theo_doi_rieng": ["Dòng tiền kinh doanh 4 quý bằng -21,4% nợ vay (dưới mốc tham khảo 10%)"],
+          "du_lieu_lech": [], "thuat_ngu": [{"ma": "B7(a)", "la_gi": "Khả năng trả lãi", "cach_tinh": "EBITDA / lãi vay"}],
+          "khong_anh_huong": "Chỉ để theo dõi: không tính vào điểm FA, không đổi khuyến nghị."}
+
+
 def fake_analyze(sym):
     p = os.path.join(ROOT, "agents", "cases", f"{sym}.json")
     if not os.path.exists(p):
         return 404, {"ok": False}
     snap = json.load(open(p, encoding="utf-8"))
+    if sym == "FPT":
+        snap["dau_hieu"] = DH_MAU
     snap["ta"]["chart"] = [["2026-11-%02d" % (i + 1), 50 + i * 0.1, 50, 49, 1000] for i in range(20)]
     return api.to_contract(snap)
 
@@ -108,6 +124,15 @@ check("ghi nguồn VCI không chính thức", "không chính thức" in r["data_
 check("chi phí = tổng 4 lượt", abs(r["cost_usd"] - 0.04) < 1e-9, r["cost_usd"])
 check("HTML của CIO đã được làm sạch", "<img" not in r["summary_html"] and "&lt;img" in r["summary_html"], r["summary_html"])
 check("không lộ dữ liệu nội bộ", "_explain_in" not in r)
+check("webapp có dấu hiệu báo trước kèm mã và thuật ngữ",
+      (r.get("dau_hieu") or {}).get("bat", [{}])[0].get("ma") == "B7(a)" and r["dau_hieu"]["thuat_ngu"], r.get("dau_hieu"))
+_txt = re.sub(r"<[^>]+>", "", r["summary_html"])
+check("báo cáo có dòng 🔎 lời thường, không mã B7, có nhãn thử nghiệm",
+      "🔎" in _txt and "2,94 lần lãi vay" in _txt and "B7" not in _txt and "chưa kiểm chứng" in _txt, _txt)
+check("dòng 🔎 bỏ dấu hiệu trọng yếu Nhỏ", "đầu tư mở rộng" not in _txt, _txt)
+check("dòng 🔎 nằm trước lời miễn trừ", _txt.index("🔎") < _txt.lower().index("khuyến nghị đầu tư"), _txt)
+check("báo cáo vẫn trong giới hạn từ", len(_txt.split()) <= bot.MAX_WORDS, len(_txt.split()))
+check("dấu hiệu báo trước không gửi cho agent AI", not any("B7(a)" in b or "dau_hieu" in b or "2,94" in b for b in bodies))
 check("trừ 1 lượt", r["quota"]["new_left"] == 2, r["quota"])
 
 # đệm trong ngày

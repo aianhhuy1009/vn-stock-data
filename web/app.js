@@ -120,18 +120,31 @@
   function dhBlock(r) {
     const d = r.dau_hieu;
     if (!d) return `<h3>🔎 Dấu hiệu báo trước từ BCTC</h3><p class="muted small">Chưa tính được cho báo cáo này.</p>`;
+    const tn = Object.fromEntries((d.thuat_ngu || []).map((g) => [g.ma, g]));
+    const kyVn = /^\d{4}Q[1-4]$/.test(d.ky || "") ? `Q${d.ky.slice(-1)}/${d.ky.slice(0, 4)}` : (d.ky || "");
     const row = (x) => `<li><b>${TT_ICON[x.trang_thai] || ""} ${esc(x.ma)} · ${esc(x.ten)}</b> <span class="muted small">(${esc(x.trang_thai)}${x.muc ? ", mức " + esc(x.muc) : ""})</span>
+      ${tn[x.ma] ? `<div class="small muted">${esc(x.ma)} là gì: ${esc(tn[x.ma].la_gi)} Cách tính: ${esc(tn[x.ma].cach_tinh)}</div>` : ""}
       ${(x.vi_sao || []).length ? `<ul>${x.vi_sao.map((v) => `<li class="small">${esc(v)}</li>`).join("")}</ul>` : ""}
       ${x.pham_vi ? `<div class="muted small">Phạm vi: ${esc(x.pham_vi)}</div>` : ""}</li>`;
     const bat = d.bat || [];
-    return `<h3>🔎 Dấu hiệu báo trước từ BCTC ${esc(d.ky || "")}</h3>
-      <p class="note">${esc(d.nhan)}. ${esc(d.khong_anh_huong || "")} Nhóm ${esc(d.ten_nhom || "")}: đã xét ${esc(d.so_dau_hieu_da_xet)} dấu hiệu${d.ghi_chu_nhom ? ". " + esc(d.ghi_chu_nhom) : ""}.</p>
+    return `<h3>🔎 Dấu hiệu báo trước từ BCTC ${esc(kyVn)}</h3>
+      <p class="note">${esc(d.nhan)}. ${esc(d.khong_anh_huong || "")} Nhóm ${esc(d.ten_nhom || "")}: đã xét ${esc(d.so_dau_hieu_da_xet)} dấu hiệu${d.ghi_chu_nhom ? ". " + esc(d.ghi_chu_nhom.replace(/\.+$/, "")) : ""}.</p>
       ${bat.length ? `<ul class="dh">${bat.map(row).join("")}</ul>` : '<p class="muted">Không có dấu hiệu nào bật ở kỳ này.</p>'}
       ${(d.theo_doi_rieng || []).length ? `<h4>Theo dõi riêng (không bật dấu hiệu)</h4><ul>${d.theo_doi_rieng.map((t) => `<li class="small">${esc(t)}</li>`).join("")}</ul>` : ""}
       ${(d.ghi_chu || []).length ? `<h4>Ghi chú biến động lớn</h4><ul>${d.ghi_chu.map((g) => `<li class="small">${esc((g.vi_sao || []).join("; "))}</li>`).join("")}</ul>` : ""}
       ${(d.du_lieu_lech || []).length ? `<p class="note">⚙️ Kiểm dữ liệu chưa khớp: ${esc(d.du_lieu_lech.join("; "))}</p>` : ""}
       ${(d.thuat_ngu || []).length ? `<details><summary>Thuật ngữ: mỗi mã là gì, tính thế nào</summary><dl class="gloss">${d.thuat_ngu.map((g) => `<dt>${esc(g.ma)}</dt><dd>${esc(g.la_gi)}<br><span class="muted small">Cách tính: ${esc(g.cach_tinh)}</span></dd>`).join("")}</dl></details>` : ""}
       <p class="muted small">Công thức ${esc(d.phien_ban_cong_thuc || "")} · cấu hình ${esc(d.phien_ban_cau_hinh || "")}</p>`;
+  }
+
+  // Diễn giải từ viết tắt có trong tab đang xem (Anh yêu cầu 09/12: ký hiệu nào cũng phải có diễn giải)
+  function vtBox(r, _p, html) {
+    const tmp = document.createElement("div"); tmp.innerHTML = html;
+    const txt = tmp.textContent || "";
+    const re_ = (k) => new RegExp("(^|[^\\p{L}\\p{N}/])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}/])", "u");
+    const co = (r.viet_tat || []).filter((v) => re_(v.tu).test(txt));
+    if (!co.length) return "";
+    return `<details class="vt" open><summary>Giải thích từ viết tắt trong mục này</summary><dl class="gloss">${co.map((v) => `<dt>${esc(v.tu)}</dt><dd>${esc(v.ten)}${v.nghia ? `: ${esc(v.nghia)}` : ""}</dd>`).join("")}</dl></details>`;
   }
 
   function render(r) {
@@ -206,13 +219,15 @@
     };
     const show = (k) => {
       document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === k)));
-      $("panel").innerHTML = panels[k]();
+      $("panel").innerHTML = panels[k]() + vtBox(r, $("panel"), panels[k]());
       if (k === "co_ban") { bars($("ch-npat"), r.quarters, "net_profit"); bars($("ch-rev"), r.quarters, "revenue"); }
       if (k === "ky_thuat") priceChart($("ch-price"), r);
       const gd = $("go-deep");
       if (gd) gd.addEventListener("click", () => { $("sym").value = r.symbol; document.querySelector('#search button[data-mode="deep"]').click(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     };
     document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+    const card = document.querySelector("#result section.card");
+    if (card) card.insertAdjacentHTML("beforeend", vtBox(r, null, card.innerHTML));
     show("tom_tat");
     $("result").hidden = false;
     $("result").scrollIntoView({ behavior: "smooth", block: "start" });

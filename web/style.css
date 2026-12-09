@@ -176,3 +176,4 @@ details summary { cursor: pointer; color: var(--series-1); font-size: 13px; marg
 .bar:hover, .bar.on { opacity: .8; }
 .hit { fill: transparent; }
 .dh > li { margin-bottom: 8px; }
+.vt { margin-top: 16px; border-top: 1px solid var(--border, #ddd); padding-top: 8px; }

@@ -1,6 +1,8 @@
 """Bài kiểm công thức dấu hiệu báo trước (thiết kế v9 mục 6A). Dữ liệu giả lập, số tính tay ghi trong từng bài.
 Chạy: python3 -m pytest -q test_dau_hieu.py  (hoặc python3 test_dau_hieu.py)"""
 import copy
+import json
+import re
 import os
 import sys
 
@@ -441,7 +443,8 @@ def test_hien_thi_tom_tat_va_dong_telegram():
     assert "B7(a)" in ma_td and "B7(b)" in ma_td and "Signal / Watch" in ma_td
     assert tt["nhan"] == "thử nghiệm, chưa kiểm chứng" and "không tính vào điểm FA" in tt["khong_anh_huong"]
     d = HT.dong_telegram(tt)
-    assert d.startswith("🔎") and "B7" not in d and "khả năng trả lãi yếu (EBITDA chỉ gấp 2,94 lần lãi vay)" in d
+    assert d.startswith("🔎") and "B7" not in d and "khả năng trả lãi yếu (lợi nhuận trước lãi vay, thuế, khấu hao chỉ gấp 2,94 lần lãi vay)" in d
+    assert "EBITDA" not in d  # Telegram không để viết tắt chưa giải thích
     assert "thử nghiệm, chưa kiểm chứng" in d and "Q3/2026" in d
 
 
@@ -505,6 +508,43 @@ def test_lay_du_lieu_gan_dau_hieu_va_loi_khong_lam_hong_bao_cao():
         assert code == 200 and body["dau_hieu_bao_truoc"] == {"ky": "2026Q3"}
     finally:
         TT.tinh = goc
+
+
+MA_VCI_TRAN = re.compile(r"\b(?:(?:bs|is|cf|no)[abs]|noc)\d+\b")
+
+
+def test_khong_de_ma_vci_tran_ra_giao_dien():
+    # ba chỗ Anh khoanh trên ảnh webapp 09/12
+    assert HT.vn("Tồn kho bất động sản = noc19 + noc24 (VCI chuyển số)") == (
+        "Tồn kho bất động sản = chi phí sản xuất, kinh doanh dở dang + hàng hóa bất động sản (VCI chuyển số)")
+    assert HT.vn("bsa56 Vay ngắn hạn 915 → 1,712 tỷ") == "Vay ngắn hạn 915 → 1.712 tỷ"
+    assert HT.vn("bsa159+bsa162 về 0") == "cho vay ngắn hạn + cho vay dài hạn về 0"
+    assert HT.vn("Nguyên giá đầu năm (noc36) = cuối năm (noc35 2025Q4)") == "Nguyên giá đầu năm = cuối năm (2025Q4)"
+    assert HT.vn("noc999 lạ") == "khoản mục khác lạ"
+    # chạy thật trên số giả bất động sản có biến động lớn (B8 ghi mã): bản hiển thị không còn mã trần
+    bs = _nlg_gia()
+    kq = chay(bs, "2026Q3", CFG, "bat_dong_san")
+    kq["dau_hieu"].append({"ma": "B8", "ten": "x", "trang_thai": "Chỉ ghi chú",
+                           "vi_sao": ["bsa56 Vay ngắn hạn 915 → 1,712 tỷ (+87% trong 1 quý)"]})
+    tt = HT.tom_tat(kq, CFG, [{"ten": "Nguyên giá đầu năm (noc36)", "ket_qua": "lệch", "chi_tiet": "noc35 lệch"}])
+    txt = json.dumps({k: v for k, v in tt.items() if k != "data_version"}, ensure_ascii=False)
+    assert not MA_VCI_TRAN.findall(txt), MA_VCI_TRAN.findall(txt)
+    assert tt["ghi_chu"][0]["vi_sao"][0].startswith("Vay ngắn hạn")
+    assert "A6" in [g["ma"] for g in tt["thuat_ngu"]]  # mã nhắc trong ghi chú nhóm cũng có thuật ngữ
+
+
+def test_tu_viet_tat_trong_dau_hieu_deu_co_dien_giai():
+    import viet_tat
+    bs = _nlg_gia()
+    tt = HT.tom_tat(chay(bs, "2026Q3", CFG, "bat_dong_san"), CFG)
+    txt = json.dumps({k: v for k, v in tt.items() if k not in ("data_version", "nhom_nganh", "da_xet",
+                                                             "phien_ban_cong_thuc", "phien_ban_cau_hinh")},
+                     ensure_ascii=False)
+    toks = set(re.findall(r"(?<![\w/-])[A-ZĐ][A-Z0-9Đ\u00C0-\u1EF9]+(?:-(?:SX|BĐS))?(?:[/:][A-Z][A-Z0-9]*)?(?![\w/])", txt))
+    thieu = [t for t in toks if not viet_tat.co(t) and not re.fullmatch(r"[A-D]\d+[a-d]?(?:-(?:SX|BĐS))?(?:\([ab]\))?", t)
+             and not re.search(r"[\u00C0-\u1EF9]", t.replace("Đ", ""))]
+    assert not thieu, thieu
+    assert {"EBITDA", "Signal"} <= {v["tu"] for v in viet_tat.tim(txt)}
 
 
 # chạy thẳng: đặt cuối file để gom đủ mọi bài kiểm ở trên

@@ -243,6 +243,17 @@ check("rút gọn sâu: giữ Vì sao và ⏸, bỏ mục 2 trước mục 3, kh
 rg3 = bot.rut_gon(txt2, 60)
 check("rút gọn vừa: còn chỗ thì giữ tiêu đề mục KỸ THUẬT cùng ⏸", "3⃣" in rg3 and "⏸" in rg3 and len(rg3.split()) <= 60, rg3)
 
+# 09/12 (ảnh ORS): rút gọn bỏ gạch dài nhất nhưng giữ ít nhất một gạch nội dung mỗi mục
+txt4 = "\n".join(["📊 ORS", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "• <b>Vì sao:</b> " + "a " * 20,
+                  "1⃣ <b>CƠ BẢN</b>", "• " + "b " * 25, "• <i>Cờ đỏ nặng:</i> Không có",
+                  "2⃣ <b>VĨ MÔ & NGÀNH (ngắn hạn bất lợi)</b>", "• Lãi suất liên ngân hàng qua đêm " + "c " * 30,
+                  "3⃣ <b>KỸ THUẬT</b>", "• " + "d " * 12, "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 13.92 | Mốc kỹ thuật: 13.71"])
+rg4 = bot.rut_gon(txt4, 120)
+check("rút gọn: mục 2 vẫn còn gạch nội dung, bỏ gạch dài ở mục 1 trước", "Lãi suất liên ngân hàng" in rg4 and "b b b" not in rg4
+      and "⏸" in rg4 and len(rg4.split()) <= 120, rg4)
+rg5 = bot.rut_gon(txt4, 75)
+check("rút gọn sâu hơn: mới bỏ cả gạch cuối của một mục, vẫn giữ ⏸ và trong giới hạn", "⏸" in rg5 and len(rg5.split()) <= 75, rg5)
+
 # 09/12 (ảnh GMD): báo cáo đầy đủ không được nhắc tới ký hiệu của một dòng không có trong báo cáo
 import agents.rules as _R
 _ta = {"vung_cho": 47.12, "moc_ky_thuat": 46.41, "xu_huong": "Giảm"}

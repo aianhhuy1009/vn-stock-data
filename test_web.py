@@ -1,4 +1,6 @@
 """Chạy thử webapp offline (giả lập AI và dữ liệu, không tốn tiền). python test_web.py"""
+import os as _os
+_os.environ.setdefault("VI_MO", "off")  # số vĩ mô có test riêng (test_vi_mo.py), không gọi mạng ở đây
 import json
 import re, os, sys, threading, time, urllib.error, urllib.request
 os.environ.update(GEMINI_API_KEY="k", WEB_ACCESS_CODES="An:ma-an-123,Binh:ma-binh-456", WEB_USER_PER_DAY="3",

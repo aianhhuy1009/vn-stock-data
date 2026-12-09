@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutTimeout
 from datetime import datetime, timedelta, timezone
 
 import agents
@@ -38,6 +39,7 @@ import llm_claude
 import store
 from dau_hieu import hien_thi as dau_hieu_hien_thi
 import viet_tat
+import vi_mo
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -64,7 +66,8 @@ WEBHOOK_SECRET = _h[24:56]
 VN_TZ = timezone(timedelta(hours=7))
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{2}$")
 HELP = ("Gửi mã cổ phiếu 3 ký tự (VD: FPT, VCB, HPG) để nhận báo cáo phân tích trong khoảng 15 giây.\n"
-        "/kiemtra: kiểm tra khóa Claude/Gemini và model nào dùng được.")
+        "/kiemtra: kiểm tra khóa Claude/Gemini và model nào dùng được.\n"
+        "/vimo: tỷ giá trung tâm, CPI, lãi suất điều hành kèm nguồn và ngày.")
 
 KHONG_TIM_KIEM = ("Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
                   "để tin_chinh rỗng, không bịa tin.")
@@ -404,6 +407,9 @@ def bao_cao(sym: str, p: dict) -> str:
     dh = dau_hieu_hien_thi.dong_telegram(p.get("dh"))  # thử nghiệm, chỉ hiển thị; trước lời miễn trừ
     if dh:
         cuoi.insert(max(len(cuoi) - 1, 0), dh)
+    vm = vi_mo.dong_telegram(p.get("vi_mo") or [])  # số vĩ mô chính thức do Python in, CIO không sửa
+    if vm:
+        cuoi.insert(max(len(cuoi) - 1, 0), vm)
     # Anh 09/12: Telegram ghi chữ đầy đủ kèm viết tắt ở lần đầu; dòng dài thêm thì phần CIO rút ngắn để giữ MAX_WORDS
     so_tu = lambda t: len(t.split())  # noqa: E731
     con = MAX_WORDS - sum(so_tu(x) for x in cuoi)
@@ -434,6 +440,53 @@ def _bao_cao_tho(sym: str, p: dict, cuoi: list, con: int) -> str:
 
 
 # ---------------------------------------------------------------- phân tích
+VI_MO_CHO = float(os.getenv("VI_MO_CHO", "4"))  # giây tối đa chờ tải số vĩ mô khi đệm trống
+
+
+def vi_mo_bang(cho: float | None = None) -> list[dict]:
+    """Bảng số vĩ mô hiện tại. Đệm còn thì trả ngay; đệm trống thì chờ tối đa VI_MO_CHO giây, quá thì dùng
+    bản đã lưu (hoặc ghi "đang tải") và để luồng nền tải tiếp. Tắt bằng VI_MO=off (test offline)."""
+    if os.getenv("VI_MO", "on").lower() == "off":
+        return []
+    try:
+        f = _pool.submit(vi_mo.bang_hien_tai, store)
+        try:
+            return f.result(timeout=VI_MO_CHO if cho is None else cho)
+        except FutTimeout:
+            print("Vĩ mô: tải chậm, dùng bản trong đệm", flush=True)
+            return vi_mo.bang_tu_dem(store)
+    except Exception as e:  # noqa: BLE001
+        print(f"Vĩ mô: lỗi {e}", flush=True)
+        return []
+
+
+def vi_mo_text() -> str:
+    """Lệnh /vimo: toàn bộ số vĩ mô kèm kỳ, ngày, nguồn, trạng thái (để nghiệm thu)."""
+    bang = vi_mo.bang_hien_thi(vi_mo_bang(cho=20))
+    if not bang:
+        return "Chưa lấy được số vĩ mô."
+    e = lambda v: html.escape(str(v), quote=False)  # noqa: E731
+    dong = ["<b>🌐 Số vĩ mô chính thức</b>"]
+    for x in bang:
+        if x["ma"].startswith("cpi_g") or x["ma"].endswith("_index"):
+            continue  # 11 nhóm hàng và chỉ số gốc: xem trên web
+        moc = []
+        if x.get("ky"):
+            moc.append("kỳ " + x["ky"])
+        if x.get("ngay_ap_dung") and x.get("ngay_ap_dung") != x.get("ky"):
+            moc.append("áp dụng " + x["ngay_ap_dung"])
+        if x.get("ngay_cong_bo"):
+            moc.append("công bố " + x["ngay_cong_bo"])
+        if x.get("van_ban"):
+            moc.append(x["van_ban"])
+        if x.get("nguon"):
+            moc.append(x["nguon"])
+        tt = "" if x["trang_thai"] == "AVAILABLE" else f" [{x['trang_thai_chu']}]"
+        dong.append(f"• {e(x['ten'])}: <b>{e(x['gia_tri'])}</b>{e(tt)}" + (f" ({e(', '.join(moc))})" if moc else "")
+                    + (f"\n  <i>{e(x['ghi_chu'])}</i>" if x.get("ghi_chu") and x["trang_thai"] != "AVAILABLE" else ""))
+    return "\n".join(dong)
+
+
 def run_pipeline(sym: str, d: dict) -> dict:
     """3 agent song song -> luật code (rules.py) -> CIO. Dùng chung cho Telegram và webapp.
     Trả {res, fa, macro, ta, chk, qd, cio, usd} hoặc {"loi": thông báo HTML, "usd"} khi cả 3 agent lỗi."""
@@ -444,6 +497,9 @@ def run_pipeline(sym: str, d: dict) -> dict:
         return {"loi": agents.kiem_soat.thong_bao_dung(sym, kq), "usd": 0.0, "kq": kq}
     fa_code = agents.cham_fa.cham(d, kq)  # điểm FA, định giá, cờ đỏ nặng: Python chấm
     inputs = agents.build_inputs(sym, d, today, kq, fa_code)
+    vm = vi_mo_bang()  # số vĩ mô chính thức (Python, có đệm); AI chỉ diễn giải
+    if vm:
+        inputs["macro"]["so_lieu_chinh_thuc"] = vi_mo.cho_agent(vm)
     futs = {k: _pool.submit(run_agent, k, inputs[k]) for k in ("fa", "macro", "ta")}
     res = {k: f.result() for k, f in futs.items()}
     usd = sum(r.get("usd", 0.0) for r in res.values())
@@ -470,8 +526,10 @@ def run_pipeline(sym: str, d: dict) -> dict:
     payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd, kq)
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     usd += cio.get("usd", 0.0)
+    if vm and "loi" not in mac:
+        mac = {**mac, "so_lieu_chinh_thuc": vi_mo.bang_hien_thi(vm)}  # cho webapp, sau CIO: không tốn token
     return {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
-            "usd": round(usd, 6), "inputs": inputs, "kq": kq, "dh": d.get("dau_hieu_bao_truoc")}
+            "usd": round(usd, 6), "inputs": inputs, "kq": kq, "dh": d.get("dau_hieu_bao_truoc"), "vi_mo": vm}
 
 
 def analyze_symbol(sym: str, data_fn) -> str:
@@ -527,6 +585,9 @@ def handle_update(update: dict, data_fn) -> None:
     if re.match(r"^/\s*kiemtra\b", raw, re.I):
         send(chat_id, diagnose() if (GEMINI_KEY or llm_claude.API_KEY)
              else "⚠️ Chưa đặt ANTHROPIC_API_KEY hoặc GEMINI_API_KEY trên Render.")
+        return
+    if re.match(r"^/\s*vimo\b", raw, re.I):
+        send(chat_id, vi_mo_text())
         return
     if not raw or re.match(r"^/(start|help)\b", raw, re.I):
         send(chat_id, HELP)

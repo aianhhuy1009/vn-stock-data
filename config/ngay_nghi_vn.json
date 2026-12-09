@@ -1,0 +1,18 @@
+{
+  "_mo_ta": "Ngày nghỉ ngoài thứ Bảy, Chủ nhật, dùng đếm ngày làm việc khi cảnh báo tỷ giá cũ. Các ngày dương lịch cố định (01/01, 30/04, 01/05, 02/09) đã có sẵn trong code (Bộ luật Lao động 2019, Điều 112). Mỗi năm điền theo văn bản chính thức (Văn phòng Chính phủ / Bộ Nội vụ), ghi số văn bản và đường dẫn. Cập nhật: THÊM năm mới hoặc THÊM ngày, không xóa ngày đã có. Năm chưa điền thì cảnh báo tỷ giá có thể bật sớm hơn trong kỳ nghỉ, không làm sai số. Giỗ Tổ Hùng Vương 2027 chưa có thông báo nên chưa điền.",
+  "ngay_nghi": {
+    "2026": {
+      "ngay": ["2026-11-24"],
+      "nguon": [
+        {"van_ban": "10065/VPCP-KGVX ngày 02/10/2026 (Văn phòng Chính phủ)", "noi_dung": "Ngày Văn hóa Việt Nam 24/11/2026 nghỉ 1 ngày", "url": "https://www.vietnamplus.vn/chot-lich-nghi-dip-ngay-van-hoa-viet-nam-2026-tet-nguyen-dan-va-quoc-khanh-nam-2027-post1139707.amp"}
+      ]
+    },
+    "2027": {
+      "ngay": ["2027-02-04", "2027-02-05", "2027-02-08", "2027-02-09", "2027-02-10", "2027-09-03"],
+      "nguon": [
+        {"van_ban": "11483/TB-BNV ngày 09/10/2026 (Bộ Nội vụ)", "noi_dung": "Tết Đinh Mùi nghỉ 04/02-10/02/2027 (5 ngày theo luật + 2 ngày nghỉ bù); Quốc khánh nghỉ 02/09-05/09/2027 (02 và 03/09 là ngày lễ)", "url": "https://hatinh.gov.vn/vi/bai-viet/tet-nguyen-dan-2027-cong-chuc-vien-chuc-duoc-nghi-7-ngay-lien-tuc"},
+        {"van_ban": "10065/VPCP-KGVX ngày 02/10/2026 (Văn phòng Chính phủ)", "noi_dung": "Chốt lịch nghỉ Tết Nguyên đán và Quốc khánh 2027", "url": "https://www.vietnamplus.vn/chot-lich-nghi-dip-ngay-van-hoa-viet-nam-2026-tet-nguyen-dan-va-quoc-khanh-nam-2027-post1139707.amp"}
+      ]
+    }
+  }
+}

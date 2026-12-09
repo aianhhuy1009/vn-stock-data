@@ -72,8 +72,9 @@ VIET_TAT = [
     ("API", "Giao diện lấy dữ liệu tự động", ""),
     ("ĐHĐCĐ", "Đại hội đồng cổ đông", ""),
     ("NHNN", "Ngân hàng Nhà nước", ""),
+    ("QĐ", "Quyết định", "văn bản của cơ quan nhà nước, ví dụ quyết định lãi suất của Ngân hàng Nhà nước."),
     ("GDP", "Tổng sản phẩm quốc nội", ""),
-    ("CPI", "Chỉ số giá tiêu dùng (lạm phát)", ""),
+    ("CPI", "Chỉ số giá tiêu dùng (lạm phát)", "Cục Thống kê công bố đầu mỗi tháng; tăng so với cùng kỳ năm trước là mức lạm phát."),
     ("FDI", "Vốn đầu tư trực tiếp nước ngoài", ""),
     ("VN-Index", "Chỉ số chung sàn HOSE", ""),
     ("HOSE", "Sở giao dịch chứng khoán TP.HCM", ""),
@@ -87,6 +88,13 @@ VIET_TAT = [
     ("SOS", "Lực cầu mạnh (VSA)", "phiên tăng mạnh, khối lượng lớn."),
     ("SOW", "Lực cung mạnh (VSA)", "phiên giảm mạnh, khối lượng lớn."),
     ("USD", "Đô la Mỹ", ""),
+    ("USD/VND", "Tỷ giá đô la Mỹ so với đồng Việt Nam", "số đồng đổi được 1 đô la Mỹ."),
+    # Thuật ngữ vĩ mô (không phải viết tắt): chỉ để webapp kê diễn giải, Telegram không mở rộng
+    ("tỷ giá trung tâm", "Tỷ giá trung tâm", "mức USD/VND Ngân hàng Nhà nước công bố mỗi ngày làm mốc; ngân hàng chỉ được giao dịch trong biên độ quanh mức này."),
+    ("lạm phát cơ bản", "Lạm phát cơ bản", "CPI đã bỏ lương thực, thực phẩm tươi sống, năng lượng và giá do nhà nước quản lý (y tế, giáo dục); phản ánh xu hướng giá nền."),
+    ("tái cấp vốn", "Lãi suất tái cấp vốn", "lãi suất Ngân hàng Nhà nước cho ngân hàng thương mại vay; là lãi suất điều hành chính."),
+    ("tái chiết khấu", "Lãi suất tái chiết khấu", "lãi suất Ngân hàng Nhà nước chiết khấu giấy tờ có giá cho ngân hàng; thường là mức sàn."),
+    ("liên ngân hàng", "Thị trường liên ngân hàng", "nơi các ngân hàng cho nhau vay ngắn hạn; lãi suất ở đây cho biết hệ thống thừa hay thiếu tiền."),
     ("JPY", "Yên Nhật", ""),
     ("EUR", "Đồng euro", ""),
     ("CNY", "Nhân dân tệ (Trung Quốc)", ""),
@@ -114,7 +122,8 @@ def co(k: str) -> bool:
 # Telegram (Anh 09/12): ghi chữ đầy đủ kèm viết tắt ở lần xuất hiện đầu, ví dụ
 # "lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA)". Bỏ qua tên riêng, đơn vị tiền, từ nội bộ.
 KHONG_MO_RONG_TELEGRAM = {"HOSE", "HNX", "UPCOM", "VN-Index", "VCI", "USD", "JPY", "EUR", "CNY", "VN", "VD", "AI", "API",
-                          "CIO", "Signal", "Watch", "capex", "MA20", "TB20", "KL", "TB"}
+                          "CIO", "Signal", "Watch", "capex", "MA20", "TB20", "KL", "TB", "USD/VND",
+                          "tỷ giá trung tâm", "lạm phát cơ bản", "tái cấp vốn", "tái chiết khấu", "liên ngân hàng"}
 GIU_HOA = {"NHNN", "GDP", "CPI", "FDI", "EU", "ĐHĐCĐ"}  # tên riêng: giữ chữ hoa đầu
 
 

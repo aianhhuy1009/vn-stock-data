@@ -50,6 +50,25 @@ Trang web ở chính địa chỉ dịch vụ (`https://vn-data-api-us.onrender.
 
 Test offline: `python test_web.py` (giả lập AI, không tốn tiền).
 
+## Số vĩ mô chính thức (0 token)
+
+`vi_mo/` lấy số vĩ mô bằng Python, AI chỉ diễn giải (Anh duyệt 09/12/2026):
+
+| Chỉ tiêu | Nguồn | Cách lấy |
+|---|---|---|
+| Tỷ giá trung tâm USD/VND | Ngân hàng Nhà nước, trang tỷ giá sbv.gov.vn | tự động, đệm 6 giờ |
+| CPI (so với tháng trước, cùng kỳ, tháng 12, bình quân), lạm phát cơ bản, 11 nhóm hàng | Cục Thống kê, file Excel kèm bài công bố hằng tháng | tự động, đệm 24 giờ |
+| Lãi suất tái cấp vốn, tái chiết khấu, cho vay qua đêm | `config/lai_suat_dieu_hanh.json`: số quyết định, ngày ký, ngày hiệu lực, quyết định bị thay thế, danh sách nguồn có loại (ORIGINAL_SBV_DOCUMENT văn bản gốc NHNN > OFFICIAL_GOVERNMENT_CONFIRMATION Cổng Thông tin điện tử Chính phủ > REFERENCE_TEXT bản đăng lại, chỉ tham chiếu) và nhật ký rà soát | nhập tay khi NHNN đổi: THÊM mục mới, không sửa mục cũ. Thiếu nguồn chính thức hoặc chuỗi thay thế đứt -> INVALID. Quá 60 ngày chưa rà soát -> STALE "cần rà soát" |
+| Lãi suất và tỷ giá liên ngân hàng | chưa có nguồn chính thức truy cập được từ máy chủ Mỹ | luôn NOT_AVAILABLE, không suy diễn |
+
+- 6 trạng thái: AVAILABLE, STALE (số cũ), NOT_PUBLISHED, SOURCE_UNAVAILABLE, NOT_AVAILABLE, INVALID. Thiếu số thì value rỗng, không bao giờ là 0.
+- Số cũ: tỷ giá quá 3 ngày làm việc (ngày nghỉ Tết, nghỉ bù điền ở `config/ngay_nghi_vn.json` theo văn bản Chính phủ/Bộ Nội vụ, mỗi năm ghi số văn bản và đường dẫn; từ tháng 10 nếu năm sau chưa có lịch thì nhắc cập nhật); CPI qua ngày 10 chưa có tháng trước.
+- Point-in-time: chỉ dùng số có ngày công bố trước thời điểm phân tích. Lịch sử lưu ở repo vn-stock-snapshots (`data/vi_mo/`), chỉ nối thêm.
+- Telegram có 1 dòng 🌐 do Python in; lệnh `/vimo` xem đủ bảng; webapp tab Vĩ mô có mục "Số liệu chính thức"; `GET /vimo` (X-API-Key).
+- `/health` làm ấm đệm ở luồng nền. Tắt cả phần này: biến `VI_MO=off`.
+- Test: `python test_vi_mo.py` (mẫu thật trong `vi_mo/mau/`). Chạy thật từ máy chủ Mỹ: Actions > "Dò nguồn vĩ mô chính thức".
+- `vi_mo/` và `config/` được chép sang repo vn-stock-snapshots (`tools/`): sửa ở đây rồi chép sang.
+
 ## Tầng dữ liệu (0 token)
 
 - `vci_client.py`: gọi thẳng API công khai của Vietcap (VCI), không cần vnstock (gói vnstock đang bị PyPI cách ly).

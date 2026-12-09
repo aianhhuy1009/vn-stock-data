@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 import bot
 import fetch_data as fd
+import vi_mo
 import web
 
 API_KEY = os.getenv("DATA_API_KEY", "")
@@ -137,11 +138,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         u = urlparse(self.path)
         if u.path == "/health":
+            if os.getenv("VI_MO", "on").lower() != "off":
+                vi_mo.lam_moi_nen()  # làm ấm đệm số vĩ mô ở luồng nền (lượt ping 10 phút)
             return self._send(200, {"ok": True})
         if web.handle_get(self, u.path):  # webapp: trang + /web/api/*
             return
         if u.path == "/":
             return self._send(200, {"ok": True})
+        if u.path == "/vimo":  # bảng số vĩ mô chính thức (cần khóa như /analyze)
+            if not API_KEY or not hmac.compare_digest(self.headers.get("X-API-Key", ""), API_KEY):
+                return self._send(401, {"ok": False, "error": "UNAUTHORIZED"})
+            return self._send(200, {"ok": True, "vi_mo": vi_mo.bang_hien_thi(bot.vi_mo_bang())})
         if u.path != "/analyze":
             return self._send(404, {"ok": False, "error": "NOT_FOUND"})
         if not API_KEY or not hmac.compare_digest(self.headers.get("X-API-Key", ""), API_KEY):

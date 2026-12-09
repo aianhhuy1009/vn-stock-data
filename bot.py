@@ -135,6 +135,12 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
     lines = str(text).strip().split("\n")
     n = lambda: sum(len(l.split()) for l in lines)  # noqa: E731
     while n() > limit:
+        bo = [i for i, l in enumerate(lines) if not _giu(l) and not _gach_cuoi_cua_muc(lines, i)]
+        if not bo:
+            break
+        lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
+    # 09/12 (ảnh ORS): vẫn dài thì mới bỏ gạch cuối cùng của một mục (trước đây mục 2 bị bỏ sạch, chỉ còn tiêu đề)
+    while n() > limit:
         bo = [i for i, l in enumerate(lines) if not _giu(l)]
         if not bo:
             break
@@ -151,6 +157,21 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
     lines = [l for i, l in enumerate(lines)
              if not (l.startswith("━") and (i + 1 == len(lines) or lines[i + 1].startswith("━")))]
     return clip("\n".join(lines), limit)
+
+
+def _gach_cuoi_cua_muc(lines: list, i: int) -> bool:
+    """Gạch đầu dòng i là gạch duy nhất còn lại của mục 1⃣ 2⃣ 3⃣ chứa nó."""
+    if not lines[i].lstrip().startswith("•"):
+        return False
+    a = i
+    while a > 0 and lines[a - 1].lstrip().startswith("•"):
+        a -= 1
+    if a == 0 or not any(k in lines[a - 1] for k in ("1⃣", "2⃣", "3⃣")):
+        return False
+    b = i
+    while b + 1 < len(lines) and lines[b + 1].lstrip().startswith("•"):
+        b += 1
+    return a == b  # mục chỉ còn đúng gạch này (dòng Cờ đỏ, ⏸ cũng tính là nội dung của mục)
 
 
 def _uu_tien(l: str) -> int | None:

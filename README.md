@@ -3,7 +3,7 @@
 ## Bot Telegram (không cần n8n)
 
 `bot.py` chạy ngay trong dịch vụ `api.py` trên Render: Telegram gửi tin tới webhook, bot lấy dữ liệu (0 token),
-gọi 3 agent song song (FA, Vĩ mô + tìm tin, Kỹ thuật), rồi agent CIO viết báo cáo tối đa 220 từ.
+gọi 3 agent song song (FA, Vĩ mô + tìm tin, Kỹ thuật), rồi agent CIO viết báo cáo tối đa 360 từ.
 Có `ANTHROPIC_API_KEY` thì dùng Claude (Haiku 5.5 cho 3 agent, Sonnet 5.5 cho CIO, Vĩ mô tìm tin bằng web search của Claude);
 agent nào lỗi hoặc hết credit thì tự chạy lại bằng Gemini. Không có khóa Claude thì chạy toàn Gemini như cũ.
 
@@ -20,7 +20,7 @@ Webhook tự đăng ký khi khởi động (dùng `RENDER_EXTERNAL_URL`). Đư�
 
 Đổi model không cần sửa code: `GEMINI_MODEL_FA`, `GEMINI_MODEL_MACRO`, `GEMINI_MODEL_TA`, `GEMINI_MODEL_CIO`
 (mặc định đều là `gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODELS` (mặc định `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash`: model chính quá tải 503 thì thử lại sau 1 giây, rồi lần lượt chuyển sang các model này; hết hạn mức hay lỗi máy chủ cũng vậy), `GEMINI_THINKING` (mặc định `low`), `GEMINI_SEARCH` (mặc định `true`; Google Search trên Gemini 3+ không có trong gói miễn phí, bị 429 thì bot tự chạy lại không tìm kiếm và tạm tắt 1 giờ),
-`AGENT_TIMEOUT` (12 giây), `CIO_TIMEOUT` (15 giây), `MAX_WORDS` (220), `SHOW_TIMING` (true).
+`AGENT_TIMEOUT` (12 giây), `CIO_TIMEOUT` (15 giây), `MAX_WORDS` (360), `SHOW_TIMING` (true).
 Mỗi báo cáo tốn 4 lượt gọi Gemini. Nhắn `/kiemtra` cho bot để xem model nào khóa API của bạn dùng được.
 Đổi tài khoản Gemini: tạo khóa mới ở aistudio.google.com/apikey bằng tài khoản kia, dán vào `GEMINI_API_KEY` trên Render, Save. Hạn mức thật của khóa API xem ở aistudio.google.com/rate-limit.
 Claude: `LLM_PROVIDER` (`auto` mặc định, `claude` = không lùi về Gemini, `gemini` = tắt Claude), `CLAUDE_MODEL_FA/_MACRO/_TA/_CIO`

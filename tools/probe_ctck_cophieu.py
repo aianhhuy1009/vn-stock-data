@@ -22,9 +22,11 @@ for sym in sys.argv[1:] or ["SSI", "VND", "HCM", "VCI", "MBS", "SHS", "VIX", "FT
                   "isa16": x.get("isa16"), "iss115": x.get("iss115"), "iss124": x.get("iss124"), "iss117": x.get("iss117"),
                   "iss126": x.get("iss126"), "isa1": x.get("isa1")} for x in sorted(isq.get("quarters") or [], key=key)]
     try:
-        px = b.ohlcv("2025-06-01", "2026-12-08")
+        px = b.ohlcv("2017-12-01", "2026-12-08")
         qe = {}
-        for d in ("2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"):
+        out["gia_moi_nhat"] = [str(px.iloc[-1]["time"].date()), float(px.iloc[-1]["close"])]
+        out["gia_dau_tien"] = str(px.iloc[0]["time"].date())
+        for d in [f"{y}-{m}" for y in range(2018, 2027) for m in ("03-31", "06-30", "09-30", "12-31")]:
             s = px[px["time"] <= pd.Timestamp(d)]
             if len(s):
                 qe[d] = [str(s.iloc[-1]["time"].date()), float(s.iloc[-1]["close"])]
@@ -32,7 +34,7 @@ for sym in sys.argv[1:] or ["SSI", "VND", "HCM", "VCI", "MBS", "SHS", "VIX", "FT
     except Exception as e:  # noqa: BLE001
         out["gia_loi"] = str(e)
     try:
-        ev = b.events("2025-01-01", "2026-12-08")
+        ev = b.events("2018-01-01", "2026-12-08")
         out["su_kien"] = ev.astype(str).to_dict("records") if len(ev) else []
     except Exception as e:  # noqa: BLE001
         out["su_kien_loi"] = str(e)

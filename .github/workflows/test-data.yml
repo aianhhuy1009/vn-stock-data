@@ -31,6 +31,8 @@ jobs:
         run: python test_dau_hieu.py
       - name: Test số vĩ mô (mẫu thật, offline)
         run: python test_vi_mo.py
+      - name: Test đánh giá tác động vĩ mô (không đổi điểm, nhãn)
+        run: python test_vi_mo_tac_dong.py
       - name: Test webapp (giả lập)
         run: python test_web.py
       - name: Test cấu hình agent

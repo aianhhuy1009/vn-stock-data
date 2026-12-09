@@ -8,7 +8,7 @@
     "tin_dn",
     "rui_ro"
   ],
-  "maxWords": 220,
+  "maxWords": 340,
   "properties": {
     "tac_dong": {
       "type": "string",
@@ -181,6 +181,135 @@
     "rui_ro": {
       "type": "string",
       "maxWords": 20
+    },
+    "danh_gia_tac_dong": {
+      "type": "object",
+      "required": [
+        "ngan_han",
+        "trung_dai_han",
+        "muc_do",
+        "do_tin_cay"
+      ],
+      "properties": {
+        "ngan_han": {
+          "type": "string",
+          "enum": [
+            "Rất tích cực",
+            "Tích cực",
+            "Trung tính",
+            "Bất lợi",
+            "Chưa đủ cơ sở"
+          ]
+        },
+        "trung_dai_han": {
+          "type": "string",
+          "enum": [
+            "Rất tích cực",
+            "Tích cực",
+            "Trung tính",
+            "Bất lợi",
+            "Chưa đủ cơ sở"
+          ]
+        },
+        "muc_do": {
+          "type": "string",
+          "enum": [
+            "Nhỏ",
+            "Trung bình",
+            "Lớn"
+          ]
+        },
+        "do_tin_cay": {
+          "type": "string",
+          "enum": [
+            "Cao",
+            "Trung bình",
+            "Thấp"
+          ]
+        },
+        "kenh": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": [
+              "ma",
+              "kenh"
+            ],
+            "properties": {
+              "ma": {
+                "type": "string"
+              },
+              "kenh": {
+                "type": "string",
+                "maxWords": 6
+              },
+              "dien_giai": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxWords": 20
+              },
+              "ngan_han": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "Tích cực",
+                  "Trung tính",
+                  "Bất lợi",
+                  null
+                ]
+              },
+              "trung_dai_han": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "Tích cực",
+                  "Trung tính",
+                  "Bất lợi",
+                  null
+                ]
+              }
+            }
+          }
+        },
+        "tich_cuc": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxWords": 15
+          }
+        },
+        "bat_loi": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxWords": 15
+          }
+        },
+        "theo_doi": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxWords": 15
+          }
+        },
+        "ket_luan": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxWords": 35
+        }
+      }
     }
   }
 }

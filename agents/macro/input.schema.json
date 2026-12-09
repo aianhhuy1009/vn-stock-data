@@ -89,6 +89,12 @@
           }
         }
       }
+    },
+    "dac_thu_dn": {
+      "type": [
+        "object",
+        "null"
+      ]
     }
   }
 }

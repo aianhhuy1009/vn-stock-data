@@ -527,6 +527,7 @@ def run_pipeline(sym: str, d: dict) -> dict:
     ta = agents.gop_ta(ta, inputs["ta"].get("code"))  # mức giá do Python lập, AI chỉ chọn phương án
     ta, chk, qd = agents.tong_hop(d, fa, mac, ta, kq, fa_code, today)  # hai kết luận: tính bằng code
     mac = agents.them_bien_so_nganh(mac, d, qd)  # sau khi đã ra quyết định: không ảnh hưởng nhãn
+    mac = agents.rules.danh_gia_vi_mo(mac, vm, qd.get("vi_mo_kiem_tra"))  # v4.2: sau quyết định, không vào nhãn
     payload = agents.cio_input(sym, d, fa, mac, ta, chk, qd, kq)
     cio = run_agent("cio", payload, timeout=max(5.0, AGENTS["cio"]["timeout_s"]))
     usd += cio.get("usd", 0.0)

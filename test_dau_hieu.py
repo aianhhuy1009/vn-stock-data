@@ -153,6 +153,9 @@ def test_B7_ebitda_am_no_rong_duong_xet_b_theo_tieu_chi_khac():
     # CFO/nợ vay 200/5000 = 4% dưới mốc 10%, nhưng chỉ theo dõi riêng (Anh chốt 09/12): cờ (b) không bật
     assert r["theo_doi_rieng"]["cfo_chia_no_vay_pct"] == 4.0 and r["theo_doi_rieng"]["duoi_moc"]
     assert not r["co_b"]["bat"]
+    # EBITDA <= 0 là mẫu số không hợp lệ: Chưa kết luận, không phải "không có rủi ro"
+    assert r["co_b"]["danh_gia"] == "Chưa kết luận"
+    assert any("mẫu số không hợp lệ" in s and "KHÔNG có nghĩa là không có rủi ro" in s for s in r["co_b"]["nguyen_nhan"])
 
 
 def test_B7_cfo_va_B1_khong_kich_hoat_co_b_khi_no_rong_duong():
@@ -357,6 +360,60 @@ def test_B7_no_rong_am_he_so_tra_lai_2_94_chi_bat_co_a():
     assert not r["co_b"]["bat"] and r["so_lieu"]["no_rong_ty"] == -1079
     assert any("không xếp rủi ro đòn bẩy" in s for s in r["co_b"]["nguyen_nhan"])
     assert r["theo_doi_rieng"]["cfo_4q_am_ty"] == -1079
+
+
+# ---------------------------------------------------------------- B7 phương án 2 (Anh chọn 09/12)
+def _vhm(E_quy, vay_nh_moi=50000.0, vay_nh_cu=50000.0):
+    """Giống VHM Q3/2026: EBITDA 4 quý 146.357, lãi vay 13.377, nợ ròng 185.170 (1,27 lần);
+    trái phiếu dài hạn noc96 35.168 -> 109.323 (+211%), vốn chủ 200.000."""
+    cuoi = len(KY) - 1
+    def tp(i):
+        return 109323.0 if i == cuoi else 35168.0
+    def vnh(i):
+        return vay_nh_moi if i == cuoi else vay_nh_cu
+    return doc_gia(
+        bs_fn=lambda k, i: {"bsa56": vnh(i), "bsa71": 100000.0 + tp(i), "bsa2": 74153.0 + (vnh(i) - 50000.0), "bsa5": 0.0,
+                            "bsa53": 900000.0, "bsa78": 200000.0},
+        is_fn=lambda k, i: {"isa5": E_quy, "isa9": 0, "isa10": 0, "isa8": -3344.25, "isa3": 30000, "isa20": 1},
+        cf_fn=lambda k, i: {"cfa2": 0, "cfa18": 5000.0},
+        note_fn=lambda k, i: {"noc65": vnh(i), "noc66": vnh(i) - 5000.0, "noc67": 5000.0, "noc93": 100000.0 + tp(i),
+                              "noc94": 100000.0, "noc95": 0, "noc96": tp(i), "noc97": 0, "noc98": 0})
+
+
+def test_B7_vhm_trai_phieu_tang_chi_canh_bao_khong_gan_co_don_bay():
+    bs = _vhm(E_quy=36589.25)
+    assert KY[-1] == "2026Q3"
+    r = B7(bs, "2026Q3", CFG)
+    # nợ ròng không cộng trùng trái phiếu: 50.000 + (100.000 + 109.323) - 74.153 = 185.170
+    assert r["so_lieu"]["no_rong_ty"] == 185170 and r["so_lieu"]["no_rong_chia_ebitda"] == 1.27
+    assert r["so_lieu"]["dang_thuc_no_vay"]["ket_qua"] == "khớp"
+    td = r["theo_doi_rieng"]
+    assert td["trai_phieu"]["dat_nguong"] and td["trai_phieu"]["tang_pct"] == 210.9
+    assert any(c.startswith("Biến động cơ cấu huy động vốn") for c in td["canh_bao"])
+    assert any("theo dõi riêng (không kích hoạt B7): Biến động cơ cấu huy động vốn" in v for v in r["vi_sao"])
+    assert not r["co_b"]["bat"] and r["co_b"]["danh_gia"] == "Không bật" and r["co_b"]["muc"] is None
+    assert not r["co_a"]["bat"] and r["trang_thai"] == "Không bật"
+    assert "trai_phieu_tang_tu_pct" not in CFG["B7"]  # ngưỡng trái phiếu đã rời B7
+
+
+def test_B7_co_b_chi_theo_no_rong_ebitda_tren_3_va_4():
+    # cùng trái phiếu tăng như VHM; chỉ đổi EBITDA để nợ ròng/EBITDA vượt ngưỡng
+    r = B7(_vhm(E_quy=12000.0), "2026Q3", CFG)  # 185.170 / 48.000 = 3,86
+    assert r["so_lieu"]["no_rong_chia_ebitda"] == 3.86 and r["co_b"]["bat"] and r["co_b"]["muc"] == "Vừa"
+    r = B7(_vhm(E_quy=10000.0), "2026Q3", CFG)  # 185.170 / 40.000 = 4,63
+    assert r["co_b"]["bat"] and r["co_b"]["muc"] == "Lớn" and r["trang_thai"] == "Signal"
+    # đúng 3 lần: chưa vượt "trên 3"
+    r = B7(_vhm(E_quy=185170.0 / 12), "2026Q3", CFG)
+    assert r["so_lieu"]["no_rong_chia_ebitda"] == 3.0 and not r["co_b"]["bat"]
+
+
+def test_B7_vay_ngan_han_tang_manh_chi_canh_bao_ky_han():
+    # vay ngắn hạn 50.000 -> 120.000 (+140%, 60% vốn chủ); nợ ròng/EBITDA vẫn 1,27 vì tiền tăng tương ứng
+    r = B7(_vhm(E_quy=36589.25, vay_nh_moi=120000.0), "2026Q3", CFG)
+    vn = r["theo_doi_rieng"]["vay_ngan_han"]
+    assert vn["dat_nguong"] and vn["tang_pct"] == 140.0 and vn["chia_von_chu_pct"] == 60.0
+    assert any(c.startswith("Kỳ hạn và thanh khoản") for c in r["theo_doi_rieng"]["canh_bao"])
+    assert not r["co_b"]["bat"] and r["trang_thai"] == "Không bật"
 
 
 # chạy thẳng: đặt cuối file để gom đủ mọi bài kiểm ở trên

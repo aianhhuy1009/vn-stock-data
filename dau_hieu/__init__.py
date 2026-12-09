@@ -3,4 +3,4 @@
 Chỉ tính và lưu kết quả kiểm thử. Không gọi AI, không đổi Telegram, webapp, nhãn FA hay khuyến nghị.
 Mọi ngưỡng chưa kiểm chứng đọc từ config/nguong_thu_nghiem.json.
 """
-PHIEN_BAN_CONG_THUC = "dh-2026-12-09.1"
+PHIEN_BAN_CONG_THUC = "dh-2026-12-09.2"

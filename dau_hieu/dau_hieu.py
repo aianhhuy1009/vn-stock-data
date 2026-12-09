@@ -376,64 +376,89 @@ def B7(bs, p, cfg):
         ly_a.append("không có chi phí lãi vay dương trong 4 quý: không tính EBITDA/lãi vay")
     else:
         ly_a.append("thiếu số để tính EBITDA/lãi vay")
-    # (b)
-    co_b, ly_b, muc_b = False, [], None
-    if nr_e is not None:
-        if nr_e > ty_cfg["no_rong_ebitda_lan"]["rui_ro_lon_tren"]:
-            muc_b = "Lớn"
-        elif nr_e > ty_cfg["no_rong_ebitda_lan"]["rui_ro_vua_tren"]:
-            muc_b = "Vừa"
-        if nr_e >= c["no_rong_ebitda_tu"]:
-            co_b = True
-            ly_b.append(f"nợ vay ròng gấp {nr_e:.2f} lần EBITDA (từ {c['no_rong_ebitda_tu']:g})")
-        else:
-            ly_b.append(f"nợ vay ròng / EBITDA = {nr_e:.2f} lần (dưới {c['no_rong_ebitda_tu']:g})")
-    elif NR is not None and NR <= 0:
+    # (b) Anh chọn phương án 2 (09/12): CHỈ nợ vay ròng/EBITDA; chỉ khi nợ ròng > 0 và EBITDA 4 quý > 0.
+    co_b, ly_b, muc_b, danh_gia_b = False, [], None, None
+    t3, t4 = c["no_rong_ebitda_theo_doi_tren"], c["no_rong_ebitda_nghiem_trong_tren"]
+    if NR is None or E is None:
+        danh_gia_b = "Chưa kết luận"
+        ly_b.append("thiếu số nợ vay ròng hoặc EBITDA: chưa kết luận về đòn bẩy")
+    elif NR <= 0:
+        danh_gia_b = "Không có đòn bẩy ròng"
         ly_b.append("nợ vay ròng âm (tiền và đầu tư ngắn hạn lớn hơn nợ vay): không xếp rủi ro đòn bẩy")
-    elif E is not None and E <= 0:
-        ly_b.append("EBITDA không dương: không tính nợ ròng/EBITDA (tỷ số vô nghĩa), không tự gán rủi ro đòn bẩy")
-    # Anh chốt 09/12: CFO/nợ vay và B1 (có điều kiện CFO âm) KHÔNG kích hoạt cờ (b). CFO chỉ theo dõi riêng.
-    tdr = cfg["chi_bao_theo_doi_rieng"]["cfo_chia_no_vay"]
+    elif E <= 0:
+        danh_gia_b = "Chưa kết luận"
+        ly_b.append("EBITDA 4 quý không dương: mẫu số không hợp lệ, không tính nợ ròng/EBITDA; chưa kết luận về đòn bẩy, "
+                    "KHÔNG có nghĩa là không có rủi ro (khả năng trả lãi xét ở cờ a)")
+    else:
+        if nr_e > t4:
+            co_b, muc_b = True, "Lớn"
+            ly_b.append(f"nợ vay ròng gấp {nr_e:.2f} lần EBITDA (trên {t4:g}: nghiêm trọng)")
+        elif nr_e > t3:
+            co_b, muc_b = True, "Vừa"
+            ly_b.append(f"nợ vay ròng gấp {nr_e:.2f} lần EBITDA (trên {t3:g}: theo dõi)")
+        else:
+            ly_b.append(f"nợ vay ròng / EBITDA = {nr_e:.2f} lần (không trên {t3:g})")
+        danh_gia_b = "Bật" if co_b else "Không bật"
+    # Các chỉ báo dưới đây CHỈ theo dõi riêng: không chạm co_b, muc_b (Anh chốt 09/12).
+    tdr = cfg["chi_bao_theo_doi_rieng"]
     theo_doi = {"cfo_4q_ty": ty(CF), "cfo_chia_no_vay_pct": None if cf_n is None else round(cf_n, 1),
-                "moc_tham_khao_pct": tdr["duoi_pct"],
-                "duoi_moc": cf_n is not None and cf_n < tdr["duoi_pct"],
-                "ghi_chu": "chỉ báo chất lượng dòng tiền, theo dõi riêng; không kích hoạt cờ B7 nào"}
+                "moc_tham_khao_pct": tdr["cfo_chia_no_vay"]["duoi_pct"],
+                "duoi_moc": cf_n is not None and cf_n < tdr["cfo_chia_no_vay"]["duoi_pct"],
+                "ghi_chu": "chỉ báo theo dõi riêng; không kích hoạt cờ B7 nào"}
     if CF is not None and CF < 0:
         theo_doi["cfo_4q_am_ty"] = ty(CF)
-    r["theo_doi_rieng"] = theo_doi
-    if B1(bs, p, cfg)["dieu_kien_bat"]:
-        ly_b.append("B1 (vay ngắn hạn lớn so tiền, CFO âm) đang bật nhưng xét riêng ở B1, không gộp vào cờ đòn bẩy")
-    # trái phiếu: chỉ dùng kỳ có thuyết minh, đẳng thức nợ vay khớp
+    canh_bao = []
+    vc_p = bs.get("bsa78", p)
+    # Kỳ hạn và thanh khoản: vay ngắn hạn (bsa56, gồm vay dài hạn đến hạn) so cùng kỳ, kèm B1
+    tv = tdr["vay_ngan_han_tang"]
+    v1, v0 = bs.get("bsa56", p), bs.get("bsa56", lui(p, 4))
+    gv = None if v1 is None or not v0 else (v1 - v0) / v0 * 100
+    b1 = B1(bs, p, cfg)["dieu_kien_bat"]
+    dat_v = (gv is not None and gv >= tv["tang_tu_pct"] and bool(vc_p) and v1 / vc_p * 100 >= tv["du_no_tu_pct_von_chu"])
+    theo_doi["vay_ngan_han"] = {"ten": tv["_ten"], "vay_ngan_han_ty": ty(v1), "cung_ky_ty": ty(v0),
+                                "tang_pct": None if gv is None else round(gv, 1),
+                                "chia_von_chu_pct": None if v1 is None or not vc_p else round(v1 / vc_p * 100, 1),
+                                "dat_nguong": dat_v, "B1_bat": b1}
+    if dat_v:
+        canh_bao.append(f"{tv['_ten']}: vay ngắn hạn {gv:+.0f}% so cùng kỳ, bằng {v1 / vc_p * 100:.0f}% vốn chủ")
+    if b1:
+        canh_bao.append(f"{tv['_ten']}: B1 đang bật (vay ngắn hạn lớn so tiền, CFO âm), xét riêng ở B1")
+    # Biến động cơ cấu huy động vốn: trái phiếu dài hạn (noc96), chỉ kỳ có thuyết minh và đẳng thức nợ vay khớp
+    tt = tdr["trai_phieu_tang"]
+    tp_td = {"ten": tt["_ten"], "dat_nguong": False}
     k_tm = ky_thuyet_minh_no_vay_gan_nhat(bs, p)
     if k_tm:
         dt_ = dang_thuc_no_vay(bs, k_tm, c["lech_dang_thuc_no_vay_toi_da_pct"])
         r["so_lieu"]["dang_thuc_no_vay"] = {"ky": k_tm, **{k: (ty(v) if isinstance(v, float) and abs(v) > 1e6 else v)
                                                            for k, v in dt_.items()}}
         tp1, tp0 = bs.get("noc96", k_tm), bs.get("noc96", lui(k_tm, 4))
+        tp_td.update({"ky_thuyet_minh": k_tm, "trai_phieu_ty": ty(tp1), "cung_ky_ty": ty(tp0)})
         if dt_["ket_qua"] == "khớp" and tp1 and tp0:
             g = (tp1 - tp0) / tp0 * 100
             vc = bs.get("bsa78", k_tm)
-            if g >= c["trai_phieu_tang_tu_pct"] and vc and tp1 / vc * 100 >= c["trai_phieu_tu_pct_von_chu"]:
-                co_b = True
-                ly_b.append(f"trái phiếu dài hạn {g:+.0f}% (kỳ thuyết minh {k_tm})")
+            tp_td.update({"tang_pct": round(g, 1), "chia_von_chu_pct": None if not vc else round(tp1 / vc * 100, 1)})
+            if g >= tt["tang_tu_pct"] and vc and tp1 / vc * 100 >= tt["du_no_tu_pct_von_chu"]:
+                tp_td["dat_nguong"] = True
+                canh_bao.append(f"{tt['_ten']}: trái phiếu dài hạn {g:+.0f}% so cùng kỳ, bằng {tp1 / vc * 100:.0f}% vốn chủ "
+                                f"(kỳ thuyết minh {k_tm}); đã nằm trong nợ vay ròng, không cộng thêm")
         elif dt_["ket_qua"] != "khớp":
-            ly_b.append(f"cấu trúc nợ vay kỳ {k_tm} chưa đối chiếu được: không xét điều kiện trái phiếu")
+            tp_td["ghi_chu"] = f"cấu trúc nợ vay kỳ {k_tm} chưa đối chiếu được: không xét trái phiếu"
         elif not tp1:
-            ly_b.append(f"không có trái phiếu dài hạn (noc96 = 0, kỳ thuyết minh {k_tm})")
+            tp_td["ghi_chu"] = f"không có trái phiếu dài hạn (noc96 = 0, kỳ thuyết minh {k_tm})"
     else:
-        ly_b.append("không có thuyết minh nợ vay trong 4 quý gần nhất: không xét trái phiếu")
-    # Anh chốt 09/12: nợ vay ròng <= 0 thì không bật cờ đòn bẩy; các điều kiện khác chỉ ghi nhận.
-    if c.get("co_b_chi_khi_no_rong_duong", True) and NR is not None and NR <= 0 and co_b:
-        co_b, muc_b = False, None
-        ly_b.append("nợ vay ròng không dương (tiền và đầu tư ngắn hạn từ mức nợ vay trở lên): không bật cờ đòn bẩy; "
-                    "các điều kiện trên chỉ ghi nhận")
+        tp_td["ghi_chu"] = "không có thuyết minh nợ vay trong 4 quý gần nhất: không xét trái phiếu"
+    theo_doi["trai_phieu"] = tp_td
+    theo_doi["canh_bao"] = canh_bao
+    r["theo_doi_rieng"] = theo_doi
     r["co_a"] = {"bat": co_a, "muc": muc_a, "nguyen_nhan": ly_a}
-    r["co_b"] = {"bat": co_b, "muc": muc_b, "nguyen_nhan": ly_b}
+    r["co_b"] = {"bat": co_b, "muc": muc_b, "danh_gia": danh_gia_b, "nguyen_nhan": ly_b}
     r["vi_sao"] += [f"(a) {'BẬT' if co_a else 'không bật'}: " + "; ".join(ly_a),
                     f"(b) {'BẬT' if co_b else 'không bật'}: " + "; ".join(ly_b)]
+    for cb in canh_bao:
+        r["vi_sao"].append(f"theo dõi riêng (không kích hoạt B7): {cb}")
     if cf_n is not None:
         r["vi_sao"].append(f"theo dõi riêng (không kích hoạt B7): CFO 4 quý {tien(CF)} = {cf_n:.1f}% nợ vay"
-                           + (f", dưới mốc tham khảo {tdr['duoi_pct']:g}%" if theo_doi["duoi_moc"] else ""))
+                           + (f", dưới mốc tham khảo {tdr['cfo_chia_no_vay']['duoi_pct']:g}%" if theo_doi["duoi_moc"] else ""))
     r["pham_vi"] = ("EBITDA từ EBIT lõi; nợ vay ngân hàng và trái phiếu trên bảng cân đối; chưa gồm nợ thuê hoạt động, "
                     "lãi vay vốn hóa, trái phiếu đến hạn: không phải bức tranh đòn bẩy hoàn chỉnh")
     r["chua_kiem"] += ["nợ thuê hoạt động", "lịch đáo hạn 12-24 tháng", "lãi vay vốn hóa [Cần PDF]"]

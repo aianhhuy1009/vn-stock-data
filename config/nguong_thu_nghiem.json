@@ -1,6 +1,6 @@
 {
   "_ghi_chu": "Ngưỡng THỬ NGHIỆM của mục 'dấu hiệu báo trước' (thiết kế v9). Chưa phải luật: chỉ đổi khi qua kiểm định ngoài mẫu và Anh duyệt. Mỗi lần đổi thêm một dòng vào lich_su_doi.",
-  "phien_ban": "2026-12-09.3",
+  "phien_ban": "2026-12-09.4",
   "lich_su_doi": [
     {
       "ngay": "2026-12-08",
@@ -21,6 +21,11 @@
       "ngay": "2026-12-09",
       "phien_ban": "2026-12-09.3",
       "ly_do": "Anh chốt 09/12 (lần 2): CFO/nợ vay không kích hoạt cờ B7(b). Khóa B7.cfo_no_vay_duoi_pct chuyển sang chi_bao_theo_doi_rieng.cfo_chia_no_vay.duoi_pct (mốc tham khảo, không phải điều kiện B7). B1 không còn gộp vào cờ (b)."
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.4",
+      "ly_do": "Anh chọn phương án 2 (09/12): B7(b) chỉ xét nợ vay ròng/EBITDA, khi nợ ròng > 0 và EBITDA > 0; trên 3 lần theo dõi (Vừa), trên 4 lần nghiêm trọng (Lớn). B7.no_rong_ebitda_tu (4, từ 4 trở lên) thay bằng no_rong_ebitda_theo_doi_tren 3 và no_rong_ebitda_nghiem_trong_tren 4. B7.trai_phieu_tang_tu_pct, trai_phieu_tu_pct_von_chu chuyển sang chi_bao_theo_doi_rieng.trai_phieu_tang (giữ số). Thêm chi_bao_theo_doi_rieng.vay_ngan_han_tang (thử nghiệm)."
     }
   ],
   "lop1": {
@@ -184,12 +189,10 @@
   },
   "B7": {
     "ebitda_lai_vay_duoi": 3.0,
-    "no_rong_ebitda_tu": 4.0,
-    "trai_phieu_tang_tu_pct": 50.0,
-    "trai_phieu_tu_pct_von_chu": 10.0,
+    "no_rong_ebitda_theo_doi_tren": 3.0,
+    "no_rong_ebitda_nghiem_trong_tren": 4.0,
     "lech_dang_thuc_no_vay_toi_da_pct": 1.0,
-    "co_b_chi_khi_no_rong_duong": true,
-    "_ghi_chu": "Cờ (a): EBITDA/lãi vay dưới ebitda_lai_vay_duoi, hoặc EBITDA <= 0 khi có lãi vay và nợ vay. Cờ (b): chỉ khi nợ vay ròng dương, xét nợ ròng/EBITDA từ no_rong_ebitda_tu, hoặc trái phiếu dài hạn tăng. CFO/nợ vay và B1 KHÔNG kích hoạt cờ nào."
+    "_ghi_chu": "Cờ (a): EBITDA/lãi vay dưới ebitda_lai_vay_duoi (dưới 1,5 Lớn, 1,5 đến dưới 3 Vừa), hoặc EBITDA <= 0 khi có lãi vay và nợ vay. Cờ (b) CHỈ xét nợ vay ròng/EBITDA, và chỉ khi nợ vay ròng > 0 và EBITDA 4 quý > 0: trên no_rong_ebitda_theo_doi_tren bật mức Vừa (theo dõi), trên no_rong_ebitda_nghiem_trong_tren bật mức Lớn (nghiêm trọng). EBITDA <= 0: mẫu số không hợp lệ, cờ (b) Chưa kết luận, không coi là không rủi ro. Trái phiếu tăng, vay ngắn hạn tăng, CFO/nợ vay, B1: chỉ theo dõi riêng (chi_bao_theo_doi_rieng), KHÔNG kích hoạt cờ nào."
   },
   "thue_suat_du_phong_pct": 20.0,
   "rui_ro_nghiem_trong_telegram": {
@@ -267,9 +270,21 @@
     "casa_giam_tu_diem": 3.0
   },
   "chi_bao_theo_doi_rieng": {
-    "_ghi_chu": "Chỉ báo theo dõi riêng, hiển thị kèm, KHÔNG kích hoạt dấu hiệu nào.",
+    "_ghi_chu": "Chỉ báo theo dõi riêng, hiển thị kèm B7, KHÔNG kích hoạt dấu hiệu nào (Anh chốt 09/12, phương án 2).",
     "cfo_chia_no_vay": {
       "duoi_pct": 10.0
+    },
+    "trai_phieu_tang": {
+      "_ten": "Biến động cơ cấu huy động vốn",
+      "tang_tu_pct": 50.0,
+      "du_no_tu_pct_von_chu": 10.0,
+      "_ghi_chu": "Trái phiếu dài hạn noc96 tăng so cùng kỳ từ tang_tu_pct VÀ dư nợ từ du_no_tu_pct_von_chu vốn chủ. Ngưỡng cũ của B7(b), giữ nguyên số."
+    },
+    "vay_ngan_han_tang": {
+      "_ten": "Kỳ hạn và thanh khoản",
+      "tang_tu_pct": 50.0,
+      "du_no_tu_pct_von_chu": 10.0,
+      "_ghi_chu": "Vay ngắn hạn bsa56 (gồm vay dài hạn đến hạn) tăng so cùng kỳ từ tang_tu_pct VÀ dư nợ từ du_no_tu_pct_von_chu vốn chủ; kèm trạng thái B1. Ngưỡng thử nghiệm, lấy cùng mức với trái phiếu, chưa kiểm chứng."
     }
   }
 }

@@ -15,7 +15,7 @@ from pathlib import Path
 os.environ["VI_MO"] = "off"
 ROOT = Path(__file__).resolve().parent
 import vi_mo  # noqa: E402
-from vi_mo import kho, kiem_cu, lai_suat, nguon_nhnn, nguon_nso  # noqa: E402
+from vi_mo import kho, kiem_cu, lai_suat, nguon_lnh, nguon_nhnn, nguon_nso  # noqa: E402
 from vi_mo import mo_hinh as M  # noqa: E402
 
 MAU = Path(__file__).resolve().parent / "vi_mo" / "mau"
@@ -220,32 +220,96 @@ check("B7 quá 60 ngày chưa rà soát quyết định mới -> STALE, ghi cầ
       cu["status"] == M.STALE and "rà soát" in cu["ghi_chu"] and cu["value"] == 4.5, cu)
 check("B7 trong 60 ngày từ lần rà soát -> AVAILABLE", lai_suat.tai_ngay("2027-02-07", cfg)[0]["status"] == M.AVAILABLE)
 
-# ---------------------------------------------------------------- B8 liên ngân hàng: NOT_AVAILABLE, không lấy số thay thế
-bang = vi_mo.thu_thap(fake_get({"sbv.gov.vn": HTML_TG.encode(), "wp-json": (MAU / "wp_cpi.json").read_bytes(),
-                                "tin-tuc-thong-ke": (MAU / "bai_cpi_links.html").read_bytes(), ".xlsx": XLSX}),
-                      t("2026-12-09T10:00"))
-lnh = [o for o in bang if o["indicator"].startswith("interbank") or o["indicator"] == "usd_vnd_interbank"]
-check("B8 lãi suất liên ngân hàng O/N, 1 tuần, 2 tuần, 1 tháng và tỷ giá liên ngân hàng đều NOT_AVAILABLE, value None",
-      len(lnh) == 5 and all(o["status"] == M.NOT_AVAILABLE and o["value"] is None for o in lnh), lnh)
+# ---------------------------------------------------------------- B8 liên ngân hàng: chỉ số NHNN đăng, không suy diễn
+LNH = (MAU / "lnh.json").read_bytes()
+LSDH = (MAU / "ls_dieu_hanh_nhnn.json").read_bytes()
+R_OK = {"content-structures/3450260": LNH, "content-structures/3450482": LSDH, "sbv.gov.vn": HTML_TG.encode(),
+        "wp-json": (MAU / "wp_cpi.json").read_bytes(), "tin-tuc-thong-ke": (MAU / "bai_cpi_links.html").read_bytes(),
+        ".xlsx": XLSX}
+bang = vi_mo.thu_thap(fake_get(R_OK), t("2026-12-09T10:00"))
+vals = {o["indicator"]: o for o in bang}
+on = vals["interbank_on"]
+check("B8 liên ngân hàng qua đêm 4,05%/năm ngày giao dịch 07/12/2026, NHNN đăng 08/12 04:17, doanh số 867.865 tỷ",
+      on["value"] == 4.05 and on["status"] == M.AVAILABLE and on["reference_period"] == "2026-12-07"
+      and on["effective_date"] == "2026-12-07" and on["published_at"] == "2026-12-08T04:17:00+07:00"
+      and on["doanh_so_ty_dong"] == 867865 and on["source_name"] == M.NHNN, on)
+check("B8 đủ 7 kỳ hạn (qua đêm, 1-2 tuần, 1-3-6-9 tháng), số đúng NHNN đăng",
+      [vals[m]["value"] for m in ("interbank_on", "interbank_1w", "interbank_2w", "interbank_1m", "interbank_3m",
+                                  "interbank_6m", "interbank_9m")] == [4.05, 4.4, 4.82, 7.1, 7.4, 8.27, 8.8])
+check("B8 tỷ giá USD/VND liên ngân hàng vẫn NOT_AVAILABLE, value None",
+      vals["usd_vnd_interbank"]["status"] == M.NOT_AVAILABLE and vals["usd_vnd_interbank"]["value"] is None)
+truoc = {o["indicator"]: o for o in vi_mo.thu_thap(fake_get(R_OK), t("2026-12-08T03:00"))}
+check("B8 point-in-time: lúc 03:00 ngày 08/12 số ngày 07/12 chưa đăng -> dùng ngày 04/12 (4,59%)",
+      truoc["interbank_on"]["value"] == 4.59 and truoc["interbank_on"]["reference_period"] == "2026-12-04", truoc["interbank_on"])
+d = json.loads(LNH)
+d["items"][0]["contentFields"] = [f for f in d["items"][0]["contentFields"]
+                                  if not (f.get("nestedContentFields") and f["nestedContentFields"][0]["contentFieldValue"]["data"] == "9 Tháng")]
+thieu9 = {o["indicator"]: o for o in nguon_lnh.doc_lnh(json.dumps(d), t("2026-12-09T10:00"))}
+check("B8 NHNN không đăng kỳ 9 tháng hôm đó -> NOT_PUBLISHED, không lấy số ngày khác bù vào",
+      thieu9["interbank_9m"]["status"] == M.NOT_PUBLISHED and thieu9["interbank_9m"]["value"] is None
+      and thieu9["interbank_on"]["value"] == 4.05, thieu9["interbank_9m"])
+sai = nguon_lnh.doc_lnh(LNH.replace(b'"4,05"', b'"45,0"'), t("2026-12-09T10:00"))[0]
+check("B8 số vô lý (45%) -> INVALID, không có số", sai["status"] == M.INVALID and sai["value"] is None, sai)
+check("B8 NHNN trả trang lạ (không phải JSON) -> INVALID",
+      nguon_lnh.doc_lnh(b"<html>bao tri</html>")[0]["status"] == M.INVALID)
+mat_lnh = {o["indicator"]: o for o in vi_mo.thu_thap(fake_get({"content-structures": OSError("403 No server"), **R_OK}),
+                                                     t("2026-12-09T10:00"))}
+check("B8 không vào được NHNN -> SOURCE_UNAVAILABLE, không suy ra từ lãi suất điều hành",
+      all(mat_lnh[m]["status"] == M.SOURCE_UNAVAILABLE and mat_lnh[m]["value"] is None
+          for m in ("interbank_on", "interbank_1w", "interbank_1m")), mat_lnh["interbank_on"])
+cu_lnh = vi_mo.danh_gia_lnh(nguon_lnh.doc_lnh(LNH, t("2026-12-09T10:00")), t("2026-12-14T10:00"))[0]
+check("B8 quá 3 ngày làm việc không có số mới (07/12 -> 14/12) -> STALE, giữ số, ghi lý do",
+      cu_lnh["status"] == M.STALE and cu_lnh["value"] == 4.05 and "ngày làm việc" in cu_lnh["ghi_chu"], cu_lnh)
 try:
     M.quan_sat("interbank_on", 4.3, "%/năm", "2026-12-09", None, None, "báo chí", None, status=M.NOT_AVAILABLE)
     check("B8 không thể gắn số vào trạng thái thiếu", M.quan_sat("x", 1, "%", None, None, None, "", None, status=M.NOT_AVAILABLE)["value"] is None)
 except AssertionError as e:
     check("B8 không thể gắn số vào trạng thái thiếu", False, e)
-ag = vi_mo.cho_agent(bang)
-on = next(x for x in ag if x["chi_tieu"].startswith("Lãi suất liên ngân hàng"))
-check("B8 Agent Vĩ mô nhận trạng thái NOT_AVAILABLE, không có gia_tri", on["trang_thai"] == M.NOT_AVAILABLE and "gia_tri" not in on, on)
-check("B8 lịch sử không ghi chỉ tiêu thiếu số", not [o for o in kho.ghi_them([], bang) if o["indicator"].startswith("interbank")])
+ag = {x["chi_tieu"]: x for x in vi_mo.cho_agent(bang)}
+a_on = ag["Lãi suất bình quân liên ngân hàng kỳ hạn qua đêm"]
+check("B8 Agent Vĩ mô nhận số, ngày giao dịch, ngày đăng, nguồn",
+      a_on["gia_tri"] == 4.05 and a_on["ngay_ap_dung"] == "2026-12-07" and a_on["ngay_cong_bo"] == "2026-12-08"
+      and a_on["nguon"] == M.NHNN, a_on)
+a_mat = {x["chi_tieu"]: x for x in vi_mo.cho_agent(list(mat_lnh.values()))}["Lãi suất bình quân liên ngân hàng kỳ hạn qua đêm"]
+check("B8 nguồn lỗi: Agent nhận trạng thái, không có gia_tri", "gia_tri" not in a_mat and a_mat["trang_thai"] == M.SOURCE_UNAVAILABLE, a_mat)
+ls1 = kho.ghi_them([], bang)
+check("B8 lịch sử ghi 7 kỳ hạn liên ngân hàng; chạy lại không trùng",
+      len([o for o in ls1 if o["indicator"].startswith("interbank")]) == 7 and kho.ghi_them(ls1, bang) == [])
+check("B8 lịch sử không ghi chỉ tiêu thiếu số", not [o for o in kho.ghi_them([], list(mat_lnh.values())) if o["indicator"].startswith("interbank")])
+
+# ---------------------------------------------------------------- B7b đối chiếu lãi suất điều hành với trang NHNN
+rf = vals["refinancing_rate"]
+check("B7b trang NHNN khớp mức 4,5% và số 1123/QĐ-NHNN -> KHOP, vẫn AVAILABLE", rf["doi_chieu_nhnn"] == "KHOP"
+      and rf["status"] == M.AVAILABLE and vals["rediscount_rate"]["doi_chieu_nhnn"] == "KHOP", rf)
+check("B7b ghi chú chỗ trang NHNN ghi ngày áp dụng 19/03/2023 khác ngày hiệu lực 19/06/2023, dùng ngày quyết định",
+      "2023-03-19" in rf["ghi_chu_doi_chieu"] and rf["effective_date"] == "2023-06-19", rf.get("ghi_chu_doi_chieu"))
+check("B7b cho vay qua đêm: trang NHNN không đăng -> NHNN_KHONG_DANG", vals["overnight_lending_rate"]["doi_chieu_nhnn"] == "NHNN_KHONG_DANG")
+lech = {o["indicator"]: o for o in lai_suat.doi_chieu(lai_suat.tai_ngay("2026-12-09"),
+                                                       nguon_lnh.doc_lsdh(LSDH.replace("4,500%".encode(), "4,000%".encode())))}
+check("B7b trang NHNN ghi mức khác cấu hình -> STALE 'cần rà soát', giữ số cấu hình (không tự đổi theo web)",
+      lech["refinancing_rate"]["status"] == M.STALE and lech["refinancing_rate"]["value"] == 4.5
+      and "cần rà soát" in lech["refinancing_rate"]["ghi_chu"] and lech["refinancing_rate"]["doi_chieu_nhnn"] == "LECH",
+      lech["refinancing_rate"])
+moi_qd = {o["indicator"]: o for o in lai_suat.doi_chieu(lai_suat.tai_ngay("2026-12-09"),
+                                                         nguon_lnh.doc_lsdh(LSDH.replace("1123/".encode(), "2001/".encode())))}
+check("B7b trang NHNN có quyết định mới (số khác) -> cần rà soát", moi_qd["rediscount_rate"]["doi_chieu_nhnn"] == "LECH"
+      and moi_qd["rediscount_rate"]["status"] == M.STALE)
+chua = lai_suat.doi_chieu(lai_suat.tai_ngay("2026-12-09"), {"_loi": "403"})[0]
+check("B7b không lấy được trang NHNN -> CHUA_DOI_CHIEU, số cấu hình vẫn AVAILABLE",
+      chua["doi_chieu_nhnn"] == "CHUA_DOI_CHIEU" and chua["status"] == M.AVAILABLE)
+check("B7b nguồn chính vẫn là Cổng Chính phủ (trang NHNN chỉ đối chiếu)", rf["source_status"] == "OFFICIAL_GOVERNMENT_CONFIRMATION")
 
 # ---------------------------------------------------------------- tổng thể
-vals = {o["indicator"]: o for o in bang}
 check("thu_thap đủ: tỷ giá, CPI, 3 lãi suất điều hành",
       vals["usd_vnd_central"]["value"] == 25694 and vals["cpi_yoy"]["value"] == 3.14
       and vals["refinancing_rate"]["value"] == 4.5, {k: vals[k].get("value") for k in ("usd_vnd_central", "cpi_yoy", "refinancing_rate")})
 line = vi_mo.dong_telegram(bang)
 print("   " + line)
-check("dòng Telegram có nguồn, ngày và ghi liên ngân hàng chưa có dữ liệu",
-      "25.694" in line and "+3,14%" in line and "Cục Thống kê" in line and "chưa có dữ liệu" in line and "4,5%" in line, line)
+check("dòng Telegram có nguồn, ngày và liên ngân hàng qua đêm 4,05% ngày 07/12",
+      "25.694" in line and "+3,14%" in line and "Cục Thống kê" in line and "qua đêm 4,05% (ngày 07/12)" in line and "4,5%" in line, line)
+line_mat = vi_mo.dong_telegram(list(mat_lnh.values()))
+check("dòng Telegram khi NHNN lỗi: ghi rõ không truy cập được, không có số liên ngân hàng",
+      "liên ngân hàng: không truy cập được nguồn" in line_mat, line_mat)
 check("dòng Telegram ngắn (tối đa 50 từ)", len(line.split()) <= 50, len(line.split()))
 mat = vi_mo.thu_thap(fake_get({}), t("2026-12-09T10:00"))
 vm = {o["indicator"]: o for o in mat}
@@ -266,8 +330,7 @@ class Kho:  # giả lập store.py
 
 
 st = Kho()
-ok_get = fake_get({"sbv.gov.vn": HTML_TG.encode(), "wp-json": (MAU / "wp_cpi.json").read_bytes(),
-                   "tin-tuc-thong-ke": (MAU / "bai_cpi_links.html").read_bytes(), ".xlsx": XLSX})
+ok_get = fake_get(R_OK)
 b1 = vi_mo.bang_hien_tai(st, ok_get, t("2026-12-09T10:00"))
 st.d = {k: v for k, v in st.d.items() if k.endswith(":cuoi")}  # hết hạn đệm, nguồn lỗi
 b2 = {o["indicator"]: o for o in vi_mo.bang_hien_tai(st, fake_get({}), t("2026-12-15T10:00"))}

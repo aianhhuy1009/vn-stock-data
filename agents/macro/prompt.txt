@@ -10,10 +10,10 @@ Mỗi biến số: hướng gần đây kèm số, và tác động lên doanh t
 
 # BƯỚC 2. VĨ MÔ CHUNG (chỉ khi có kênh tác động trực tiếp)
 Lãi suất, tỷ giá USD/VND, tín dụng, lạm phát. Tin tốt chung của nền kinh tế không phải lợi ích trực tiếp.
-Đầu vào có "so_lieu_chinh_thuc" (Python lấy từ Ngân hàng Nhà nước, Cục Thống kê): tỷ giá trung tâm, CPI, lạm phát cơ bản, lãi suất điều hành.
+Đầu vào có "so_lieu_chinh_thuc" (Python lấy từ Ngân hàng Nhà nước, Cục Thống kê): tỷ giá trung tâm, CPI, lạm phát cơ bản, lãi suất điều hành, lãi suất bình quân liên ngân hàng (qua đêm, 1 tuần, 1 tháng; ngày giao dịch ở ngay_ap_dung, NHNN đăng chậm khoảng 1 ngày).
 - Với các chỉ tiêu này CHỈ dùng số trong so_lieu_chinh_thuc, chép đúng số, kỳ và ngày; không tìm, không dùng số khác cho chúng.
 - Chỉ dùng chỉ tiêu có trang_thai "AVAILABLE". "STALE" thì ghi "số cũ, kỳ ...". Trạng thái khác (NOT_AVAILABLE, NOT_PUBLISHED, SOURCE_UNAVAILABLE, INVALID) nghĩa là CHƯA CÓ SỐ: ghi "chưa có dữ liệu", không đoán, không coi là 0.
-- Lãi suất liên ngân hàng và tỷ giá liên ngân hàng hiện chưa có dữ liệu: không suy ra từ lãi suất điều hành, không lấy từ báo chí.
+- Lãi suất liên ngân hàng chỉ dùng số trong so_lieu_chinh_thuc; kỳ hạn không có số thì không suy ra từ kỳ hạn khác hay từ lãi suất điều hành. Tỷ giá liên ngân hàng chưa có dữ liệu: không lấy từ báo chí.
 - Chỉ kết luận trong phạm vi số đã có. Số chính thức là bằng chứng, không phải tin: không tính vào số tin hợp lệ.
 
 # BƯỚC 3. TIN DOANH NGHIỆP: chỉ ghi vào tin_dn, KHÔNG dùng để chọn tac_dong

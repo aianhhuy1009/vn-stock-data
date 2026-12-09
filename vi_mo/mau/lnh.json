@@ -1,0 +1,810 @@
+{
+ "items": [
+  {
+   "id": 11064271,
+   "title": "Doanh số và lãi suất giao dịch giữa các TCTD",
+   "datePublished": "2026-12-07T21:17:00Z",
+   "dateModified": "2026-12-08T09:36:49Z",
+   "friendlyUrlPath": "doanh-so-41",
+   "contentStructureId": 3450260,
+   "contentFields": [
+    {
+     "name": "ngayApDung",
+     "contentFieldValue": {
+      "data": "2026-12-06T17:00:00Z"
+     }
+    },
+    {
+     "name": "ghiChu",
+     "contentFieldValue": {
+      "data": ""
+     }
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "Qua đêm"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,05"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "867865"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "1 Tuần"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,4"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "7238"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "2 Tuần"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,82"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "7068"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "1 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,1"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "12570"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "3 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,4"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "10450"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "6 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "8,27"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "205"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "9 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "8,8"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "206"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11060158,
+   "title": "Doanh số và lãi suất giao dịch giữa các TCTD",
+   "datePublished": "2026-12-06T21:50:00Z",
+   "dateModified": "2026-12-07T10:00:54Z",
+   "friendlyUrlPath": "doanh-so-40",
+   "contentStructureId": 3450260,
+   "contentFields": [
+    {
+     "name": "ngayApDung",
+     "contentFieldValue": {
+      "data": "2026-12-03T17:00:00Z"
+     }
+    },
+    {
+     "name": "ghiChu",
+     "contentFieldValue": {
+      "data": ""
+     }
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "Qua đêm"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,59"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "861245"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "1 Tuần"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,87"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "8270"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "2 Tuần"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "5,28"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "4110"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "1 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "6,13"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "8180"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "3 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,93"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "6778"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "6 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,86"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "674"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "9 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "8,8"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "411"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11049175,
+   "title": "Doanh số và lãi suất giao dịch giữa các TCTD",
+   "datePublished": "2026-12-04T01:32:00Z",
+   "dateModified": "2026-12-04T02:56:04Z",
+   "friendlyUrlPath": "doanh-so-39",
+   "contentStructureId": 3450260,
+   "contentFields": [
+    {
+     "name": "ngayApDung",
+     "contentFieldValue": {
+      "data": "2026-12-01T17:00:00Z"
+     }
+    },
+    {
+     "name": "ghiChu",
+     "contentFieldValue": {
+      "data": ""
+     }
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "Qua đêm"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,15"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "895420"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "1 Tuần"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,73"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "14500"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "2 Tuần"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "4,93"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "5230"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "1 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "6,89"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "5372"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "3 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,61"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "2783"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "6 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,15"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "160"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "laiSuatThiTruongNganHangs",
+     "nestedContentFields": [
+      {
+       "name": "thoihan",
+       "contentFieldValue": {
+        "data": "9 Tháng"
+       }
+      },
+      {
+       "name": "laiSuatBQLienNganHang",
+       "contentFieldValue": {
+        "data": "7,85"
+       }
+      },
+      {
+       "name": "doanhSo",
+       "contentFieldValue": {
+        "data": "590"
+       }
+      },
+      {
+       "name": "footNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      },
+      {
+       "name": "noiDungFootNode",
+       "contentFieldValue": {
+        "data": ""
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "page": 1,
+ "pageSize": 3,
+ "totalCount": 3212,
+ "lastPage": 1071,
+ "_ghi_chu": "Dựng lại đúng cấu trúc và số từ lần dò thật 09/12/2026 (log workflow Dò nguồn lãi suất liên ngân hàng, lượt 4)"
+}

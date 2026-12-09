@@ -3,7 +3,7 @@
 Đã dò 09/12/2026 từ máy chủ Mỹ: trang trả HTML khoảng 3 giây, có câu
 "công bố tỷ giá trung tâm ... áp dụng cho ngày dd/mm/yyyy ... 1 Đô la Mỹ = 25.694 VND ... Số văn bản 508/TB-NHNN
 Ngày ban hành 09/12/2026". NHNN tự chặn tạm (403) khi bị gọi dồn khoảng 10 lần: luôn đệm, gọi ít.
-Trang lãi suất cũ (dttktt.sbv.gov.vn) không trả lời máy chủ nước ngoài, nên lãi suất không lấy ở đây.
+Trang lãi suất cũ (dttktt.sbv.gov.vn) không trả lời máy chủ nước ngoài; lãi suất liên ngân hàng lấy ở nguon_lnh.py.
 """
 from __future__ import annotations
 
@@ -72,10 +72,6 @@ def lay_ty_gia(get) -> dict:
 def chua_co_nguon(retrieved_at=None) -> list[dict]:
     """Chỉ tiêu Anh muốn có nhưng chưa có nguồn chính thức có cấu trúc: luôn NOT_AVAILABLE, không suy diễn."""
     ly = "chưa có nguồn chính thức có cấu trúc truy cập được từ máy chủ bot"
-    out = [M.thieu("usd_vnd_interbank", "VND/USD", M.NOT_AVAILABLE, M.NHNN, ly, retrieved_at,
-                   "Tỷ giá USD/VND liên ngân hàng")]
-    for ma, ten in (("interbank_on", "qua đêm"), ("interbank_1w", "1 tuần"), ("interbank_2w", "2 tuần"),
-                    ("interbank_1m", "1 tháng")):
-        out.append(M.thieu(ma, "%/năm", M.NOT_AVAILABLE, M.NHNN, ly, retrieved_at,
-                           f"Lãi suất liên ngân hàng kỳ hạn {ten}"))
-    return out
+    # Lãi suất liên ngân hàng đã có nguồn (nguon_lnh.py, JSON công khai NHNN, Anh duyệt 09/12/2026).
+    return [M.thieu("usd_vnd_interbank", "VND/USD", M.NOT_AVAILABLE, M.NHNN, ly, retrieved_at,
+                    "Tỷ giá USD/VND liên ngân hàng")]

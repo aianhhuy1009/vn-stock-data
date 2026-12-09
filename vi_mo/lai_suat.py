@@ -17,7 +17,7 @@ from . import mo_hinh as M
 
 FILE = Path(__file__).resolve().parent.parent / "config" / "lai_suat_dieu_hanh.json"
 NGUONG_RA_SOAT = 60  # ngày
-THU_TU_NGUON = ("ORIGINAL_SBV_DOCUMENT", "OFFICIAL_GOVERNMENT_CONFIRMATION", "REFERENCE_TEXT")
+THU_TU_NGUON = ("ORIGINAL_SBV_DOCUMENT", "OFFICIAL_GOVERNMENT_CONFIRMATION", "SBV_WEBPAGE_CROSSCHECK", "REFERENCE_TEXT")
 
 
 def doc(path: Path | None = None) -> dict:
@@ -96,4 +96,42 @@ def tai_ngay(ngay: dt.date | str, cfg: dict | None = None, retrieved_at=None) ->
                               document_number=q["document_number"], ten=ten, nhap_tay=True,
                               source_status=n["loai"], nguon_xac_nhan=n.get("ten"),
                               ngay_ra_soat=rs.isoformat() if rs else None, ghi_chu=gc))
+    return out
+
+
+def doi_chieu(ds: list[dict], nhnn: dict | None) -> list[dict]:
+    """Đối chiếu mức trong cấu hình với trang 'Lãi suất NHNN quy định' (Anh duyệt 09/12/2026).
+    Khớp mức và số quyết định -> doi_chieu_nhnn KHOP. Lệch -> STALE 'cần rà soát' (giữ số cấu hình, không tự đổi
+    theo trang web). Trang không đăng mã đó (vd. cho vay qua đêm) -> NHNN_KHONG_DANG. Không lấy được -> CHUA_DOI_CHIEU.
+    Trang NHNN ghi ngày áp dụng khác ngày hiệu lực của quyết định -> chỉ ghi chú, dùng ngày của quyết định."""
+    out = []
+    for o in ds:
+        if o.get("value") is None or o.get("indicator") not in ("refinancing_rate", "rediscount_rate",
+                                                                "overnight_lending_rate"):
+            out.append(o)
+            continue
+        o = dict(o)
+        if not nhnn or nhnn.get("_loi"):
+            o["doi_chieu_nhnn"] = "CHUA_DOI_CHIEU"
+            o["ghi_chu_doi_chieu"] = (nhnn or {}).get("_loi") or "chưa lấy trang NHNN"
+        elif o["indicator"] not in nhnn:
+            o["doi_chieu_nhnn"] = "NHNN_KHONG_DANG"
+        else:
+            t = nhnn[o["indicator"]]
+            so_qd = (o.get("document_number") or "").split("/")[0]
+            khop = t.get("gia_tri") is not None and abs(t["gia_tri"] - o["value"]) < 1e-9 \
+                and so_qd and (t.get("van_ban") or "").startswith(so_qd + "/")
+            o["doi_chieu_nhnn"] = "KHOP" if khop else "LECH"
+            o["nhnn_trang"] = {"gia_tri": t.get("gia_tri"), "van_ban": t.get("van_ban"), "url": nhnn.get("url"),
+                               "ngay_ap_dung_trang": nhnn.get("ngay_ap_dung_trang"), "lay_luc": nhnn.get("retrieved_at")}
+            if not khop:
+                o["status"] = M.STALE
+                o["ghi_chu"] = "; ".join(x for x in (
+                    f"cần rà soát: trang NHNN ghi {t.get('gia_tri')}% theo {t.get('van_ban')}, khác cấu hình",
+                    o.get("ghi_chu")) if x)
+            elif nhnn.get("ngay_ap_dung_trang") and nhnn["ngay_ap_dung_trang"] != o.get("effective_date"):
+                o["ghi_chu_doi_chieu"] = (f"trang NHNN ghi ngày áp dụng {nhnn['ngay_ap_dung_trang']} "
+                                          f"(tiêu đề '{nhnn.get('tieu_de')}'), khác ngày hiệu lực {o.get('effective_date')} "
+                                          "của quyết định; dùng ngày của quyết định")
+        out.append(o)
     return out

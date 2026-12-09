@@ -1,5 +1,6 @@
 """Số vĩ mô chính thức cho bot (Anh duyệt 09/12/2026): tỷ giá trung tâm (NHNN), CPI (Cục Thống kê),
-lãi suất điều hành (file cấu hình có văn bản gốc). Python lấy số, AI chỉ diễn giải. 0 token.
+lãi suất điều hành (file cấu hình có nguồn xác nhận, đối chiếu tự động với trang NHNN), lãi suất bình quân liên ngân
+hàng (JSON công khai của NHNN). Python lấy số, AI chỉ diễn giải. 0 token.
 
 Không lấy từ Vietstock, CafeF hay ngân hàng thương mại. Thiếu số thì ghi rõ trạng thái, không thay bằng 0.
 Chỉ dùng thư viện chuẩn (chạy trên Render và trong repo vn-stock-snapshots).
@@ -12,7 +13,7 @@ import threading
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import kho, kiem_cu, lai_suat, nguon_nhnn, nguon_nso
+from . import kho, kiem_cu, lai_suat, nguon_lnh, nguon_nhnn, nguon_nso
 from . import mo_hinh as M
 
 PHIEN_BAN = "vi-mo-1"
@@ -29,11 +30,30 @@ def http_get(url: str, timeout: float = TIMEOUT) -> bytes:
 def thu_thap(get=http_get, now: dt.datetime | None = None) -> list[dict]:
     """Lấy mới toàn bộ (không đệm). Dùng cho lượt chạy hằng ngày và khi đệm của bot hết hạn."""
     now = now or M.bay_gio()
-    with ThreadPoolExecutor(2) as ex:
+    with ThreadPoolExecutor(4) as ex:
         f_tg = ex.submit(nguon_nhnn.lay_ty_gia, get)
         f_cpi = ex.submit(nguon_nso.lay_cpi, get)
-        tg, (cpi, _bai) = f_tg.result(), f_cpi.result()
-    return danh_gia([tg], cpi, now) + lai_suat.tai_ngay(now.date()) + nguon_nhnn.chua_co_nguon(now)
+        f_lnh = ex.submit(nguon_lnh.lay_lnh, get, now)
+        f_ls = ex.submit(nguon_lnh.lay_lsdh, get)
+        tg, (cpi, _bai), lnh, lsdh = f_tg.result(), f_cpi.result(), f_lnh.result(), f_ls.result()
+    return ghep([tg], cpi, lnh, lsdh, now)
+
+
+def ghep(ty_gia: list[dict], cpi: list[dict], lnh: list[dict], lsdh: dict | None, now: dt.datetime) -> list[dict]:
+    """Bảng đầy đủ: tỷ giá, CPI, liên ngân hàng, lãi suất điều hành (đã đối chiếu trang NHNN), chỉ tiêu chưa có nguồn."""
+    return (danh_gia(ty_gia, cpi, now) + danh_gia_lnh(lnh, now)
+            + lai_suat.doi_chieu(lai_suat.tai_ngay(now.date()), lsdh) + nguon_nhnn.chua_co_nguon(now))
+
+
+def danh_gia_lnh(lnh: list[dict], now: dt.datetime) -> list[dict]:
+    """Point-in-time (chỉ số đã đăng trước lúc phân tích) và số cũ: quá 3 ngày làm việc từ ngày giao dịch -> STALE."""
+    out = []
+    for o in lnh:
+        if o.get("value") is not None and o.get("published_at") and M.thoi_diem(o["published_at"]) > now:
+            o = M.thieu(o["indicator"], o["unit"], M.NOT_PUBLISHED, M.NHNN,
+                        "số liên ngân hàng mới nhất đăng sau thời điểm phân tích", o.get("retrieved_at"), o.get("ten"))
+        out.append(kiem_cu.danh_gia_ty_gia(o, now))
+    return out
 
 
 def danh_gia(ty_gia: list[dict], cpi: list[dict], now: dt.datetime) -> list[dict]:
@@ -49,7 +69,7 @@ def danh_gia(ty_gia: list[dict], cpi: list[dict], now: dt.datetime) -> list[dict
 
 # ------------------------------------------------------------------ đệm cho bot (Render Key Value)
 _KHOA = "vimo:" + PHIEN_BAN
-_TTL = {"ty_gia": 6 * 3600, "cpi": 24 * 3600}
+_TTL = {"ty_gia": 6 * 3600, "cpi": 24 * 3600, "lnh": 6 * 3600, "lsdh": 24 * 3600}
 _TTL_CUOI = 45 * 86400  # bản tốt gần nhất: dùng khi nguồn lỗi, vẫn bị đánh giá số cũ
 _khoa_lam_moi = threading.Lock()
 
@@ -63,7 +83,7 @@ def _phan(ten: str, ham, store, get) -> list[dict]:
     except Exception:  # noqa: BLE001
         pass
     ds = ham(get)
-    ok = any(o.get("value") is not None for o in ds)
+    ok = any(o.get("value") is not None or (o.get("du_lieu") and not o["du_lieu"].get("_loi")) for o in ds)
     try:
         if ok:
             store.set_json(k, ds, _TTL[ten])
@@ -85,20 +105,30 @@ def bang_hien_tai(store=None, get=http_get, now: dt.datetime | None = None) -> l
     if store is None:
         import store as store  # noqa: PLW0127  (module store.py của bot)
     try:
-        with ThreadPoolExecutor(2) as ex:
+        with ThreadPoolExecutor(4) as ex:
             f1 = ex.submit(_phan, "ty_gia", lambda g: [nguon_nhnn.lay_ty_gia(g)], store, get)
             f2 = ex.submit(_phan, "cpi", lambda g: nguon_nso.lay_cpi(g)[0], store, get)
-            tg, cpi = f1.result(), f2.result()
-        return danh_gia(tg, cpi, now) + lai_suat.tai_ngay(now.date()) + nguon_nhnn.chua_co_nguon(now)
+            f3 = ex.submit(_phan, "lnh", lambda g: nguon_lnh.lay_lnh(g), store, get)
+            f4 = ex.submit(_phan, "lsdh", lambda g: [_goi_lsdh(nguon_lnh.lay_lsdh(g))], store, get)
+            tg, cpi, lnh, ls = f1.result(), f2.result(), f3.result(), f4.result()
+        return ghep(tg, cpi, lnh, _mo_lsdh(ls), now)
     except Exception as e:  # noqa: BLE001
         return [M.thieu("vi_mo", "", M.SOURCE_UNAVAILABLE, None, f"lỗi lấy số vĩ mô ({str(e)[:80]})")]
+
+
+def _goi_lsdh(d: dict) -> dict:
+    return {"indicator": "_lsdh", "value": None, "du_lieu": d}
+
+
+def _mo_lsdh(ds: list[dict] | None) -> dict | None:
+    return next((o.get("du_lieu") for o in ds or [] if o.get("indicator") == "_lsdh"), None)
 
 
 def bang_tu_dem(store, now: dt.datetime | None = None) -> list[dict]:
     """Chỉ đọc đệm (không gọi mạng): bản còn hạn, không có thì bản tốt gần nhất. Dùng khi không kịp chờ tải."""
     now = now or M.bay_gio()
     phan = {}
-    for ten in ("ty_gia", "cpi"):
+    for ten in ("ty_gia", "cpi", "lnh", "lsdh"):
         v = None
         for k in (f"{_KHOA}:{ten}", f"{_KHOA}:{ten}:cuoi"):
             try:
@@ -107,10 +137,17 @@ def bang_tu_dem(store, now: dt.datetime | None = None) -> list[dict]:
                 v = None
             if v:
                 break
-        phan[ten] = v or [M.thieu("usd_vnd_central" if ten == "ty_gia" else "cpi_yoy", "VND/USD" if ten == "ty_gia" else "%",
-                                  M.SOURCE_UNAVAILABLE, M.NHNN if ten == "ty_gia" else M.CTK,
-                                  "đang tải lần đầu, chưa có số trong bộ nhớ đệm")]
-    return danh_gia(phan["ty_gia"], phan["cpi"], now) + lai_suat.tai_ngay(now.date()) + nguon_nhnn.chua_co_nguon(now)
+        if v:
+            phan[ten] = v
+            continue
+        ly = "đang tải lần đầu, chưa có số trong bộ nhớ đệm"
+        phan[ten] = {
+            "ty_gia": lambda: [M.thieu("usd_vnd_central", "VND/USD", M.SOURCE_UNAVAILABLE, M.NHNN, ly)],
+            "cpi": lambda: [M.thieu("cpi_yoy", "%", M.SOURCE_UNAVAILABLE, M.CTK, ly)],
+            "lnh": lambda: nguon_lnh._thieu_tat_ca(M.SOURCE_UNAVAILABLE, ly, None),
+            "lsdh": lambda: [_goi_lsdh({"_loi": ly})],
+        }[ten]()
+    return ghep(phan["ty_gia"], phan["cpi"], phan["lnh"], _mo_lsdh(phan["lsdh"]), now)
 
 
 def lam_moi_nen(store=None) -> None:
@@ -170,7 +207,12 @@ def dong_telegram(bang: list[dict]) -> str | None:
     if rf and rf.get("value") is not None:
         cu = " (cần rà soát)" if rf["status"] == M.STALE else ""
         p.append(f"lãi suất tái cấp vốn {_so(rf['value'])}% (từ {dt.date.fromisoformat(rf['effective_date']).strftime('%d/%m/%Y')}){cu}")
-    p.append("lãi suất liên ngân hàng: chưa có dữ liệu")
+    on = _tim(bang, "interbank_on")
+    if on and on.get("value") is not None:
+        cu = " (số cũ)" if on["status"] == M.STALE else ""
+        p.append(f"lãi suất liên ngân hàng qua đêm {_so(on['value'])}% (ngày {_ngay(on['effective_date'])}){cu}")
+    else:
+        p.append("lãi suất liên ngân hàng: " + M.TEN_TRANG_THAI[on["status"] if on else M.NOT_AVAILABLE])
     return "🌐 <i>Vĩ mô chính thức: " + H.escape("; ".join(p), quote=False) + "</i>"
 
 
@@ -178,7 +220,7 @@ def cho_agent(bang: list[dict]) -> list[dict]:
     """Bảng gọn cho Agent Vĩ mô (không gửi 11 nhóm hàng để tiết kiệm token, trừ khi có số)."""
     giu = ("usd_vnd_central", "usd_vnd_interbank", "cpi_mom", "cpi_yoy", "cpi_vs_dec", "cpi_ytd_avg",
            "core_inflation_yoy", "core_inflation_ytd_avg", "refinancing_rate", "rediscount_rate",
-           "overnight_lending_rate", "interbank_on")
+           "overnight_lending_rate", "interbank_on", "interbank_1w", "interbank_1m")
     out = []
     for o in bang:
         if o.get("indicator") not in giu:
@@ -188,6 +230,7 @@ def cho_agent(bang: list[dict]) -> list[dict]:
             "ky": o.get("reference_period"), "ngay_cong_bo": (o.get("published_at") or "")[:10] or None,
             "ngay_ap_dung": o.get("effective_date"), "van_ban": o.get("document_number"),
             "nguon": o.get("source_name"), "loai_nguon": o.get("source_status"), "trang_thai": o.get("status"),
+            "doanh_so_ty_dong": o.get("doanh_so_ty_dong"), "doi_chieu_nhnn": o.get("doi_chieu_nhnn"),
             "ghi_chu": o.get("ghi_chu")}.items()
             if v is not None})
     return out
@@ -213,5 +256,10 @@ def bang_hien_thi(bang: list[dict]) -> list[dict]:
                     "ngay_ap_dung": o.get("effective_date"), "van_ban": o.get("document_number"),
                     "nguon": o.get("source_name"), "url": o.get("source_url"), "trang_thai": o.get("status"),
                     "loai_nguon": o.get("source_status"), "nguon_xac_nhan": o.get("nguon_xac_nhan"),
-                    "trang_thai_chu": M.TEN_TRANG_THAI.get(o.get("status")), "ghi_chu": o.get("ghi_chu")})
+                    "trang_thai_chu": M.TEN_TRANG_THAI.get(o.get("status")), "ghi_chu": o.get("ghi_chu"),
+                    "doanh_so": (f"{_so(o['doanh_so_ty_dong'], 0)} tỷ đồng" if o.get("doanh_so_ty_dong") is not None else None),
+                    "doi_chieu_nhnn": {"KHOP": "khớp trang NHNN", "LECH": "lệch trang NHNN, cần rà soát",
+                                       "NHNN_KHONG_DANG": "trang NHNN không đăng mức này",
+                                       "CHUA_DOI_CHIEU": "chưa đối chiếu được trang NHNN"}.get(o.get("doi_chieu_nhnn")),
+                    "ghi_chu_doi_chieu": o.get("ghi_chu_doi_chieu")})
     return out

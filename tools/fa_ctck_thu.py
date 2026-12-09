@@ -10,6 +10,7 @@ NGUONG = {
     "td_dgl_lai": 30.0, "td_dgl_lo": 10.0,
     "no_cong": 1.0, "no_canh_bao": 2.0, "no_tru": 2.5, "von_chu_toi_thieu_pct_ts": 10.0,
     "m_thap": 0.5, "m_cong": 1.5, "m_tru": 1.8, "m_kiem_soat": 30.0, "m_nong": 50.0,
+    "lntt8_toi_thieu_pct_von": 2.0,
     "pb_re": -15.0, "pb_dat": 20.0, "roe_re_ty_le": 0.8,
 }
 N = NGUONG
@@ -136,7 +137,7 @@ def cham(d, ban):
     else:
         x = r2(no_ty)
         g[4] = ((1 if x < N["no_cong"] else -1 if x > N["no_tru"] else 0),
-                f"Nợ có lãi/vốn chủ {no_ty:.2f}" + (" (vùng cảnh báo 2,0-2,5)" if ban == "v22" and N["no_canh_bao"] <= x <= N["no_tru"] else ""))
+                f"Nợ có lãi/vốn chủ {no_ty:.2f}" + (" (vùng cảnh báo 2,0-2,5)" if ban in ("v22", "v23") and N["no_canh_bao"] <= x <= N["no_tru"] else ""))
     g[1] = nhom1(ky, q, i)
     # nhóm 2
     if roe is None:
@@ -148,7 +149,7 @@ def cham(d, ban):
         elif x > N["roe_cong"]:
             ok = g[4][0] != -1
             ly = ""
-            if ban == "v22":
+            if ban in ("v22", "v23"):
                 if no_ty is not None and r2(no_ty) >= N["no_canh_bao"]:
                     ok, ly = False, "nợ ở vùng cảnh báo"
                 elif roe4 is not None and roe - roe4 >= N["roe_tang_dpct"] and not (roa > roa4):
@@ -165,6 +166,32 @@ def cham(d, ban):
             g[3] = (1, "LNST dương 8 quý, tự doanh không quý nào lỗ")
         else:
             g[3] = (0, f"tỷ trọng {t['share']:.0f}%, {t['loq']}/8 quý lỗ")
+    elif ban == "v23":
+        e_tb = (z(row.get("bsa78")) + z(row4.get("bsa78"))) / 2
+        khac = t["lntt8"] - t["net8"]
+        mo_ta = (f"tự doanh ròng 8 quý {t['net8'] / 1e9:,.0f} tỷ / LNTT 8 quý {t['lntt8'] / 1e9:,.0f} tỷ"
+                 + (f" ({t['net8'] / t['lntt8'] * 100:.0f}%)" if t["lntt8"] > 0 else "")
+                 + f", hoạt động khác {khac / 1e9:+,.0f} tỷ; {t['loq']}/8 quý lỗ; đã thực hiện {t['real8'] / 1e9:,.0f} tỷ, "
+                 f"đánh giá lại {t['dgl8'] / 1e9:+,.0f} tỷ")
+        if t["lntt8"] <= 0 or t["lntt8"] < N["lntt8_toi_thieu_pct_von"] / 100 * e_tb:
+            g[3] = (0, "LNTT 8 quý âm hoặc quá thấp: không chấm theo tỷ lệ, cần xem riêng; " + mo_ta)
+        else:
+            dong_gop = t["net8"] / t["lntt8"] * 100   # không chặn ở 100%, có thể âm
+            if dong_gop > N["td_ty_trong"] and t["loq"] >= N["td_lo_quy"] and r2(t["quy_mo_lo"]) >= N["td_quy_mo_lo"]:
+                g[3] = (-1, "đóng góp tự doanh >60% LNTT và lỗ lặp lại; " + mo_ta)
+            elif r2(t["lo_rong"]) >= N["td_lo_rong"] and t["loq"] >= N["td_lo_quy"]:
+                g[3] = (-1, f"lỗ tự doanh ròng 8 quý bằng {t['lo_rong']:.0f}% LNTT; " + mo_ta)
+            elif (t["real8"] > 0 and r2(t["quy_mo_lo"]) < N["td_quy_mo_lo"] and r2(t["dgl_lai"]) <= N["td_dgl_lai"]
+                  and r2(t["dgl_lo"]) <= N["td_dgl_lo"] and r2(dong_gop) <= N["td_ty_trong"]):
+                g[3] = (1, "đạt đủ các điều kiện cộng; " + mo_ta)
+            else:
+                ly = []
+                if r2(dong_gop) > N["td_ty_trong"]: ly.append(f"đóng góp tự doanh {dong_gop:.0f}% LNTT")
+                if r2(t["quy_mo_lo"]) >= N["td_quy_mo_lo"]: ly.append(f"lỗ các quý lỗ {t['quy_mo_lo']:.0f}% LNTT")
+                if r2(t["dgl_lai"]) > N["td_dgl_lai"]: ly.append(f"lãi đánh giá lại {t['dgl_lai']:.0f}% LNTT")
+                if r2(t["dgl_lo"]) > N["td_dgl_lo"]: ly.append(f"lỗ đánh giá lại {t['dgl_lo']:.0f}% LNTT")
+                if t["real8"] <= 0: ly.append("phần đã thực hiện không dương")
+                g[3] = (0, "chưa đủ điều kiện cộng (" + ", ".join(ly) + "), theo dõi; " + mo_ta)
     else:
         mo_ta = (f"tỷ trọng {t['share']:.0f}%, {t['loq']}/8 quý lỗ, tự doanh ròng 8 quý {t['net8'] / 1e9:,.0f} tỷ, "
                  f"đã thực hiện {t['real8'] / 1e9:,.0f} tỷ, đánh giá lại {t['dgl8'] / 1e9:+,.0f} tỷ")
@@ -181,7 +208,7 @@ def cham(d, ban):
             g[3] = (0, mo_ta)
     # nhóm 5
     m, m4 = z(row.get("nos446")), z(row4.get("nos446"))
-    gop = ban == "v22" and z(row.get("nos447")) == 0 and abs(m - z(row.get("nos445"))) < 1e6
+    gop = ban in ("v22", "v23") and z(row.get("nos447")) == 0 and abs(m - z(row.get("nos445"))) < 1e6
     ten5 = "Tổng dư nợ cho vay (gồm margin và ứng trước)/vốn chủ" if gop else "Margin/vốn chủ"
     mty = m / e if e > 0 else None
     mg = (m / m4 - 1) * 100 if m4 > 0 else None
@@ -201,6 +228,23 @@ def cham(d, ban):
                 g[5] = (1, txt)
             else:
                 g[5] = (0, txt)
+        elif ban == "v23":
+            pv = []
+            if gop:
+                pv.append("không tách được margin và ứng trước")
+            if x > N["m_tru"]:
+                g[5] = (-1, txt + "; ngưỡng nội bộ, không phải kết luận về hạn mức pháp lý; chưa xác minh dự phòng cho vay"
+                        + ("; " + "; ".join(pv) if pv else ""))
+            elif x > N["m_cong"]:
+                g[5] = (0, txt + ", theo dõi")
+            elif x < N["m_thap"]:
+                g[5] = (0, txt)
+            elif gap is not None and r2(gap) > N["m_nong"]:
+                g[5] = (0, txt + ", tăng nóng: cảnh báo, chưa trừ vì chưa có bằng chứng chất lượng dư nợ suy giảm")
+            elif gap is not None and r2(gap) > N["m_kiem_soat"]:
+                g[5] = (0, txt + ", tăng nhanh, theo dõi")
+            else:
+                g[5] = (0, txt + ", tăng có kiểm soát nhưng chưa xác minh dự phòng nên chưa cộng (phương án B)")
         else:
             if x > N["m_tru"]:
                 g[5] = (-1, txt + " (ngưỡng nội bộ, chưa phải kết luận pháp lý)")
@@ -255,3 +299,44 @@ if __name__ == "__main__":
     for line in open(sys.argv[1]):
         d = json.loads(line)
         print(d["sym"], json.dumps({b: cham(d, b) for b in ("v2", "v22")}, ensure_ascii=False, default=str)[:300])
+
+
+def dinh_gia_v23(d, cp, roe_now):
+    """Bản 2.3. P/B hiện tại tự tính = giá đóng cửa mới nhất x CP đang lưu hành cuối quý gần nhất (nos360)
+    / vốn chủ cổ đông mẹ cùng quý; lưu số CP, giá, ngày và nguồn. Mốc lịch sử = chuỗi P/B quý của VCI
+    (không dựng lại được P/B cuối quý từ giá đã điều chỉnh khi có phát hành quyền mua). cp = dòng JSON của
+    tools/probe_ctck_cophieu.py."""
+    ky, q = nap(d)
+    k = ky[-1]
+    roes = roe_chuoi(ky, q)
+    no = {r["ky"]: r for r in cp["note"]}
+    n = z(no.get(k, {}).get("nos360"))
+    vg = z(q[k].get("bsa80")) / 10000
+    canh_bao = []
+    if not n or n > 5 * vg:   # HCM 2025Q4: VCI ghi nos360 sai đơn vị (10,8 nghìn tỷ CP)
+        canh_bao.append(f"nos360 {k} bất thường, dùng vốn góp/10.000")
+        n = vg
+    e = z(q[k].get("bsa78")) - z(q[k].get("bsa210"))
+    ngay, gia = cp["gia_moi_nhat"][0], cp["gia_moi_nhat"][1] * 1000
+    st = [r for r in d["stat"] if r.get("ratioType") == "RATIO_TTM" and r.get("pb")]
+    st.sort(key=lambda r: (r["yearReport"], r["quarter"]))
+    cp_vci = st[-1].get("numberOfSharesMktCap")
+    if cp_vci and abs(cp_vci / n - 1) > 0.01:
+        canh_bao.append(f"số CP đã đổi sau kỳ báo cáo: {n / 1e6:,.1f} triệu CP cuối {k}, VCI hiện dùng {cp_vci / 1e6:,.1f} triệu "
+                        f"(P/B theo số CP mới {gia * cp_vci / e:.2f}); vốn chủ {k} chưa gồm phần vốn tăng sau đó")
+    pb = gia * n / e
+    def khung(ks):
+        med = S.median(r["pb"] for r in ks)
+        rs = [roes[f"{r['yearReport']}Q{r['quarter']}"][0] for r in ks
+              if f"{r['yearReport']}Q{r['quarter']}" in roes and roes[f"{r['yearReport']}Q{r['quarter']}"][0] is not None]
+        rmed = S.median(rs) if rs else None
+        lech = (pb / med - 1) * 100
+        re = lech <= N["pb_re"] and rmed is not None and roe_now >= N["roe_re_ty_le"] * rmed
+        dat = lech > N["pb_dat"] and rmed is not None and roe_now <= rmed
+        return dict(med=med, lech=lech, n=len(ks), tu=f"{ks[0]['yearReport']}Q{ks[0]['quarter']}", roe_med=rmed, re=re, dat=dat)
+    A, B = khung(st), khung(st[-20:])
+    nhan = "Rẻ tương đối" if A["re"] else "Đắt tương đối" if A["dat"] else "Hợp lý"
+    dg = ("Rẻ tương đối nhất quán" if A["re"] and B["re"] else "Hấp dẫn ngắn hạn" if B["re"] else
+          "Định giá đã hồi phục" if A["re"] else "Chưa có lợi thế định giá")
+    return dict(pb=pb, gia=gia, ngay=ngay, cp=n, von_chu_me=e, ky=k, nguon="giá: VCI gap-chart; CP: VCI NOTE nos360; vốn chủ: bsa78-bsa210",
+                A=A, B=B, nhan=nhan, dien_giai=dg, canh_bao=canh_bao)

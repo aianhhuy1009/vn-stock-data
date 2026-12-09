@@ -1,0 +1,257 @@
+"""Chấm thử bộ FA công ty chứng khoán bản v2 và v2.2 trên dữ liệu VCI đã dò (tools/doi_chung_ctck_ci.py).
+Chỉ để đối chứng, KHÔNG dùng trong bot. Ngưỡng là thử nghiệm (để trong NGUONG).
+Cách chạy: python tools/fa_ctck_thu.py <file.jsonl>"""
+import json, statistics as S, sys
+
+NGUONG = {
+    "tang_truong": 15.0, "nen_thap_pct_von": 1.0,
+    "roe_cong": 15.0, "roe_tru": 8.0, "roe_tang_dpct": 3.0,
+    "td_ty_trong": 60.0, "td_lo_quy": 2, "td_quy_mo_lo": 10.0, "td_lo_rong": 25.0,
+    "td_dgl_lai": 30.0, "td_dgl_lo": 10.0,
+    "no_cong": 1.0, "no_canh_bao": 2.0, "no_tru": 2.5, "von_chu_toi_thieu_pct_ts": 10.0,
+    "m_thap": 0.5, "m_cong": 1.5, "m_tru": 1.8, "m_kiem_soat": 30.0, "m_nong": 50.0,
+    "pb_re": -15.0, "pb_dat": 20.0, "roe_re_ty_le": 0.8,
+}
+N = NGUONG
+r2 = lambda x: None if x is None else round(x, 2)   # so ngưỡng trên số đã làm tròn 2 chữ số lẻ (luật sát ngưỡng)
+
+
+def z(x):
+    return float(x) if x is not None else 0.0
+
+
+def nap(d):
+    q = {}
+    for sec in ("INCOME_STATEMENT", "BALANCE_SHEET", "NOTE"):
+        for row in d[f"{sec}_quarters"]:
+            q.setdefault(row["ky"], {}).update({k: v for k, v in row.items() if k != "ky"})
+    ky = sorted(q, key=lambda k: (int(k[:4]), int(k[5:])))
+    return ky, q
+
+
+def ttm(q, ky, i, f):
+    return sum(z(q[ky[j]].get(f)) for j in range(i - 3, i + 1)) if i >= 3 else None
+
+
+def lnst(row):
+    return z(row.get("isa22")) if row.get("isa22") not in (None, 0) else z(row.get("isa20"))
+
+
+def roe_chuoi(ky, q):
+    """ROE tự tính cho mọi quý tính được: LNST cổ đông mẹ 4 quý / TB(vốn chủ cùng kỳ năm trước, cuối kỳ)."""
+    out = {}
+    for i in range(4, len(ky)):
+        n4 = sum(lnst(q[ky[j]]) for j in range(i - 3, i + 1))
+        e = (z(q[ky[i - 4]].get("bsa78")) + z(q[ky[i]].get("bsa78"))) / 2
+        a = (z(q[ky[i - 4]].get("bsa53")) + z(q[ky[i]].get("bsa53"))) / 2
+        out[ky[i]] = (n4 / e * 100 if e > 0 else None, n4 / a * 100 if a > 0 else None)
+    return out
+
+
+def no_co_lai(row):
+    return sum(z(row.get(f)) for f in ("bss238", "bss239", "bss240", "bss241", "bss242", "bss243", "bss247", "bss248",
+                                       "bss249", "bss250"))
+
+
+def pb_tu_tinh(d, q):
+    out = {}
+    for r in d["stat"]:
+        if r.get("ratioType") != "RATIO_TTM" or not r.get("marketCap"):
+            continue
+        k = f"{r['yearReport']}Q{r['quarter']}"
+        if k in q and r.get("numberOfSharesMktCap"):
+            # Giá tại thời điểm (vốn hóa VCI / số CP VCI dùng để tính vốn hóa) chia BVPS tại CÙNG thời điểm
+            # (vốn chủ cổ đông mẹ / số CP theo vốn góp cuối quý, mệnh giá 10.000). Không dùng số CP của VCI
+            # cho BVPS: HCM Q3/2026 VCI đã dùng 1.372 triệu CP trong khi vốn góp cuối quý chỉ 1.081 triệu CP.
+            gia = r["marketCap"] / r["numberOfSharesMktCap"]
+            cp = z(q[k].get("bsa80")) / 10000
+            e = z(q[k].get("bsa78")) - z(q[k].get("bsa210"))
+            if e > 0 and cp > 0:
+                out[k] = gia / (e / cp)
+    return out
+
+
+def nhom1(ky, q, i):
+    t, t0 = ttm(q, ky, i, "isa22"), ttm(q, ky, i - 4, "isa22")
+    e = z(q[ky[i]].get("bsa78"))
+    if t0 is None:
+        return None, "N/A: thiếu 8 quý"
+    if t0 <= 0:
+        return (0, "Chuyển lỗ thành lãi") if t > 0 else (-1, "Tiếp tục lỗ")
+    if t0 < N["nen_thap_pct_von"] / 100 * e:
+        return 0, "nền thấp"
+    g = (t / t0 - 1) * 100
+    if r2(g) < -N["tang_truong"]:
+        return -1, f"LNST 4 quý {g:+.1f}%"
+    if r2(g) > N["tang_truong"]:
+        th, th0 = ttm(q, ky, i, "iss153"), ttm(q, ky, i - 4, "iss153")
+        u, u0 = ttm(q, ky, i, "iss154"), ttm(q, ky, i - 4, "iss154")
+        lt, lt0 = ttm(q, ky, i, "isa16"), ttm(q, ky, i - 4, "isa16")
+        if not (th > th0):
+            return 0, f"LNST 4 quý {g:+.1f}% nhưng lợi nhuận đã thực hiện không tăng"
+        if lt - lt0 > 0 and (u - u0) > 0.5 * (lt - lt0):
+            return 0, f"LNST 4 quý {g:+.1f}% chủ yếu nhờ lãi chưa thực hiện"
+        return 1, f"LNST 4 quý {g:+.1f}%, lợi nhuận đã thực hiện cũng tăng"
+    return 0, f"LNST 4 quý {g:+.1f}%"
+
+
+def tu_doanh(ky, q, i):
+    rng = range(i - 7, i + 1)
+    net = [z(q[ky[j]].get("iss115")) + z(q[ky[j]].get("iss124")) for j in rng]
+    real = sum(z(q[ky[j]].get(f)) for j in rng for f in ("iss116", "iss118", "iss125", "iss127"))
+    dgl = sum(z(q[ky[j]].get(f)) for j in rng for f in ("iss117", "iss126"))
+    lntt8 = sum(z(q[ky[j]].get("isa16")) for j in rng)
+    dt4 = sum(z(q[ky[j]].get("isa1")) for j in range(i - 3, i + 1))
+    share = sum(net[-4:]) / dt4 * 100 if dt4 > 0 else None
+    loq = sum(1 for x in net if x < 0)
+    lo_cac_quy = -sum(x for x in net if x < 0)
+    return dict(net8=sum(net), real8=real, dgl8=dgl, lntt8=lntt8, share=share, loq=loq,
+                quy_mo_lo=lo_cac_quy / lntt8 * 100 if lntt8 > 0 else None,
+                lo_rong=max(0.0, -sum(net)) / lntt8 * 100 if lntt8 > 0 else None,
+                dgl_lai=max(0.0, dgl) / lntt8 * 100 if lntt8 > 0 else None,
+                dgl_lo=max(0.0, -dgl) / lntt8 * 100 if lntt8 > 0 else None,
+                lnst_duong8=all(lnst(q[ky[j]]) > 0 for j in rng))
+
+
+def cham(d, ban):
+    ky, q = nap(d)
+    i = len(ky) - 1
+    k, k4 = ky[i], ky[i - 4]
+    row, row4 = q[k], q[k4]
+    e, ts = z(row.get("bsa78")), z(row.get("bsa53"))
+    roes = roe_chuoi(ky, q)
+    roe, roa = roes[k]
+    roe4, roa4 = roes.get(k4, (None, None))
+    no = no_co_lai(row)
+    no_ty = no / e if e > 0 else None
+    g = {}
+    co_do = []
+    # nhóm 4 trước (nhóm 2 cần)
+    if e < 0:
+        g[4] = (-1, "Vốn chủ âm: rủi ro tài chính nghiêm trọng"); co_do.append("vốn chủ âm")
+    elif e == 0:
+        g[4] = (None, "Vốn chủ bằng 0: không tính được, cảnh báo đặc biệt")
+    elif e / ts * 100 < N["von_chu_toi_thieu_pct_ts"]:
+        g[4] = (-1, f"Vốn chủ chỉ {e / ts * 100:.0f}% tổng tài sản")
+    else:
+        x = r2(no_ty)
+        g[4] = ((1 if x < N["no_cong"] else -1 if x > N["no_tru"] else 0),
+                f"Nợ có lãi/vốn chủ {no_ty:.2f}" + (" (vùng cảnh báo 2,0-2,5)" if ban == "v22" and N["no_canh_bao"] <= x <= N["no_tru"] else ""))
+    g[1] = nhom1(ky, q, i)
+    # nhóm 2
+    if roe is None:
+        g[2] = (None, "ROE không có ý nghĩa (vốn chủ bình quân ≤ 0)")
+    else:
+        x = r2(roe)
+        if x < N["roe_tru"]:
+            g[2] = (-1, f"ROE {roe:.1f}%")
+        elif x > N["roe_cong"]:
+            ok = g[4][0] != -1
+            ly = ""
+            if ban == "v22":
+                if no_ty is not None and r2(no_ty) >= N["no_canh_bao"]:
+                    ok, ly = False, "nợ ở vùng cảnh báo"
+                elif roe4 is not None and roe - roe4 >= N["roe_tang_dpct"] and not (roa > roa4):
+                    ok, ly = False, "ROE tăng mà ROA không tăng"
+            g[2] = (1, f"ROE {roe:.1f}%") if ok else (0, f"ROE {roe:.1f}% nhưng {ly or 'nhóm 4 bị trừ'}, theo dõi")
+        else:
+            g[2] = (0, f"ROE {roe:.1f}%")
+    # nhóm 3
+    t = tu_doanh(ky, q, i)
+    if ban == "v2":
+        if t["share"] is not None and t["share"] > N["td_ty_trong"] and t["loq"] >= 2:
+            g[3] = (-1, "tự doanh >60% và lỗ ≥2 quý")
+        elif t["lnst_duong8"] and t["loq"] == 0:
+            g[3] = (1, "LNST dương 8 quý, tự doanh không quý nào lỗ")
+        else:
+            g[3] = (0, f"tỷ trọng {t['share']:.0f}%, {t['loq']}/8 quý lỗ")
+    else:
+        mo_ta = (f"tỷ trọng {t['share']:.0f}%, {t['loq']}/8 quý lỗ, tự doanh ròng 8 quý {t['net8'] / 1e9:,.0f} tỷ, "
+                 f"đã thực hiện {t['real8'] / 1e9:,.0f} tỷ, đánh giá lại {t['dgl8'] / 1e9:+,.0f} tỷ")
+        if t["lntt8"] <= 0:
+            g[3] = (0, "LNTT 8 quý ≤ 0: tỷ lệ không có ý nghĩa, cần xem riêng; " + mo_ta)
+        elif t["share"] > N["td_ty_trong"] and t["loq"] >= N["td_lo_quy"] and r2(t["quy_mo_lo"]) >= N["td_quy_mo_lo"]:
+            g[3] = (-1, "phụ thuộc tự doanh và lỗ lặp lại; " + mo_ta)
+        elif r2(t["lo_rong"]) >= N["td_lo_rong"] and t["loq"] >= N["td_lo_quy"]:
+            g[3] = (-1, f"lỗ tự doanh ròng 8 quý bằng {t['lo_rong']:.0f}% LNTT; " + mo_ta)
+        elif (t["real8"] > 0 and r2(t["quy_mo_lo"]) < N["td_quy_mo_lo"] and r2(t["dgl_lai"]) <= N["td_dgl_lai"]
+              and r2(t["dgl_lo"]) <= N["td_dgl_lo"] and t["share"] <= N["td_ty_trong"]):
+            g[3] = (1, "lãi tự doanh đến từ phần đã thực hiện, lỗ nhỏ; " + mo_ta)
+        else:
+            g[3] = (0, mo_ta)
+    # nhóm 5
+    m, m4 = z(row.get("nos446")), z(row4.get("nos446"))
+    gop = ban == "v22" and z(row.get("nos447")) == 0 and abs(m - z(row.get("nos445"))) < 1e6
+    ten5 = "Tổng dư nợ cho vay (gồm margin và ứng trước)/vốn chủ" if gop else "Margin/vốn chủ"
+    mty = m / e if e > 0 else None
+    mg = (m / m4 - 1) * 100 if m4 > 0 else None
+    eg = (e / z(row4.get("bsa78")) - 1) * 100 if z(row4.get("bsa78")) > 0 else None
+    gap = mg - eg if mg is not None and eg is not None else None
+    dp, dp4 = abs(z(row.get("bsa7"))), abs(z(row4.get("bsa7")))
+    if mty is None:
+        g[5] = (None, "N/A")
+    else:
+        x = r2(mty)
+        txt = f"{ten5} {mty:.2f}, dư nợ {mg:+.0f}% so với vốn chủ {eg:+.0f}%"
+        if ban == "v2":
+            dp_tang = dp > dp4 or abs(z(row.get("bss226"))) > abs(z(row4.get("bss226")))
+            if x > N["m_tru"] or (gap is not None and gap >= N["m_nong"] and dp_tang):
+                g[5] = (-1, txt)
+            elif N["m_thap"] <= x <= N["m_cong"] and gap is not None and gap <= N["m_kiem_soat"] and not (dp > dp4):
+                g[5] = (1, txt)
+            else:
+                g[5] = (0, txt)
+        else:
+            if x > N["m_tru"]:
+                g[5] = (-1, txt + " (ngưỡng nội bộ, chưa phải kết luận pháp lý)")
+            elif x > N["m_cong"]:
+                g[5] = (0, txt + ", theo dõi")
+            elif x < N["m_thap"]:
+                g[5] = (0, txt)
+            elif gap is not None and r2(gap) <= N["m_kiem_soat"]:
+                g[5] = (1, txt + ", tăng có kiểm soát (chưa xét dự phòng: phạm vi chưa xác minh)")
+            elif gap is not None and r2(gap) <= N["m_nong"]:
+                g[5] = (0, txt + ", tăng nhanh, theo dõi")
+            else:
+                g[5] = (0, txt + ", tăng nóng (cảnh báo; chưa trừ vì dự phòng chưa xác minh)")
+    co = [v for v in g.values() if v[0] is not None]
+    diem = 5 + sum(v[0] for v in co)
+    if co_do:
+        diem = min(diem, 6)
+    # giải thích nhóm 4-5
+    no4 = no_co_lai(row4)
+    dno, dm = no - no4, m - m4
+    if dno > 0 and dm > 0:
+        gt = f"Nợ có lãi +{dno / 1e9:,.0f} tỷ, dư nợ +{dm / 1e9:,.0f} tỷ: " + (
+            "nợ vay tăng chủ yếu để cho vay" if dm >= 0.5 * dno else "nợ vay tăng nhiều hơn dư nợ, phần còn lại dùng vào việc khác")
+    elif dno <= 0 < dm:
+        gt = f"Nợ có lãi {dno / 1e9:+,.0f} tỷ, dư nợ +{dm / 1e9:,.0f} tỷ: dư nợ tăng trong khi nợ vay giảm, chưa thể quy cho vốn vay"
+    elif dno > 0 >= dm:
+        gt = f"Nợ có lãi +{dno / 1e9:,.0f} tỷ, dư nợ {dm / 1e9:+,.0f} tỷ: nợ vay tăng không để cho vay, cần xem dùng vào đâu"
+    else:
+        gt = f"Nợ có lãi {dno / 1e9:+,.0f} tỷ, dư nợ {dm / 1e9:+,.0f} tỷ: cùng giảm"
+    # định giá
+    pbs = pb_tu_tinh(d, q)
+    kys = sorted(pbs, key=lambda k_: (int(k_[:4]), int(k_[5:])))
+    def nhan(cua_so):
+        ks = kys[-cua_so:] if cua_so else kys
+        med = S.median(pbs[x_] for x_ in ks)
+        rs = [roes[x_][0] for x_ in ks if x_ in roes and roes[x_][0] is not None]
+        rmed = S.median(rs) if rs else None
+        lech = (pbs[kys[-1]] / med - 1) * 100
+        if lech <= N["pb_re"] and rmed is not None and roe >= N["roe_re_ty_le"] * rmed:
+            lb = "Rẻ tương đối"
+        elif lech > N["pb_dat"] and rmed is not None and roe <= rmed:
+            lb = "Đắt tương đối"
+        else:
+            lb = "Hợp lý"
+        return dict(nhan=lb, pb=pbs[kys[-1]], med=med, lech=lech, n=len(ks), tu=ks[0], roe_med=rmed, n_roe=len(rs))
+    vg = z(row.get("bsa80")) / z(row4.get("bsa80")) - 1 if z(row4.get("bsa80")) else 0
+    return dict(ky=k, g=g, diem=diem, co_do=co_do, giai_thich_45=gt, dg_tat_ca=nhan(0), dg_20=nhan(20),
+                tang_von=vg * 100, roe=roe, td=t, dp=(dp4, dp), gop=gop)
+
+
+if __name__ == "__main__":
+    for line in open(sys.argv[1]):
+        d = json.loads(line)
+        print(d["sym"], json.dumps({b: cham(d, b) for b in ("v2", "v22")}, ensure_ascii=False, default=str)[:300])

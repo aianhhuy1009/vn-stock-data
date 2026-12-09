@@ -1,5 +1,6 @@
-"""Dò vòng 2: trang thống kê NHNN (tỷ giá trung tâm, lãi suất liên ngân hàng, lãi suất điều hành). Chỉ đọc."""
-import re, io, time, json, urllib.request, urllib.error, html as H
+"""Dò vòng 3: tìm đúng trang Tỷ giá trung tâm, Lãi suất NHNN quy định, Lãi suất liên ngân hàng trên sbv.gov.vn. Chỉ đọc."""
+import re, time, urllib.request, urllib.error, html as H
+from urllib.parse import urljoin
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 
@@ -8,76 +9,49 @@ def get(url):
     t = time.time()
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=25) as r:
-            b = r.read()
-            print(f"OK  {r.status} {len(b):>8}B {time.time()-t:4.1f}s {r.headers.get('Content-Type','')[:45]} {url}")
+            b = r.read().decode("utf-8", "ignore")
+            print(f"OK  {r.status} {len(b):>8} {time.time()-t:4.1f}s {url[:160]}")
             return b
-    except urllib.error.HTTPError as e:
-        print(f"HTTP {e.code} {url}")
     except Exception as e:  # noqa: BLE001
-        print(f"ERR {url} :: {e}")
-    return None
+        print(f"ERR {url[:160]} :: {e}")
+    return ""
 
 
-def text(b):
-    s = b.decode("utf-8", "ignore")
+def clean(s):
     s = re.sub(r"<script.*?</script>|<style.*?</style>", " ", s, flags=re.S | re.I)
-    s = re.sub(r"<[^>]+>", " ", s)
-    return re.sub(r"\s+", " ", H.unescape(s))
-
-
-def around(s, keys, w=500, maxn=3):
-    for k in keys:
-        n = 0
-        for m in re.finditer(re.escape(k), s, re.I):
-            print(f"   [{k}] ...{s[max(0, m.start()-150):m.start()+w]}")
-            n += 1
-            if n >= maxn:
-                break
-
-
-def xlsx(b, rows=14):
-    import openpyxl
-    wb = openpyxl.load_workbook(io.BytesIO(b), data_only=True)
-    for ws in wb.worksheets[:3]:
-        print("   sheet", ws.title, ws.max_row, ws.max_column)
-        for row in ws.iter_rows(min_row=1, max_row=rows, values_only=True):
-            v = [x for x in row if x not in (None, "")]
-            if v:
-                print("     ", v[:10])
+    return re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
 
 
 home = get("https://www.sbv.gov.vn/")
-if home:
-    s = text(home)
-    around(s, ["Tỷ giá trung tâm", "Lãi suất tái cấp vốn", "liên ngân hàng", "Lãi suất", "USD"], 600, 2)
-    raw = home.decode("utf-8", "ignore")
-    for m in sorted(set(re.findall(r'["\'](/o/[^"\']+|/api/[^"\']+|[^"\']*(?:tygia|ty-gia|exchange|laisuat|interest)[^"\']*)["\']', raw, re.I)))[:40]:
-        print("   ref", m[:200])
+i = home.find("tyGiaValues")
+print("---- JS biểu đồ tỷ giá trang chủ:")
+print(re.sub(r"\s+", " ", home[max(0, i-1500):i+1200]))
+j = home.find("25,694")
+print("---- quanh ô tỷ giá:", re.sub(r"\s+", " ", home[max(0, j-1500):j+400]) if j > 0 else "-")
 
-for u in ("https://sbv.gov.vn/vi/du-lieu-thong-ke", "https://sbv.gov.vn/vi/thong-ke-mot-so-chi-tieu-co-ban"):
+anchors = re.findall(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', home, re.S | re.I)
+want = {}
+for href, inner in anchors:
+    t = clean(inner)
+    if re.search(r"Tỷ giá trung tâm|Lãi suất NHNN quy định|Lãi suất thị trường liên ngân hàng|Tỷ giá tham khảo|Diễn biến tỷ giá|Xem chi tiết", t):
+        u = urljoin("https://sbv.gov.vn/", H.unescape(href))
+        print("A", t[:90], "->", u[:200])
+        if "Xem chi tiết" not in t or "ty" in u.lower():
+            want.setdefault(t[:40], u)
+
+for t, u in list(want.items())[:8]:
     b = get(u)
     if not b:
         continue
-    s = text(b)
-    i = s.find("Skip to Main Content")
-    around(s, ["Tỷ giá", "Lãi suất", "liên ngân hàng", "tái cấp vốn"], 500, 3)
-    raw = b.decode("utf-8", "ignore")
-    ls = sorted(set(re.findall(r'href="([^"]+)"', raw)))
-    for l in ls:
-        if re.search(r"documents|ty-gia|lai-suat|lien-ngan|thong-ke|\.xls|\.pdf", l, re.I) and "sbv_portal/" not in l[-12:]:
-            print("   link", l[:220])
-    for m in sorted(set(re.findall(r'["\'](/o/[^"\']{5,160})["\']', raw)))[:30]:
-        print("   ref", m)
-
-b = get("https://sbv.gov.vn/documents/d/sbv_portal/580116")
-if b:
-    xlsx(b, 20)
-
-for u in ("https://sbv.gov.vn/o/headless-delivery/v1.0/sites/20117/structured-contents?search=t%E1%BB%B7%20gi%C3%A1%20trung%20t%C3%A2m&pageSize=3",
-          "https://sbv.gov.vn/sitemap.xml"):
-    b = get(u)
-    if b:
-        s = b.decode("utf-8", "ignore")
-        print("   ", s[:600].replace("\n", " "))
-        for l in re.findall(r"<loc>([^<]*(?:ty-gia|lai-suat|thong-ke|lien-ngan)[^<]*)</loc>", s, re.I)[:40]:
-            print("   loc", l)
+    s = clean(b)
+    k = s.find("Trang chủ ×")
+    body = s[k + 2000:] if k > 0 else s
+    for key in ("Tỷ giá trung tâm", "Lãi suất", "Qua đêm", "Tái cấp vốn", "Ngày", "USD"):
+        for m in list(re.finditer(re.escape(key), body))[:2]:
+            print(f"   [{key}] {body[max(0, m.start()-120):m.start()+450]}")
+    for l in sorted(set(re.findall(r'href="([^"]*(?:documents/|\.xls|\.pdf|asset_publisher)[^"]*)"', b)))[:12]:
+        if "sbv_portal/" in l and len(l) < 60:
+            continue
+        print("   link", H.unescape(l)[:220])
+    for m in sorted(set(re.findall(r'(/o/[a-zA-Z-]+/[^"\'\s]*(?:api|rate|ty|lai)[^"\'\s]*)', b, re.I)))[:10]:
+        print("   api?", m[:200])

@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 os.environ["VI_MO"] = "off"
+ROOT = Path(__file__).resolve().parent
 import vi_mo  # noqa: E402
 from vi_mo import kho, kiem_cu, lai_suat, nguon_nhnn, nguon_nso  # noqa: E402
 from vi_mo import mo_hinh as M  # noqa: E402
@@ -76,6 +77,19 @@ check("B2 nghỉ 30/4, 1/5 và cuối tuần: 29/4 -> 04/5 vẫn còn mới", o[
 o = kiem_cu.danh_gia_ty_gia({**fri, "effective_date": "2027-02-05"}, t("2027-02-15T08:00"),
                             {dt.date(2027, 2, d) for d in (8, 9, 10, 11, 12)})
 check("B2 nghỉ Tết điền trong cấu hình: không báo số cũ", o["status"] == M.AVAILABLE, o)
+NGHI_THAT = kiem_cu.ngay_nghi()
+o = kiem_cu.danh_gia_ty_gia({**fri, "effective_date": "2027-02-03"}, t("2027-02-11T09:00"), NGHI_THAT)
+check("B2 lịch Tết 2027 chính thức (11483/TB-BNV): 03/02 -> 11/02 không báo số cũ", o["status"] == M.AVAILABLE, o)
+o = kiem_cu.danh_gia_ty_gia({**fri, "effective_date": "2027-02-03"}, t("2027-02-11T09:00"), set())
+check("B2 đối chứng: thiếu lịch Tết thì cảnh báo bật (chứng minh lịch có tác dụng)", o["status"] == M.STALE, o)
+check("B2 lịch nghỉ: ngày Văn hóa 24/11/2026 và Quốc khánh 03/09/2027 có trong lịch",
+      dt.date(2026, 11, 24) in NGHI_THAT and dt.date(2027, 9, 3) in NGHI_THAT)
+_cfg = json.loads((ROOT / "config" / "ngay_nghi_vn.json").read_text(encoding="utf-8"))["ngay_nghi"]
+check("B2 lịch nghỉ: mỗi năm có số văn bản và đường dẫn nguồn",
+      all(v.get("nguon") and all(n.get("van_ban") and n.get("url", "").startswith("https://") for n in v["nguon"])
+          for v in _cfg.values()), _cfg.keys())
+check("B2 nhắc cập nhật lịch: tháng 10/2027 chưa có 2028 -> nhắc", kiem_cu.nam_chua_co_lich(t("2027-10-05T09:00")) == 2028)
+check("B2 nhắc cập nhật lịch: tháng 12/2026 đã có 2027 -> không nhắc", kiem_cu.nam_chua_co_lich(t("2026-12-09T09:00")) is None)
 
 # ---------------------------------------------------------------- B3 quá 3 ngày làm việc -> cảnh báo
 o = kiem_cu.danh_gia_ty_gia(fri, t("2026-12-10T09:00"), set())  # T2, T3, T4, T5 = 4 ngày làm việc
@@ -168,7 +182,9 @@ check("B7 ba mã riêng: tái cấp vốn 4,5; tái chiết khấu 3,0; qua đê
       now_ls)
 gia = copy.deepcopy(cfg)
 gia["quyet_dinh"].append({"document_number": "9999/QĐ-NHNN (giả lập)", "ngay_ky": "2027-03-01", "effective_date": "2027-03-03",
-                          "source_url": "https://vi-du.invalid/qd", "muc": {"refinancing_rate": 4.0}})
+                          "thay_the": "1123/QĐ-NHNN", "muc": {"refinancing_rate": 4.0},
+                          "nguon": [{"loai": "OFFICIAL_GOVERNMENT_CONFIRMATION", "ten": "giả lập", "url": "https://vi-du.invalid/qd"}]})
+gia["ra_soat"].append({"ngay": "2027-03-02", "ket_qua": "có quyết định mới (giả lập)"})
 a = {o["indicator"]: o for o in lai_suat.tai_ngay("2027-03-02", gia)}
 b = {o["indicator"]: o for o in lai_suat.tai_ngay("2027-03-03", gia)}
 check("B7 trước ngày hiệu lực dùng mức cũ 4,5", a["refinancing_rate"]["value"] == 4.5 and a["refinancing_rate"]["document_number"] == "1123/QĐ-NHNN")
@@ -176,10 +192,33 @@ check("B7 từ ngày hiệu lực dùng mức mới 4,0; mã không đổi giữ
       b["refinancing_rate"]["value"] == 4.0 and b["rediscount_rate"]["value"] == 3.0, (b["refinancing_rate"], b["rediscount_rate"]))
 check("B7 quyết định cũ vẫn còn nguyên trong cấu hình", gia["quyet_dinh"][0] == cfg["quyet_dinh"][0])
 thieu = copy.deepcopy(gia)
-del thieu["quyet_dinh"][1]["source_url"]
-check("B7 thiếu đường dẫn văn bản -> INVALID, không dùng số", all(o["status"] == M.INVALID and o["value"] is None
+thieu["quyet_dinh"][1]["nguon"] = [{"loai": "REFERENCE_TEXT", "ten": "trang luật", "url": "https://vi-du.invalid/ban-dang-lai"}]
+check("B7 chỉ có bản đăng lại, không có nguồn chính thức -> INVALID, không dùng số", all(o["status"] == M.INVALID and o["value"] is None
                                                                for o in lai_suat.tai_ngay("2027-03-05", thieu)))
 check("B7 trước quyết định đầu tiên -> NOT_AVAILABLE", lai_suat.tai_ngay("2023-01-01", cfg)[0]["status"] == M.NOT_AVAILABLE)
+r = now_ls["refinancing_rate"]
+check("B7 nguồn = Cổng Thông tin điện tử Chính phủ, trạng thái OFFICIAL_GOVERNMENT_CONFIRMATION (không ghi là văn bản gốc NHNN)",
+      r["source_status"] == "OFFICIAL_GOVERNMENT_CONFIRMATION" and "chinhphu.vn" in r["source_url"]
+      and "luatvietnam" not in r["source_url"], (r["source_status"], r["source_url"]))
+check("B7 LuatVietnam vẫn giữ trong cấu hình làm tài liệu tham chiếu",
+      any(n["loai"] == "REFERENCE_TEXT" and "luatvietnam" in n["url"] for n in cfg["quyet_dinh"][0]["nguon"]))
+goc = copy.deepcopy(cfg)
+goc["quyet_dinh"][0]["nguon"].append({"loai": "ORIGINAL_SBV_DOCUMENT", "ten": "NHNN (giả lập)", "url": "https://sbv.gov.vn/gia-lap.pdf"})
+rg = lai_suat.tai_ngay("2026-12-09", goc)[0]
+check("B7 tìm được văn bản gốc thì bổ sung nguồn: trạng thái ORIGINAL_SBV_DOCUMENT, số và lịch sử không đổi",
+      rg["source_status"] == "ORIGINAL_SBV_DOCUMENT" and rg["value"] == 4.5
+      and kho.ghi_them(kho.ghi_them([], [r]), [rg]) == [], rg["source_status"])
+dut = copy.deepcopy(gia)
+dut["quyet_dinh"][1]["thay_the"] = "quyết định khác"
+check("B7 chuỗi quyết định đứt (thay_the không ghi quyết định trước) -> INVALID",
+      lai_suat.tai_ngay("2027-03-05", dut)[0]["status"] == M.INVALID, lai_suat.kiem_cau_hinh(dut))
+ng = copy.deepcopy(gia)
+ng["quyet_dinh"][1]["effective_date"] = "2023-06-01"
+check("B7 quyết định mới có ngày hiệu lực trước quyết định cũ -> INVALID", lai_suat.kiem_cau_hinh(ng) != [])
+cu = lai_suat.tai_ngay("2027-02-10", cfg)[0]
+check("B7 quá 60 ngày chưa rà soát quyết định mới -> STALE, ghi cần rà soát (vẫn giữ số)",
+      cu["status"] == M.STALE and "rà soát" in cu["ghi_chu"] and cu["value"] == 4.5, cu)
+check("B7 trong 60 ngày từ lần rà soát -> AVAILABLE", lai_suat.tai_ngay("2027-02-07", cfg)[0]["status"] == M.AVAILABLE)
 
 # ---------------------------------------------------------------- B8 liên ngân hàng: NOT_AVAILABLE, không lấy số thay thế
 bang = vi_mo.thu_thap(fake_get({"sbv.gov.vn": HTML_TG.encode(), "wp-json": (MAU / "wp_cpi.json").read_bytes(),

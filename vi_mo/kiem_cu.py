@@ -27,10 +27,24 @@ def ngay_nghi(path: Path | None = None) -> set[dt.date]:
         return set()
     out = set()
     for nam, ds in (d.get("ngay_nghi") or {}).items():
+        if isinstance(ds, dict):  # dạng có nguồn: {"ngay": [...], "nguon": [...]}
+            ds = ds.get("ngay") or []
         out |= {dt.date.fromisoformat(x) for x in ds}
     for nam in range(2024, 2031):  # ngày lễ dương lịch cố định (Bộ luật Lao động 2019, Điều 112)
         out |= {dt.date(nam, 1, 1), dt.date(nam, 4, 30), dt.date(nam, 5, 1), dt.date(nam, 9, 2)}
     return out
+
+
+def nam_chua_co_lich(now: dt.datetime, path: Path | None = None) -> int | None:
+    """Từ tháng 10, nếu năm sau chưa có lịch nghỉ trong config thì trả về năm đó để nhắc cập nhật."""
+    d = now.astimezone(M.VN).date()
+    if d.month < 10:
+        return None
+    try:
+        cfg = json.loads(Path(path or FILE_NGHI).read_text(encoding="utf-8")).get("ngay_nghi") or {}
+    except FileNotFoundError:
+        cfg = {}
+    return None if str(d.year + 1) in cfg else d.year + 1
 
 
 def ngay_lam_viec_giua(tu: dt.date, den: dt.date, nghi: set[dt.date] | None = None) -> int:

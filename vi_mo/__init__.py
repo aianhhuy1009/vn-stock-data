@@ -168,7 +168,8 @@ def dong_telegram(bang: list[dict]) -> str | None:
         p.append("CPI: " + M.TEN_TRANG_THAI[cy["status"]])
     rf = _tim(bang, "refinancing_rate")
     if rf and rf.get("value") is not None:
-        p.append(f"lãi suất tái cấp vốn {_so(rf['value'])}% (từ {dt.date.fromisoformat(rf['effective_date']).strftime('%d/%m/%Y')})")
+        cu = " (cần rà soát)" if rf["status"] == M.STALE else ""
+        p.append(f"lãi suất tái cấp vốn {_so(rf['value'])}% (từ {dt.date.fromisoformat(rf['effective_date']).strftime('%d/%m/%Y')}){cu}")
     p.append("lãi suất liên ngân hàng: chưa có dữ liệu")
     return "🌐 <i>Vĩ mô chính thức: " + H.escape("; ".join(p), quote=False) + "</i>"
 
@@ -186,7 +187,8 @@ def cho_agent(bang: list[dict]) -> list[dict]:
             "chi_tieu": o.get("ten") or o["indicator"], "gia_tri": o.get("value"), "don_vi": o.get("unit"),
             "ky": o.get("reference_period"), "ngay_cong_bo": (o.get("published_at") or "")[:10] or None,
             "ngay_ap_dung": o.get("effective_date"), "van_ban": o.get("document_number"),
-            "nguon": o.get("source_name"), "trang_thai": o.get("status"), "ghi_chu": o.get("ghi_chu")}.items()
+            "nguon": o.get("source_name"), "loai_nguon": o.get("source_status"), "trang_thai": o.get("status"),
+            "ghi_chu": o.get("ghi_chu")}.items()
             if v is not None})
     return out
 
@@ -210,5 +212,6 @@ def bang_hien_thi(bang: list[dict]) -> list[dict]:
                     "ky": o.get("reference_period"), "ngay_cong_bo": (o.get("published_at") or "")[:10] or None,
                     "ngay_ap_dung": o.get("effective_date"), "van_ban": o.get("document_number"),
                     "nguon": o.get("source_name"), "url": o.get("source_url"), "trang_thai": o.get("status"),
+                    "loai_nguon": o.get("source_status"), "nguon_xac_nhan": o.get("nguon_xac_nhan"),
                     "trang_thai_chu": M.TEN_TRANG_THAI.get(o.get("status")), "ghi_chu": o.get("ghi_chu")})
     return out

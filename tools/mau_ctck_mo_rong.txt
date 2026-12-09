@@ -1,0 +1,4 @@
+# Mẫu mở rộng v2.5: MỌI mã SSI xếp cùng ngành ICB cấp 4 với SSI (Môi giới chứng khoán), lấy ngày 09/12/2026
+# (SSI MCP marketdata_list_company_in_same_industry, similarLevel=4), trừ 10 mã đã có. Quy tắc giữ mã (định trước,
+# trước khi xem kết quả): có ít nhất 20 quý BCTC VCI dạng công ty chứng khoán (có nos445 hoặc nos446) và isa16.
+PSI APS BVS EVS HBS VIG VFS IVS WSS TVS VCK VDS VPX AGR APG DSC DSE CTS LPS TCI TCX TVB UPS HAC VUA ABW ART KAI AAS BMS PHS CSI SBS

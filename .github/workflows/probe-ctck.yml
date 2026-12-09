@@ -1,16 +1,19 @@
 name: Dò số công ty chứng khoán
 on:
   push:
-    paths: [".github/workflows/probe-ctck.yml", "tools/probe_ctck*.py", "tools/doi_chung_ctck_ci.py"]
+    paths: [".github/workflows/probe-ctck.yml", "tools/probe_ctck*.py", "tools/doi_chung_ctck_ci.py", "tools/mau_ctck_mo_rong.txt"]
   workflow_dispatch:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
-      - run: CACHE_OFF=1 python tools/probe_ctck_cophieu.py
+      - name: BCTC mẫu mở rộng
+        run: CACHE_OFF=1 python tools/doi_chung_ctck_ci.py $(grep -v '^#' tools/mau_ctck_mo_rong.txt)
+      - name: Cổ phiếu, giá mẫu mở rộng
+        run: CACHE_OFF=1 python tools/probe_ctck_cophieu.py $(grep -v '^#' tools/mau_ctck_mo_rong.txt)

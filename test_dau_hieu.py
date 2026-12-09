@@ -309,3 +309,43 @@ def test_kiem_ton_kho_thuyet_minh_0_la_thieu_khong_phai_lech():
     bs = doc_gia(bs_fn=lambda k, i: {"bsa16": 100.0}, note_fn=lambda k, i: {"noc19": 50.0 if i == 33 else 100.0})
     k = [x for x in kiem(bs, "2026Q3", "san_xuat", CFG) if x["ten"].startswith("Thuyết minh tồn kho")][0]
     assert k["ket_qua"] == "lệch" and "2026Q2" in k["chi_tiet"]
+
+
+# ---------------------------------------------------------------- 3 bài kiểm Anh yêu cầu 09/12
+def test_ton_kho_bds_chuyen_phan_loai_tong_khong_doi_khong_bao_tang():
+    # Tổng tồn kho BĐS giữ 1000 mọi quý; VCI chuyển 900 từ noc19 sang noc24 ở quý cuối.
+    noc19 = lambda i: 100.0 if i == 34 else 1000.0  # noqa: E731
+    noc24 = lambda i: 900.0 if i == 34 else 0.0  # noqa: E731
+    bs = _bds(lambda i: 400.0 if i == 34 else 500.0, noc19, noc24)  # trả trước giảm, để B4 chỉ phụ thuộc tồn kho
+    for f in (BD.A2, BD.B4_BDS):
+        r = f(bs, "2026Q3", CFG)
+        assert r["so_lieu"]["tang_pct"] == 0.0 and r["dieu_kien_bat"] is False, f.__name__
+        goc = r["so_lieu"]["so_goc_tung_dong_ty"]
+        assert goc["noc19"]["2026Q3"] == 100 and goc["noc24"]["2026Q3"] == 900  # số gốc từng dòng được lưu để truy vết
+    # đối chứng: nếu chỉ dùng noc19 thì đã thấy giảm 90%, đúng là biến động giả
+    assert round(BD.tong(bs, ("noc19",), "2026Q3") / T) == 100
+
+
+def test_B3d_tang_35pct_nhung_chi_2pct_von_chu_khong_bat():
+    # cho vay 200 -> 270 (+35%); phần tăng 70 / vốn chủ 3500 = 2% < 5%
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa159": 270.0 if i == 34 else 200.0, "bsa162": 0.0, "bsa78": 3500.0,
+                                     "bsa53": 9000.0})
+    r = BD.B3d(bs, "2026Q3", CFG)
+    assert round(r["so_lieu"]["tang_pct"], 6) == 35.0 and r["so_lieu"]["muc_tang_chia_von_chu_pct"] == 2.0
+    assert r["dieu_kien_bat"] is False
+    # đối chứng: phần tăng 70 / vốn chủ 1000 = 7% -> đạt cả hai điều kiện
+    bs = doc_gia(bs_fn=lambda k, i: {"bsa159": 270.0 if i == 34 else 200.0, "bsa162": 0.0, "bsa78": 1000.0,
+                                     "bsa53": 9000.0})
+    assert BD.B3d(bs, "2026Q3", CFG)["dieu_kien_bat"] is True
+
+
+def test_B7_no_rong_am_he_so_tra_lai_2_94_chi_bat_co_a():
+    # Giống NLG: EBITDA 4 quý 652, lãi vay 4 quý 222 (2,94 lần); nợ vay 5052, tiền + đầu tư ngắn hạn 6131 (nợ ròng âm);
+    # CFO 4 quý âm 1079 (dưới 10% nợ vay) nhưng không được làm bật cờ đòn bẩy.
+    bs = _b7(E_quy=163, lai_quy=55.5, vay_nh=1712, vay_dh=3340, tien=3836, dtnh=2295, cfo_quy=-269.75)
+    r = B7(bs, "2026Q3", CFG)
+    assert r["so_lieu"]["ebitda_chia_lai_vay"] == 2.94
+    assert r["co_a"]["bat"] and r["co_a"]["muc"] == "Vừa"
+    assert not r["co_b"]["bat"] and r["so_lieu"]["no_rong_ty"] == -1079
+    assert any("không bật cờ đòn bẩy" in s for s in r["co_b"]["nguyen_nhan"])
+    assert r["theo_doi_rieng"]["cfo_4q_am_ty"] == -1079

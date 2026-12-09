@@ -56,6 +56,13 @@ def kiem(bs: BoSo, p: str, nhom: str, cfg: dict, so_ky: int = 8) -> list[dict]:
                     "ket_qua": "lệch" if bad else "đạt",
                     "chi_tiet": ("; ".join(bad) if bad else "khớp mọi quý có thuyết minh") +
                     (f"; không có thuyết minh tồn kho ở {', '.join(thieu)}" if thieu else "")})
+        if nhom == "bat_dong_san":
+            # noc19 và noc24 là hai dòng riêng: nếu trùng số, tổng thuyết minh sẽ vượt tồn kho bảng cân đối
+            out.append({"ten": "Dở dang (noc19) và hàng hóa BĐS (noc24) không trùng số (8 quý)",
+                        "ket_qua": out[-1]["ket_qua"],
+                        "chi_tiet": "suy từ phép kiểm tồn kho ở trên: tổng các dòng thuyết minh, gồm cả noc19 và noc24, "
+                                    "bằng tồn kho bảng cân đối" if out[-1]["ket_qua"] == "đạt" else
+                                    "tổng thuyết minh lệch tồn kho bảng cân đối: chưa loại trừ được trùng số"})
         # 4. đẳng thức nợ vay
         k_tm = ky_thuyet_minh_no_vay_gan_nhat(bs, p)
         if k_tm:

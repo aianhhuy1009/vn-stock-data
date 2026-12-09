@@ -1,6 +1,6 @@
 {
   "_ghi_chu": "Ngưỡng THỬ NGHIỆM của mục 'dấu hiệu báo trước' (thiết kế v9). Chưa phải luật: chỉ đổi khi qua kiểm định ngoài mẫu và Anh duyệt. Mỗi lần đổi thêm một dòng vào lich_su_doi.",
-  "phien_ban": "2026-12-09.1",
+  "phien_ban": "2026-12-09.2",
   "lich_su_doi": [
     {
       "ngay": "2026-12-08",
@@ -11,6 +11,11 @@
       "ngay": "2026-12-09",
       "phien_ban": "2026-12-09.1",
       "ly_do": "Thêm ngưỡng khởi đầu v9 mục 6 cho A1-BĐS, A2, A5, A6, B3a, B3b, B3d, B4-BĐS, B6-BĐS, C1-C4; chuyển các ngưỡng còn viết trong code (A1-SX, A4, B2, B4-SX, B5, B6) ra file này. Không đổi giá trị nào đã có."
+    },
+    {
+      "ngay": "2026-12-09",
+      "phien_ban": "2026-12-09.2",
+      "ly_do": "Anh chốt 09/12: B3d bật khi tăng từ 30% VÀ phần tăng thêm từ 5% vốn chủ kỳ này (vẫn là ngưỡng thử nghiệm); B7 cờ đòn bẩy (b) không bật khi nợ vay ròng <= 0, CFO âm theo dõi riêng; tồn kho BĐS = noc19 + noc24."
     }
   ],
   "lop1": {
@@ -177,7 +182,8 @@
     "cfo_no_vay_duoi_pct": 10.0,
     "trai_phieu_tang_tu_pct": 50.0,
     "trai_phieu_tu_pct_von_chu": 10.0,
-    "lech_dang_thuc_no_vay_toi_da_pct": 1.0
+    "lech_dang_thuc_no_vay_toi_da_pct": 1.0,
+    "co_b_chi_khi_no_rong_duong": true
   },
   "thue_suat_du_phong_pct": 20.0,
   "rui_ro_nghiem_trong_telegram": {
@@ -225,7 +231,7 @@
     "tang_tu_pct": 20.0
   },
   "B3d": {
-    "_ghi_chu": "Thiết kế v9 chỉ ghi 'tăng mạnh', chưa có số: Claude đặt giá trị khởi đầu, chờ Anh duyệt",
+    "_ghi_chu": "Anh chốt 09/12, ngưỡng thử nghiệm chưa kiểm chứng. tu_pct_von_chu áp cho PHẦN TĂNG THÊM (kỳ này − cùng kỳ) chia vốn chủ kỳ này.",
     "tang_tu_pct": 30.0,
     "tu_pct_von_chu": 5.0
   },

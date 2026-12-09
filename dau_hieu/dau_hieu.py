@@ -426,10 +426,21 @@ def B7(bs, p, cfg):
             ly_b.append(f"không có trái phiếu dài hạn (noc96 = 0, kỳ thuyết minh {k_tm})")
     else:
         ly_b.append("không có thuyết minh nợ vay trong 4 quý gần nhất: không xét trái phiếu")
+    # Anh chốt 09/12: nợ vay ròng <= 0 thì không bật cờ đòn bẩy; các điều kiện khác chỉ ghi nhận.
+    if c.get("co_b_chi_khi_no_rong_duong", True) and NR is not None and NR <= 0 and co_b:
+        co_b, muc_b = False, None
+        ly_b.append("nợ vay ròng không dương (tiền và đầu tư ngắn hạn từ mức nợ vay trở lên): không bật cờ đòn bẩy; "
+                    "các điều kiện trên chỉ ghi nhận")
+    # CFO âm theo dõi riêng, không gộp vào nguyên nhân đòn bẩy
+    if CF is not None and CF < 0:
+        r["theo_doi_rieng"] = {"cfo_4q_am_ty": ty(CF),
+                               "ghi_chu": "dòng tiền kinh doanh 4 quý âm: theo dõi riêng, không phải nguyên nhân của cờ đòn bẩy"}
     r["co_a"] = {"bat": co_a, "muc": muc_a, "nguyen_nhan": ly_a}
     r["co_b"] = {"bat": co_b, "muc": muc_b, "nguyen_nhan": ly_b}
     r["vi_sao"] += [f"(a) {'BẬT' if co_a else 'không bật'}: " + "; ".join(ly_a),
                     f"(b) {'BẬT' if co_b else 'không bật'}: " + "; ".join(ly_b)]
+    if r.get("theo_doi_rieng"):
+        r["vi_sao"].append(f"theo dõi riêng: CFO 4 quý âm {tien(CF)}")
     r["pham_vi"] = ("EBITDA từ EBIT lõi; nợ vay ngân hàng và trái phiếu trên bảng cân đối; chưa gồm nợ thuê hoạt động, "
                     "lãi vay vốn hóa, trái phiếu đến hạn: không phải bức tranh đòn bẩy hoàn chỉnh")
     r["chua_kiem"] += ["nợ thuê hoạt động", "lịch đáo hạn 12-24 tháng", "lãi vay vốn hóa [Cần PDF]"]

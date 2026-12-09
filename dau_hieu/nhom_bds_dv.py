@@ -13,6 +13,11 @@ from .dau_hieu import (_rec, chuoi_ham, chuoi_so_du, ket_trang_thai, pct, tang_t
 from .thong_ke import lop1
 
 
+def so_goc(bs: BoSo, fields, p, so_quy=8):
+    """Số gốc từng dòng (tỷ) cho 8 quý đến p, để truy vết khi VCI đổi phân loại giữa các dòng."""
+    return {f: {lui(p, i): ty(bs.get(f, lui(p, i))) for i in range(so_quy - 1, -1, -1)} for f in fields}
+
+
 def tong(bs: BoSo, fields, p):
     """Cộng các trường; trường nào thiếu coi là chưa có, cả nhóm thiếu thì None."""
     vs = [bs.get(f, p) for f in fields]
@@ -72,7 +77,7 @@ def A2(bs, p, cfg):
     g, ly = tang_truong(a, b, bs.get("bsa53", lui(p, 4)), cfg)
     t1, t0 = tong(bs, TRA_TRUOC, p), tong(bs, TRA_TRUOC, lui(p, 4))
     tt_tang = t1 is not None and t0 is not None and t1 > t0
-    r["so_lieu"] = {"ton_kho_bds_noc19_noc24_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g, "tra_truoc_ty": ty(t1),
+    r["so_lieu"] = {"so_goc_tung_dong_ty": so_goc(bs, DO_DANG_BDS, p), "ton_kho_bds_noc19_noc24_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g, "tra_truoc_ty": ty(t1),
                     "tra_truoc_cung_ky_ty": ty(t0)}
     bat = g is not None and g >= c["do_dang_tang_tu_pct"] and tt_tang
     r["vi_sao"].append(f"tồn kho bất động sản (dở dang noc19 + hàng BĐS noc24) {tien(a)} so {tien(b)} cùng kỳ: {pct(g) if g is not None else ly} "
@@ -105,10 +110,12 @@ def B3d(bs, p, cfg):
     c = cfg["B3d"]
     r = _rec("B3d", "Khoản cho vay tăng", "Dòng tiền ra ngoài hoạt động", 2)
     return _b3(bs, p, cfg, r, ("bsa159", "bsa162"), c["tang_tu_pct"], c["tu_pct_von_chu"],
-               "đối tượng vay [Cần PDF]; ngưỡng do Claude đặt khởi đầu, thiết kế chưa ghi số", gom_0_la_thieu=True)
+               "đối tượng vay [Cần PDF]; chưa tách được tăng do cho vay mới với tăng do đổi phân loại hoặc phạm vi hợp nhất",
+               gom_0_la_thieu=True, theo_muc_tang=True)
 
 
-def _b3(bs, p, cfg, r, fields, tang_tu, tu_pct_vc, ghi_chu, gom_0_la_thieu=False):
+def _b3(bs, p, cfg, r, fields, tang_tu, tu_pct_vc, ghi_chu, gom_0_la_thieu=False, theo_muc_tang=False):
+    """theo_muc_tang=False: số dư / vốn chủ (B3a, B3b). True: phần tăng thêm / vốn chủ kỳ này (B3d, Anh chốt 09/12)."""
     a, b = tong(bs, fields, p), tong(bs, fields, lui(p, 4))
     vc = bs.get("bsa78", p)
     if gom_0_la_thieu and not a and b:
@@ -118,11 +125,15 @@ def _b3(bs, p, cfg, r, fields, tang_tu, tu_pct_vc, ghi_chu, gom_0_la_thieu=False
         r["lop1"] = None
         return ket_trang_thai(r, False, "Không", None, "Không", du_lieu="Một phần")
     g, ly = tang_truong(a, b, bs.get("bsa53", lui(p, 4)), cfg)
-    tl = None if not vc or a is None else a / vc * 100
-    r["so_lieu"] = {"so_du_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g, "chia_von_chu_pct": None if tl is None else round(tl, 1)}
+    tu_so = (None if a is None or b is None else a - b) if theo_muc_tang else a
+    tl = None if not vc or tu_so is None else tu_so / vc * 100
+    ten_tl = "phần tăng thêm bằng" if theo_muc_tang else "bằng"
+    r["so_lieu"] = {"so_du_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g,
+                    ("muc_tang_chia_von_chu_pct" if theo_muc_tang else "chia_von_chu_pct"): None if tl is None else round(tl, 1)}
     bat = g is not None and g >= tang_tu and tl is not None and tl >= tu_pct_vc
     r["vi_sao"].append(f"{'+'.join(fields)} {tien(a)} so {tien(b)} cùng kỳ: {pct(g) if g is not None else ly} "
-                       f"(bật khi từ +{tang_tu:g}%); bằng {'—' if tl is None else f'{tl:.1f}%'} vốn chủ (cần từ {tu_pct_vc:g}%)")
+                       f"(bật khi từ +{tang_tu:g}%); {ten_tl} {'—' if tl is None else f'{tl:.1f}%'} vốn chủ "
+                       f"(cần từ {tu_pct_vc:g}%; bật khi đạt cả hai)")
     l1 = lop1(chuoi_tong(bs, fields, p, cfg), g, "tang", "tang_truong_pct", cfg, "số dư cuối quý so cùng kỳ")
     r["lop1"] = l1
     ty_, mo_ta = trong_yeu_tien(bs, (a or 0) - (b or 0), p, cfg)
@@ -138,7 +149,7 @@ def B4_BDS(bs, p, cfg):
     g, ly = tang_truong(a, b, bs.get("bsa53", lui(p, 4)), cfg)
     t1, t0 = tong(bs, TRA_TRUOC, p), tong(bs, TRA_TRUOC, lui(p, 4))
     tt_giam = t1 is not None and t0 is not None and t1 < t0
-    r["so_lieu"] = {"ton_kho_bds_noc19_noc24_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g, "tra_truoc_ty": ty(t1),
+    r["so_lieu"] = {"so_goc_tung_dong_ty": so_goc(bs, DO_DANG_BDS, p), "ton_kho_bds_noc19_noc24_ty": ty(a), "cung_ky_ty": ty(b), "tang_pct": g, "tra_truoc_ty": ty(t1),
                     "tra_truoc_cung_ky_ty": ty(t0)}
     bat = g is not None and g >= c["do_dang_tang_tu_pct"] and tt_giam
     r["vi_sao"].append(f"tồn kho bất động sản (noc19 + noc24) {pct(g) if g is not None else ly} (bật khi từ +{c['do_dang_tang_tu_pct']:g}%) và trả trước "

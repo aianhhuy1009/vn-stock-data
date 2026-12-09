@@ -1,0 +1,12 @@
+name: Dò số công ty chứng khoán
+on:
+  push:
+    paths: [".github/workflows/probe-ctck.yml", "tools/probe_ctck.py"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/probe_ctck.py ORS SSI VND HCM VCI MBS

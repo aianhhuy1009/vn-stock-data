@@ -119,6 +119,11 @@ for sym in ("VCB", "HPG"):
     check(f"{sym}: dòng 2⃣ do Python in từ bảng (ngắn hạn, trung-dài hạn, ảnh hưởng, tin cậy)",
           "2⃣ <b>VĨ MÔ & NGÀNH (ngắn hạn trung tính · trung-dài hạn tích cực · ảnh hưởng trung bình · tin cậy cao)</b>" in s, s)
 
+    sl = rules.sua_cio(txt.replace("• a\n3⃣", "• Dữ liệu cập nhật thường xuyên, nguồn NHNN\n3⃣"), qd, fa, r1[0], r1[1],
+                       {"loi": "JSON lỗi", "bien_so_nganh": ["tăng trưởng tín dụng"]})
+    check(f"{sym}: Agent Vĩ mô lỗi -> Python ghi 'chưa có đánh giá', bỏ câu AI tự viết, giữ biến số ngành",
+          "VĨ MÔ & NGÀNH (chưa có đánh giá)" in sl and "cập nhật thường xuyên" not in sl and "tăng trưởng tín dụng" in sl, sl)
+
 # ------------------------------------------------------------ 3. không tìm kiếm được tin
 mk = rules.vi_mo_khong_tim_kiem(mac)
 check("không tìm kiếm được tin: bỏ tin, vẫn giữ bảng (kênh chỉ dẫn số chính thức)", mk["tin_chinh"] == [] and mk.get("danh_gia_tac_dong"))

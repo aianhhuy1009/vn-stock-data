@@ -280,6 +280,13 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
     tv = dong_vi_mo((mac or {}).get("danh_gia_tac_dong"))
     if tv and hv is not None:
         lines[hv] = tv  # v4.2: mức tác động ngắn hạn, trung-dài hạn do Python in từ bảng đã chuẩn hóa
+    elif hv is not None and isinstance(mac, dict) and "loi" in mac:
+        # Agent Vĩ mô lỗi: CIO không có gì để dựa, mọi câu AI viết ở mục này là suy đoán -> bỏ, nói rõ không có
+        j = hv + 1
+        while j < len(lines) and lines[j].lstrip().startswith("•"):
+            j += 1
+        lines[hv:j] = ["2⃣ <b>VĨ MÔ & NGÀNH (chưa có đánh giá)</b>",
+                       "• Agent Vĩ mô lỗi ở lần chạy này: không có đánh giá vĩ mô, không suy đoán."]
     if bs and hv is not None:
         lines.insert(hv + 1, "• " + e(f"Biến số ngành cần theo dõi ({(mac or {}).get('bien_so_nganh_ghi_chu') or 'chưa có tin kiểm chứng'}): "
                                      + "; ".join(bs)))

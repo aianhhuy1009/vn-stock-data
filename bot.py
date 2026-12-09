@@ -4,7 +4,7 @@ Bot Telegram phân tích cổ phiếu VN, chạy ngay trong dịch vụ api.py (
 Luồng: Telegram webhook -> kiểm tra mã -> lấy dữ liệu (fetch_data, cùng tiến trình)
        -> 3 agent song song (FA, Vĩ mô + tìm tin, Kỹ thuật): Claude Haiku nếu có ANTHROPIC_API_KEY,
           lỗi thì lùi về Gemini (llm_claude.py)
-       -> agent CIO (Claude Sonnet, dự phòng Gemini) -> gửi báo cáo <= 220 từ về Telegram.
+       -> agent CIO (Claude Sonnet, dự phòng Gemini) -> gửi báo cáo <= 360 từ về Telegram.
 
 Biến môi trường bắt buộc:
   TELEGRAM_BOT_TOKEN   token lấy từ @BotFather
@@ -16,7 +16,7 @@ Biến môi trường bắt buộc:
 Prompt và thông số từng agent (model, thinking, số token, timeout, Search) nằm trong agents/<ten>/.
 Tùy chọn (ghi đè agents/<ten>/config.json, không cần sửa code):
   GEMINI_MODEL_FA / _MACRO / _TA / _CIO, GEMINI_THINKING (low), GEMINI_SEARCH (true), AGENT_TIMEOUT (12), CIO_TIMEOUT (15),
-  MAX_WORDS (220), SHOW_TIMING (true), PUBLIC_URL (mặc định RENDER_EXTERNAL_URL do Render tự đặt).
+  MAX_WORDS (360), SHOW_TIMING (true), PUBLIC_URL (mặc định RENDER_EXTERNAL_URL do Render tự đặt).
 Chỉ dùng thư viện chuẩn của Python.
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ RETRY_CODES = (404, 429, 500, 502, 503, 504)
 SEARCH = os.getenv("GEMINI_SEARCH", "true").lower() != "false"
 # auto: dùng Claude khi có ANTHROPIC_API_KEY, lỗi thì lùi về Gemini. claude | gemini: ép một bên.
 PROVIDER = os.getenv("LLM_PROVIDER", "auto").strip().lower()
-MAX_WORDS = int(os.getenv("MAX_WORDS", "220"))
+MAX_WORDS = int(os.getenv("MAX_WORDS", "360"))  # Anh 09/12: nới từ 220 để mục 1-3 không bị cắt khi dòng cuối dài
 SHOW_TIMING = os.getenv("SHOW_TIMING", "true").lower() != "false"
 
 # Đường dẫn webhook và secret suy ra từ token: không cần thêm biến môi trường nào.

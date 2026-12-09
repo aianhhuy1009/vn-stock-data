@@ -71,7 +71,7 @@ t0 = time.time(); r = run("fpt"); dt = time.time() - t0
 check("báo cáo đủ", r and r.startswith("<b>📊 FPT"), r)
 check("3 agent chạy song song", dt < 1.0, f"{dt:.2f}s")
 check("escape HTML", "(RSI) &lt; 30 &amp; giá &gt; " in r, r)  # RSI ghi kèm chữ đầy đủ lần đầu (Anh 09/12)
-check("cắt 220 từ", len(r.split()) <= 225, len(r.split()))
+check("cắt theo MAX_WORDS", len(r.split()) <= bot.MAX_WORDS + 5, len(r.split()))
 MODE["macro"] = "timeout"; MODE["cio"] = "fail"
 r = run("FPT")
 check("ghi lý do thiếu agent", "⚙️ Thiếu Vĩ mô: timeout" in r, r)
@@ -245,7 +245,7 @@ _qd = {"ngan_han": {"hanh_dong": "ĐỨNG NGOÀI", "ty_trong": "0%"}, "trung_dai
 _cio = "\n".join(["📊 <b>GMD</b> · Giá 49,0", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "🏛 <b>TRUNG-DÀI HẠN: THEO DÕI</b>",
                    "• <b>Vì sao:</b> " + "lý do " * 15, "━━━━", "1⃣ <b>CƠ BẢN (6/10)</b>", "• " + "b " * 14,
                    "3⃣ <b>KỸ THUẬT (Giảm)</b>", "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 47.12 | Mốc kỹ thuật: 46.41"])
-for _du in (0, 90, 125):  # dòng cuối càng dài, phần CIO càng ít chỗ
+for _du in (0, 125, 260):  # dòng cuối càng dài, phần CIO càng ít chỗ
     _p = {"qd": _qd, "cio": {"ok": True, "text": _cio}, "ta": _ta, "fa": None, "macro": {}, "chk": None,
           "kq": {"moc_du_lieu": {"phien_gia": "2026-12-09"}}}
     _orig_dc = _R.dong_cuoi
@@ -256,7 +256,7 @@ for _du in (0, 90, 125):  # dòng cuối càng dài, phần CIO càng ít chỗ
         _R.dong_cuoi = _orig_dc
     _co = {k for k in ("⏸", "🟢", "🚪") if any(l.lstrip("• ").startswith(k) for l in _bc.splitlines())}
     _nhac = {k for k in ("⏸", "🟢", "🚪") if f"dòng {k}" in _bc}
-    check(f"báo cáo (dòng cuối thêm {_du} từ): không nhắc 'dòng X' khi X không có, ≤ 220 từ, 👤 nêu 46.41 dưới hỗ trợ 47.12",
+    check(f"báo cáo (dòng cuối thêm {_du} từ): không nhắc 'dòng X' khi X không có, ≤ MAX_WORDS từ, 👤 nêu 46.41 dưới hỗ trợ 47.12",
           not (_nhac - _co) and len(_bc.split()) <= bot.MAX_WORDS and "46.41 (dưới hỗ trợ gần nhất 47.12)" in _bc, _bc)
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")

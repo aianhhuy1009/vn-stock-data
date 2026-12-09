@@ -154,7 +154,9 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
             return c.beta.messages.create(**kw, betas=[FALLBACK_BETA], fallbacks="default")
         return c.messages.create(**kw)
     try:
-        c = client().with_options(timeout=timeout)
+        # 09/12 (ảnh VNM): SDK tự gọi lại 1 lần khi quá giờ nên Vĩ mô chờ 2 x 20 giây rồi mới lùi về Gemini.
+        # Không gọi lại: lỗi thì bot đã có Gemini dự phòng.
+        c = client().with_options(timeout=timeout, max_retries=0)
         try:
             r = create(c)
         except Exception as e:  # noqa: BLE001
@@ -167,12 +169,12 @@ def call(agent: str, cfg: dict, prompt: str, payload: dict, *, search: bool, wan
             kw["messages"] = [{"role": "user", "content": json.dumps(
                 {**payload, "ghi_chu": "Không tìm kiếm được tin mới: chỉ đánh giá vĩ mô chung, "
                                        "để tin_chinh rỗng, không bịa tin."}, ensure_ascii=False, default=str)}]
-            r = create(client().with_options(timeout=max(3.0, timeout - (time.time() - t0))))
+            r = create(client().with_options(timeout=max(3.0, timeout - (time.time() - t0)), max_retries=0))
         spent[0] += _usd(model, r)
         # Web search chạy vòng lặp phía máy chủ; nếu chạm giới hạn vòng thì tiếp tục 1 lần
         if r.stop_reason == "pause_turn" and timeout - (time.time() - t0) > 4:
             kw["messages"] = kw["messages"] + [{"role": "assistant", "content": r.content}]
-            c = client().with_options(timeout=max(3.0, timeout - (time.time() - t0)))
+            c = client().with_options(timeout=max(3.0, timeout - (time.time() - t0)), max_retries=0)
             r = create(c)
             spent[0] += _usd(model, r)
     except Exception as e:  # noqa: BLE001

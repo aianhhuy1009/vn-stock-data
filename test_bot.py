@@ -146,7 +146,7 @@ kw = {next((k for k, v in bot.PROMPTS.items() if v == x.get("system")), "?"): x 
 check("Claude: Haiku cho 3 agent, Sonnet cho CIO",
       [kw[k]["model"] for k in ("fa", "macro", "ta", "cio")] == ["claude-haiku-5-5"] * 3 + ["claude-sonnet-5-5"])
 check("Claude: chỉ Vĩ mô có web search", [k for k in kw if kw[k].get("tools")] == ["macro"]
-      and kw["macro"]["tools"][0]["type"] == "web_search_20250305"
+      and kw["macro"]["tools"][0]["type"] == "web_search_20260318"
       and "user_location" not in kw["macro"]["tools"][0])
 check("Claude: Vĩ mô chỉ tìm ở trang tin tài chính VN và trang chính thức, tối đa 2 lượt",
       "cafef.vn" in kw["macro"]["tools"][0].get("allowed_domains", []) and "sbv.gov.vn" in kw["macro"]["tools"][0]["allowed_domains"]

@@ -747,5 +747,23 @@ _s = rules.sua_cio("📊 VCB\n2⃣ <b>VĨ MÔ & NGÀNH (Chưa đủ bằng chứ
 check("Telegram: dòng 'Biến số ngành cần theo dõi (chưa có tin kiểm chứng...)' ngay dưới mục Vĩ mô",
       (lambda L: L[next(i for i, l in enumerate(L) if "VĨ MÔ" in l) + 1].startswith("• Biến số ngành cần theo dõi (chưa có tin kiểm chứng"))(_s.splitlines()), _s)
 
+# 09/12 (ảnh VNM): AI không viết gạch nào dưới mục 2 -> Python in gạch từ bảng; SOW không bị giải nghĩa lặp
+_dg = {"ngan_han": "Trung tính", "trung_dai_han": "Tích cực", "muc_do": "Trung bình", "do_tin_cay": "Thấp",
+       "kenh": [{"chi_tieu": "Lãi suất liên ngân hàng qua đêm", "so_lieu": "4,05%", "ky": "2026-12-07",
+                 "nguon": "Ngân hàng Nhà nước", "dien_giai": "chi phí vốn ổn định.", "so_cu": False}], "ket_luan": "kl"}
+_c = "📊 VNM\n2⃣ <b>VĨ MÔ</b>\n3⃣ <b>KỸ THUẬT (Tăng)</b>\n• x"
+_s = rules.sua_cio(_c, {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, None, {}, None, {"danh_gia_tac_dong": _dg})
+_l = _s.splitlines()
+check("09/12: mục 2 trống -> Python in gạch kênh có số, ngày, nguồn",
+      _l[_l.index(next(x for x in _l if x.startswith("2⃣"))) + 1] == "• Lãi suất liên ngân hàng qua đêm 4,05% (2026-12-07, Ngân hàng Nhà nước): chi phí vốn ổn định", _s)
+_s2 = rules.sua_cio(_c, {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, None, {}, None, {"danh_gia_tac_dong": dict(_dg, kenh=[])})
+check("09/12: mục 2 trống, không có kênh -> in kết luận", "VĨ MÔ & NGÀNH (ngắn hạn trung tính · trung-dài hạn tích cực · ảnh hưởng trung bình · tin cậy thấp)</b>\n• kl" in _s2, _s2)
+_s3 = rules.sua_cio(_c.replace("2⃣ <b>VĨ MÔ</b>", "2⃣ <b>VĨ MÔ</b>\n• AI viết"), {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"},
+                    None, {}, None, {"danh_gia_tac_dong": _dg})
+check("09/12: AI đã viết gạch mục 2 -> không chèn thêm", _s3.count("Lãi suất liên ngân hàng qua đêm") == 0 and "• AI viết" in _s3, _s3)
+import viet_tat as _vt
+_v = _vt.mo_rong("• Mẫu VSA gần nhất: SOW (lực cung mạnh), phiên 2026-11-11")
+check("09/12: SOW đã kèm nghĩa -> không thêm 'Lực cung mạnh (VSA) (SOW)'", "SOW (lực cung mạnh)" in _v and "(VSA) (SOW)" not in _v, _v)
+
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

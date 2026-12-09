@@ -39,15 +39,20 @@ NGUOI_DANG_GIU = "Nếu đang nắm giữ: quản trị theo giá vốn và kế
 
 
 def nguoi_dang_giu(act: str, ta: dict | None) -> str:
-    """Dòng 👤 chỉ nhắc mốc SL khi báo cáo thật sự in mốc đó (08/12, ảnh HAH): có Entry thì nêu SL,
-    không mua thì nêu mốc kỹ thuật đã in ở dòng ⏸, không có mốc nào thì không nhắc."""
+    """Dòng 👤 chỉ nhắc mốc SL khi có số (08/12, ảnh HAH). 09/12 (ảnh GMD): câu phải tự giải thích, không trỏ
+    tới dòng khác ("dòng ⏸", "trong báo cáo") vì dòng đó có thể bị rút gọn mất: nói rõ mốc là gì, nằm ở đâu."""
     ta = ta or {}
-    if act in MUA and ta.get("entry") and _num(ta.get("sl")):
-        return NGUOI_DANG_GIU + f" Mốc SL {_num(ta['sl']):g} trong báo cáo là mốc kỹ thuật tham khảo."
+    ent, sl = ta.get("entry"), _num(ta.get("sl"))
+    if act in MUA and ent and sl:
+        vung = (f" (dưới vùng mua {_num(ent[0]):g}–{_num(ent[1]):g})"
+                if isinstance(ent, list) and len(ent) == 2 and _num(ent[0]) and _num(ent[1]) else "")
+        return NGUOI_DANG_GIU + f" Mốc cắt lỗ kỹ thuật (SL) {sl:g}{vung} chỉ để tham khảo."
     mk = _num(ta.get("moc_ky_thuat"))
     if mk:
-        return NGUOI_DANG_GIU + f" Mốc kỹ thuật {mk:g} (dòng ⏸) chỉ để tham khảo, không phải lệnh cắt lỗ."
-    return NGUOI_DANG_GIU + " Báo cáo này chưa có mốc SL."
+        vc = _num(ta.get("vung_cho"))
+        vi_tri = f" (dưới hỗ trợ gần nhất {vc:g})" if vc and vc > mk else " (dưới hỗ trợ gần nhất)"
+        return NGUOI_DANG_GIU + f" Mốc kỹ thuật {mk:g}{vi_tri} chỉ để tham khảo, không phải lệnh cắt lỗ."
+    return NGUOI_DANG_GIU + " Báo cáo này chưa có mốc cắt lỗ kỹ thuật."
 
 
 # Tên mẫu VSA kèm giải nghĩa ngắn (người đọc không cần biết thuật ngữ)

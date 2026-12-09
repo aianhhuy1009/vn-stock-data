@@ -71,7 +71,7 @@ t0 = time.time(); r = run("fpt"); dt = time.time() - t0
 check("báo cáo đủ", r and r.startswith("<b>📊 FPT"), r)
 check("3 agent chạy song song", dt < 1.0, f"{dt:.2f}s")
 check("escape HTML", "(RSI) &lt; 30 &amp; giá &gt; " in r, r)  # RSI ghi kèm chữ đầy đủ lần đầu (Anh 09/12)
-check("cắt 220 từ", len(r.split()) <= 225, len(r.split()))
+check("cắt theo MAX_WORDS", len(r.split()) <= bot.MAX_WORDS + 5, len(r.split()))
 MODE["macro"] = "timeout"; MODE["cio"] = "fail"
 r = run("FPT")
 check("ghi lý do thiếu agent", "⚙️ Thiếu Vĩ mô: timeout" in r, r)
@@ -226,6 +226,41 @@ txt = "\n".join(["📊 HAH", "⚡ <b>NGẮN HẠN: QUAN SÁT (0%)</b>", "• Vì
 rg = bot.rut_gon(txt, 120)
 check("rút gọn bỏ nguyên dòng dài, không có '…', giữ ⏸, Vì sao, Cờ đỏ",
       "…" not in rg and "⏸" in rg and "Vì sao" in rg and "Cờ đỏ" in rg and len(rg.split()) <= 120, rg)
+
+# 09/12 (ảnh GMD): dòng cuối dài (vĩ mô chính thức, dấu hiệu BCTC) -> phần CIO còn ít chỗ. Rút gọn sâu bỏ mục theo
+# ưu tiên, giữ Vì sao và dòng ⏸ thay vì cắt theo thứ tự dòng (trước đây mất cả mục 1-3 lẫn dòng ⏸)
+txt2 = "\n".join(["📊 GMD", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "• <b>Vì sao:</b> " + "a " * 20, "━━━━",
+                  "1⃣ <b>CƠ BẢN (6/10 · Hợp lý)</b>", "• <i>Cờ đỏ nặng:</i> Không có · <i>Điểm trừ chính:</i> biên gộp",
+                  "2⃣ <b>VĨ MÔ & NGÀNH (ngắn hạn Trung tính)</b>", "3⃣ <b>KỸ THUẬT (Giảm, dòng tiền Ra)</b>",
+                  "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 47.12 | Mốc kỹ thuật: 46.41", "━━━━"])
+rg2 = bot.rut_gon(txt2, 50)
+check("rút gọn sâu: giữ Vì sao và ⏸, bỏ mục 2 trước mục 3, không cắt giữa câu, không gạch thừa",
+      "⏸" in rg2 and "Vì sao" in rg2 and "…" not in rg2 and "2⃣" not in rg2 and not rg2.endswith("━━━━")
+      and len(rg2.split()) <= 50, rg2)
+rg3 = bot.rut_gon(txt2, 60)
+check("rút gọn vừa: còn chỗ thì giữ tiêu đề mục KỸ THUẬT cùng ⏸", "3⃣" in rg3 and "⏸" in rg3 and len(rg3.split()) <= 60, rg3)
+
+# 09/12 (ảnh GMD): báo cáo đầy đủ không được nhắc tới ký hiệu của một dòng không có trong báo cáo
+import agents.rules as _R
+_ta = {"vung_cho": 47.12, "moc_ky_thuat": 46.41, "xu_huong": "Giảm"}
+_qd = {"ngan_han": {"hanh_dong": "ĐỨNG NGOÀI", "ty_trong": "0%"}, "trung_dai_han": {"hanh_dong": "THEO DÕI"},
+       "nguoi_dang_giu": _R.nguoi_dang_giu("ĐỨNG NGOÀI", _ta)}
+_cio = "\n".join(["📊 <b>GMD</b> · Giá 49,0", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "🏛 <b>TRUNG-DÀI HẠN: THEO DÕI</b>",
+                   "• <b>Vì sao:</b> " + "lý do " * 15, "━━━━", "1⃣ <b>CƠ BẢN (6/10)</b>", "• " + "b " * 14,
+                   "3⃣ <b>KỸ THUẬT (Giảm)</b>", "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 47.12 | Mốc kỹ thuật: 46.41"])
+for _du in (0, 125, 260):  # dòng cuối càng dài, phần CIO càng ít chỗ
+    _p = {"qd": _qd, "cio": {"ok": True, "text": _cio}, "ta": _ta, "fa": None, "macro": {}, "chk": None,
+          "kq": {"moc_du_lieu": {"phien_gia": "2026-12-09"}}}
+    _orig_dc = _R.dong_cuoi
+    _R.dong_cuoi = lambda qd, kq=None, _d=_du: _orig_dc(qd, kq)[:-1] + (["🌐 <i>" + "v " * _d + "</i>"] if _d else []) + [_R.MIEN_TRU]
+    try:
+        _bc = bot.bao_cao("GMD", _p)
+    finally:
+        _R.dong_cuoi = _orig_dc
+    _co = {k for k in ("⏸", "🟢", "🚪") if any(l.lstrip("• ").startswith(k) for l in _bc.splitlines())}
+    _nhac = {k for k in ("⏸", "🟢", "🚪") if f"dòng {k}" in _bc}
+    check(f"báo cáo (dòng cuối thêm {_du} từ): không nhắc 'dòng X' khi X không có, ≤ MAX_WORDS từ, 👤 nêu 46.41 dưới hỗ trợ 47.12",
+          not (_nhac - _co) and len(_bc.split()) <= bot.MAX_WORDS and "46.41 (dưới hỗ trợ gần nhất 47.12)" in _bc, _bc)
 
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

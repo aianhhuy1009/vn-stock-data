@@ -32,9 +32,57 @@ TEN_NGAN = {
 }
 THU_TU = {"Signal": 0, "Watch": 1}
 
+# Tên dễ hiểu của mã cột VCI dùng trong câu giải thích. Giao diện không được hiện mã trần (Anh yêu cầu 09/12).
+TEN_MA = {
+    "bsa2": "tiền và tương đương tiền", "bsa3": "tiền", "bsa4": "tương đương tiền", "bsa5": "đầu tư ngắn hạn",
+    "bsa9": "phải thu khách hàng", "bsa10": "trả trước cho người bán", "bsa13": "phải thu ngắn hạn khác",
+    "bsa16": "hàng tồn kho", "bsa27": "phải thu dài hạn khác", "bsa30": "giá trị còn lại tài sản cố định hữu hình",
+    "bsa53": "tổng tài sản", "bsa56": "vay ngắn hạn", "bsa57": "phải trả người bán", "bsa58": "người mua trả tiền trước",
+    "bsa71": "vay dài hạn", "bsa76": "doanh thu chưa thực hiện dài hạn", "bsa78": "vốn chủ sở hữu",
+    "bsa96": "tổng nguồn vốn", "bsa159": "cho vay ngắn hạn", "bsa162": "cho vay dài hạn",
+    "bsa167": "doanh thu chưa thực hiện ngắn hạn", "bsa170": "người mua trả tiền trước dài hạn",
+    "bsa188": "xây dựng cơ bản dở dang", "bsb104": "cho vay khách hàng", "bsb113": "tiền gửi của khách hàng",
+    "bsb265": "lãi và phí phải thu (lãi dự thu)", "cfa2": "khấu hao", "cfa18": "dòng tiền từ hoạt động kinh doanh",
+    "cfa19": "tiền chi mua sắm, xây dựng tài sản dài hạn", "cfb75": "tiền lãi thực thu",
+    "cfb106": "tiền thu hồi nợ đã xử lý", "isa3": "doanh thu thuần", "isa4": "giá vốn hàng bán", "isa5": "lợi nhuận gộp",
+    "isa8": "chi phí lãi vay", "isa9": "chi phí bán hàng", "isa10": "chi phí quản lý doanh nghiệp",
+    "isa14": "thu nhập khác ròng", "isa16": "lợi nhuận trước thuế", "isa20": "lợi nhuận sau thuế",
+    "isa102": "lãi, lỗ từ công ty liên doanh", "isb25": "thu nhập lãi", "isb26": "chi phí lãi",
+    "nob40": "nợ nhóm 1 (đủ tiêu chuẩn)", "nob41": "nợ nhóm 2 (cần chú ý)", "nob42": "nợ nhóm 3 (dưới tiêu chuẩn)",
+    "nob43": "nợ nhóm 4 (nghi ngờ)", "nob44": "nợ nhóm 5 (có khả năng mất vốn)", "nob65": "tổng tiền gửi theo loại",
+    "nob66": "tiền gửi không kỳ hạn", "noc16": "hàng mua đang đi đường", "noc17": "nguyên liệu, vật liệu",
+    "noc19": "chi phí sản xuất, kinh doanh dở dang", "noc20": "thành phẩm", "noc24": "hàng hóa bất động sản",
+    "noc35": "nguyên giá tài sản cố định hữu hình cuối kỳ", "noc36": "nguyên giá tài sản cố định đầu năm",
+    "noc37": "nguyên giá tài sản cố định tăng trong kỳ", "noc38": "nguyên giá tài sản cố định giảm trong kỳ",
+    "noc65": "vay và nợ ngắn hạn (thuyết minh)", "noc66": "vay ngắn hạn (thuyết minh)",
+    "noc67": "vay dài hạn đến hạn trả", "noc93": "vay dài hạn (thuyết minh)", "noc94": "vay ngân hàng dài hạn",
+    "noc95": "vay đối tượng khác", "noc96": "trái phiếu dài hạn", "noc97": "thuê tài chính", "noc98": "nợ dài hạn khác",
+    "noc122": "doanh thu tài chính", "noc123": "lãi tiền gửi, cho vay", "noc125": "cổ tức, lợi nhuận được chia",
+    "noc127": "lãi tỷ giá đã thực hiện", "noc128": "lãi tỷ giá chưa thực hiện", "noc130": "doanh thu tài chính khác",
+    "noc155": "lãi thanh lý khoản đầu tư",
+}
+MA_VCI = re.compile(r"\b(?:(?:bs|is|cf|no)[abs]|noc)\d+\b")
+
+
+def bo_ma_vci(t, nhan: dict | None = None) -> str:
+    """Thay mã cột VCI (bsa56, noc19...) bằng tên tiếng Việt. Mã đứng riêng trong ngoặc (đã có tên đứng trước) thì bỏ;
+    mã đứng ngay trước chính tên của nó (B8: 'bsa56 Vay ngắn hạn') thì chỉ giữ tên."""
+    s = re.sub(r"(\b(?:(?:bs|is|cf|no)[abs]|noc)\d+)\+(?=(?:(?:bs|is|cf|no)[abs]|noc)\d+)", r"\1 + ", str(t))
+    s = re.sub(r"\s*\((?:(?:bs|is|cf|no)[abs]|noc)\d+\)", "", s)
+    s = re.sub(r"\((?:(?:bs|is|cf|no)[abs]|noc)\d+\s+", "(", s)
+
+    def ten(m):
+        k = m.group(0)
+        return TEN_MA.get(k) or (nhan or {}).get(k, "").lower() or "khoản mục khác"
+    s = re.sub(r"\b((?:(?:bs|is|cf|no)[abs]|noc)\d+)\s+(" + "|".join(re.escape(v) for v in sorted(
+        {x for x in (nhan or {}).values() if x} | set(TEN_MA.values()), key=len, reverse=True)) + r")",
+        lambda m: m.group(2), s, flags=re.I) if (nhan or TEN_MA) else s
+    return MA_VCI.sub(ten, s)
+
 
 def vn(s) -> str:
-    """Số kiểu Anh (1,234.5) sang kiểu Việt (1.234,5) trong câu."""
+    """Số kiểu Anh (1,234.5) sang kiểu Việt (1.234,5) trong câu; bỏ mã cột VCI trần."""
+    s = bo_ma_vci(s)
     return re.sub(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+",
                   lambda m: m.group(0).replace(",", "X").replace(".", ",").replace("X", "."), str(s))
 
@@ -141,11 +189,21 @@ def _mot(d: dict) -> list[dict]:
             co = d.get(k) or {}
             if co.get("bat"):
                 out.append({"ma": "B7(a)" if k == "co_a" else "B7(b)", "ten": ten, "trang_thai": d["trang_thai"],
-                            "muc": co.get("muc"), "vi_sao": [vn(x) for x in co.get("nguyen_nhan") or []],
-                            "pham_vi": d.get("pham_vi")})
+                            "muc": co.get("muc"), "vi_sao": [_cau(x) for x in co.get("nguyen_nhan") or []],
+                            "pham_vi": _vn(d.get("pham_vi"))})
         return out
     return [{"ma": d["ma"], "ten": d["ten"], "trang_thai": d["trang_thai"], "muc": _muc(d),
-             "vi_sao": [vn(x) for x in d.get("vi_sao") or []], "pham_vi": d.get("pham_vi")}]
+             "vi_sao": [_cau(x) for x in d.get("vi_sao") or []], "pham_vi": _vn(d.get("pham_vi"))}]
+
+
+def _vn(x):
+    return None if x is None else vn(x)
+
+
+def _cau(x) -> str:
+    """Câu hiển thị: đổi số kiểu Việt, bỏ mã VCI, viết hoa chữ đầu."""
+    t = vn(x)
+    return t[:1].upper() + t[1:]
 
 
 def tom_tat(kq: dict, cfg: dict, kiem_du_lieu: list | None = None) -> dict:
@@ -155,10 +213,10 @@ def tom_tat(kq: dict, cfg: dict, kiem_du_lieu: list | None = None) -> dict:
         if d.get("trang_thai") in THU_TU:
             bat += _mot(d)
         elif d.get("trang_thai") == "Chỉ ghi chú":
-            ghi_chu.append({"ma": d["ma"], "ten": d["ten"], "vi_sao": [vn(x) for x in d.get("vi_sao") or []]})
+            ghi_chu.append({"ma": d["ma"], "ten": d["ten"], "vi_sao": [_cau(x) for x in d.get("vi_sao") or []]})
         tdr = d.get("theo_doi_rieng") or {}
         for cb in tdr.get("canh_bao") or []:
-            theo_doi.append(vn(cb))
+            theo_doi.append(_cau(cb))
         if tdr.get("duoi_moc") and tdr.get("cfo_chia_no_vay_pct") is not None:
             theo_doi.append(vn(f"Dòng tiền kinh doanh 4 quý bằng {tdr['cfo_chia_no_vay_pct']:.1f}% nợ vay "
                                f"(dưới mốc tham khảo {tdr['moc_tham_khao_pct']:g}%)"))
@@ -168,14 +226,16 @@ def tom_tat(kq: dict, cfg: dict, kiem_du_lieu: list | None = None) -> dict:
     ma_td = []
     for m in da_xet:
         ma_td += ["B7(a)", "B7(b)"] if m == "B7" else [m]
+    ma_td += [m for m in td if m not in ma_td and re.search(r"(?<![\w-])" + re.escape(m) + r"(?![\w-])",
+                                                             kq.get("ghi_chu_nhom") or "")]
     ma_td = list(dict.fromkeys(ma_td))
-    thuat_ngu = [{"ma": m, "la_gi": td[m][0], "cach_tinh": td[m][1]} for m in ma_td if m in td]
-    thuat_ngu += [{"ma": m, "la_gi": td[m][0], "cach_tinh": td[m][1]} for m in ("Signal / Watch", "Theo dõi riêng")]
+    thuat_ngu = [{"ma": m, "la_gi": vn(td[m][0]), "cach_tinh": vn(td[m][1])} for m in ma_td if m in td]
+    thuat_ngu += [{"ma": m, "la_gi": vn(td[m][0]), "cach_tinh": vn(td[m][1])} for m in ("Signal / Watch", "Theo dõi riêng")]
     lech = [k for k in (kiem_du_lieu or []) if k.get("ket_qua") == "lệch"]
     return {"nhan": NHAN, "ky": kq["ky"], "nhom_nganh": kq["nhom_nganh"], "ten_nhom": TEN_NHOM.get(kq["nhom_nganh"]),
-            "ghi_chu_nhom": kq.get("ghi_chu_nhom"), "so_dau_hieu_da_xet": len(da_xet), "da_xet": da_xet,
+            "ghi_chu_nhom": _vn(kq.get("ghi_chu_nhom")), "so_dau_hieu_da_xet": len(da_xet), "da_xet": da_xet,
             "bat": bat, "ghi_chu": ghi_chu, "theo_doi_rieng": theo_doi,
-            "du_lieu_lech": [f"{k['ten']}: {vn(k.get('chi_tiet') or '')}" for k in lech],
+            "du_lieu_lech": [vn(f"{k['ten']}: {k.get('chi_tiet') or ''}") for k in lech],
             "thuat_ngu": thuat_ngu, "phien_ban_cong_thuc": kq.get("phien_ban_cong_thuc") or PHIEN_BAN_CONG_THUC,
             "phien_ban_cau_hinh": kq.get("phien_ban_cau_hinh"), "data_version": kq.get("data_version"),
             "khong_anh_huong": "Chỉ để theo dõi: không tính vào điểm FA, không đổi khuyến nghị."}
@@ -185,10 +245,12 @@ def tom_tat(kq: dict, cfg: dict, kiem_du_lieu: list | None = None) -> dict:
 def _cum_telegram(x: dict) -> str:
     if x["ma"] == "B7(a)":
         m = re.search(r"gấp (\d+(?:,\d+)?) lần lãi vay", " ".join(x["vi_sao"]))
-        return f"khả năng trả lãi yếu (EBITDA chỉ gấp {m.group(1)} lần lãi vay)" if m else "khả năng trả lãi yếu"
+        return (f"khả năng trả lãi yếu (lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA) chỉ gấp {m.group(1)} lần lãi vay)"
+                if m else "khả năng trả lãi yếu")
     if x["ma"] == "B7(b)":
         m = re.search(r"gấp (\d+(?:,\d+)?) lần EBITDA", " ".join(x["vi_sao"]))
-        return f"nợ vay ròng cao (gấp {m.group(1)} lần EBITDA)" if m else "nợ vay ròng cao so với EBITDA"
+        return (f"nợ vay ròng cao (gấp {m.group(1)} lần lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA))"
+                if m else "nợ vay ròng cao so với lợi nhuận trước lãi vay, thuế và khấu hao (EBITDA)")
     return TEN_NGAN.get(x["ma"], x["ten"].lower())
 
 
@@ -202,5 +264,5 @@ def dong_telegram(tt: dict | None, toi_da: int = 3) -> str | None:
     cum = list(dict.fromkeys(_cum_telegram(x) for x in hien))
     them = len(cum) - toi_da
     txt = "; ".join(cum[:toi_da]) + (f"; thêm {them} dấu hiệu trên webapp" if them > 0 else "")
-    return ("🔎 <i>Dấu hiệu BCTC " + html.escape(_ky_viet(tt.get("ky")), quote=False) + f" ({NHAN}, không tính vào điểm): "
+    return ("🔎 <i>Dấu hiệu báo cáo tài chính " + html.escape(_ky_viet(tt.get("ky")), quote=False) + f" ({NHAN}, không tính vào điểm): "
             + html.escape(txt, quote=False) + ".</i>")

@@ -151,7 +151,7 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
         out.append(_light("co_ban", "Nợ vay/Vốn chủ", de, "{:.2f} lần", _band(de, 0.8, 1.5, False),
                           "dưới 0,8 tốt · trên 1,5 rủi ro", "Mức dùng đòn bẩy: càng cao càng nhạy với lãi suất"))
         cfo = _n((d.get("fa") or {}).get("cfo_to_npat"))
-        out.append(_light("co_ban", "Dòng tiền KD/LNST (4 quý)", cfo, "{:.2f} lần", _band(cfo, 1, 0.5),
+        out.append(_light("co_ban", "Dòng tiền kinh doanh / LNST (4 quý)", cfo, "{:.2f} lần", _band(cfo, 1, 0.5),
                           "trên 1 tốt · dưới 0,5 cờ đỏ", "Lãi trên sổ sách có thu về thành tiền mặt không"))
     # định giá: ngân hàng, BĐS dùng P/B; còn lại P/E (giống prompt FA)
     use_pb = bank or "bất động sản" in json.dumps(d.get("icb") or {}, ensure_ascii=False).lower()
@@ -263,7 +263,11 @@ def add_deep(rep: dict) -> tuple[dict, float]:
 
 
 def public(rep: dict) -> dict:
-    return {k: v for k, v in rep.items() if not k.startswith("_")}
+    """Phần trả cho trình duyệt. Kèm diễn giải mọi từ viết tắt có trong báo cáo (Anh yêu cầu 09/12)."""
+    import viet_tat
+    out = {k: v for k, v in rep.items() if not k.startswith("_") and k != "viet_tat"}
+    out["viet_tat"] = viet_tat.tim(re.sub(r"<[^>]+>", " ", json.dumps(out, ensure_ascii=False)))
+    return out
 
 
 # ---------------------------------------------------------------- giới hạn, ngân sách, đệm

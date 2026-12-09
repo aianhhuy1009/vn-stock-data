@@ -37,6 +37,7 @@ import agents
 import llm_claude
 import store
 from dau_hieu import hien_thi as dau_hieu_hien_thi
+import viet_tat
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -403,7 +404,21 @@ def bao_cao(sym: str, p: dict) -> str:
     dh = dau_hieu_hien_thi.dong_telegram(p.get("dh"))  # thử nghiệm, chỉ hiển thị; trước lời miễn trừ
     if dh:
         cuoi.insert(max(len(cuoi) - 1, 0), dh)
-    con = MAX_WORDS - sum(len(x.split()) for x in cuoi)
+    # Anh 09/12: Telegram ghi chữ đầy đủ kèm viết tắt ở lần đầu; dòng dài thêm thì phần CIO rút ngắn để giữ MAX_WORDS
+    so_tu = lambda t: len(t.split())  # noqa: E731
+    con = MAX_WORDS - sum(so_tu(x) for x in cuoi)
+    du = 0
+    for _ in range(6):
+        text = viet_tat.mo_rong(_bao_cao_tho(sym, p, cuoi, con - du))
+        thua = so_tu(text) - MAX_WORDS
+        if thua <= 0:
+            return text
+        du += thua
+    return _bao_cao_tho(sym, p, cuoi, con)  # không đủ chỗ ghi chữ đầy đủ: giữ giới hạn từ là trên hết
+
+
+def _bao_cao_tho(sym: str, p: dict, cuoi: list, con: int) -> str:
+    qd, cio = p["qd"], p["cio"]
     if cio["ok"]:
         lines = [l for l in agents.rules.sua_cio(cio["text"], qd, p.get("fa"), p.get("ta"), p.get("chk"), p.get("macro")).splitlines()
                  if "khuyến nghị đầu tư" not in l.lower()]  # lời miễn trừ do code thêm

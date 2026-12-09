@@ -132,6 +132,32 @@ check("báo cáo có dòng 🔎 lời thường, không mã B7, có nhãn thử 
 check("dòng 🔎 bỏ dấu hiệu trọng yếu Nhỏ", "đầu tư mở rộng" not in _txt, _txt)
 check("dòng 🔎 nằm trước lời miễn trừ", _txt.index("🔎") < _txt.lower().index("khuyến nghị đầu tư"), _txt)
 check("báo cáo vẫn trong giới hạn từ", len(_txt.split()) <= bot.MAX_WORDS, len(_txt.split()))
+# Anh 09/12: không để mã cột VCI trần; mọi từ viết tắt trên giao diện phải có diễn giải
+import viet_tat  # noqa: E402
+_vis = re.sub(r"<[^>]+>", " ", json.dumps({k: v for k, v in r.items() if k not in ("chart", "quota", "viet_tat")},
+                                          ensure_ascii=False))
+check("không còn mã cột VCI trần (bsa, noc, isa, cfa...) trên giao diện",
+      not re.findall(r"\b(?:(?:bs|is|cf|no)[abs]|noc)\d+\b", _vis), re.findall(r"\b(?:(?:bs|is|cf|no)[abs]|noc)\d+\b", _vis))
+_chu_hoa_viet = {"QUAN", "TRUNG", "MUA", "THEO", "CHO", "GIAO"}  # chữ thường viết hoa để nhấn, không phải viết tắt
+_vt = [t for t in set(re.findall(r"(?<![\w/-])[A-ZĐ][A-Z0-9Đ\u00C0-\u1EF9]+(?:-(?:SX|BĐS))?(?:[/:][A-Z][A-Z0-9]*)?(?![\w/])", _vis))
+       if not viet_tat.co(t) and t != r["symbol"] and not re.fullmatch(r"[A-D]\d+[a-d]?(?:-(?:SX|BĐS))?(?:\([ab]\))?", t)
+       and t not in _chu_hoa_viet and not re.search(r"[\u00C0-\u1EF9]", t.replace("Đ", ""))]
+check("mọi từ viết tắt trên giao diện đều có trong từ điển diễn giải", not _vt, sorted(_vt))
+check("báo cáo kèm diễn giải từ viết tắt có mặt", {"LNST", "EBITDA", "P/E", "Signal"} <= {v["tu"] for v in r["viet_tat"]},
+      [v["tu"] for v in r["viet_tat"]])
+# Telegram (Anh 09/12): chữ đầy đủ kèm viết tắt ở lần đầu, báo cáo dài nhiều viết tắt vẫn trong giới hạn từ
+_dai = "📊 <b>FPT</b>\n" + "\n".join(f"• LNST tăng YoY, P/E thấp, ROE cao, RSI 55, EBITDA tốt, CFO/LNST 1,1, TTM tăng, "
+                                     f"CAGR 3 năm 12%, dòng {i} " + "chữ " * 12 for i in range(14))
+_goc = agents.rules.sua_cio
+agents.rules.sua_cio = lambda t, *a, **k: t
+try:
+    _tg = bot.bao_cao("FPT", {"qd": {}, "cio": {"ok": True, "text": _dai}, "dh": DH_MAU})
+finally:
+    agents.rules.sua_cio = _goc
+_tg_txt = re.sub(r"<[^>]+>", "", _tg)
+check("Telegram ghi chữ đầy đủ kèm viết tắt lần đầu",
+      "Lợi nhuận sau thuế (LNST)" in _tg_txt and "(EBITDA)" in _tg_txt and _tg_txt.count("(LNST)") == 1, _tg_txt[:400])
+check("Telegram nhiều viết tắt vẫn trong giới hạn từ", len(_tg.split()) <= bot.MAX_WORDS, len(_tg.split()))
 check("dấu hiệu báo trước không gửi cho agent AI", not any("B7(a)" in b or "dau_hieu" in b or "2,94" in b for b in bodies))
 check("trừ 1 lượt", r["quota"]["new_left"] == 2, r["quota"])
 

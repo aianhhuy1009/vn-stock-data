@@ -111,6 +111,21 @@
     if (x.ky && x.ket_luan) return `<b>${esc(x.ky)}</b> ${esc(x.ly_do || "")} <span class="muted small">(${esc(x.ket_luan)})</span>`;
     return esc(JSON.stringify(x));
   };
+  // Số vĩ mô chính thức (Python lấy từ Ngân hàng Nhà nước, Cục Thống kê): giá trị, kỳ, ngày, nguồn, trạng thái
+  const soLieuDong = (x) => {
+    const u = safeUrl(x.url);
+    const moc = [x.ky && x.ky !== x.ngay_ap_dung ? "kỳ " + x.ky : "", x.ngay_ap_dung ? "áp dụng " + x.ngay_ap_dung : "",
+      x.ngay_cong_bo ? "công bố " + x.ngay_cong_bo : "", x.van_ban || ""].filter(Boolean).join(" · ");
+    const nguon = x.nguon ? (u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(x.nguon)}</a>` : esc(x.nguon)) : "";
+    const tt = x.trang_thai === "AVAILABLE" ? "" : ` <span class="muted small">[${esc(x.trang_thai_chu || "")}${x.ghi_chu ? ": " + esc(x.ghi_chu) : ""}]</span>`;
+    return `<li><b>${esc(x.ten)}</b>: ${esc(x.gia_tri)}${tt}<br><span class="muted small">${esc(moc)}${moc && nguon ? " · " : ""}${nguon}</span></li>`;
+  };
+  const soLieu = (a) => {
+    if (!a || !a.length) return "";
+    const chinh = a.filter((x) => !/^cpi_g\d/.test(x.ma) && !/_index$/.test(x.ma));
+    const nhom = a.filter((x) => /^cpi_g\d+_yoy$/.test(x.ma));
+    return `<h3>Số liệu chính thức</h3><p class="note">Python lấy trực tiếp từ Ngân hàng Nhà nước và Cục Thống kê, không qua AI. Chưa có số thì ghi rõ, không thay bằng 0.</p><ul>${chinh.map(soLieuDong).join("")}</ul>${nhom.length ? `<details><summary>CPI 11 nhóm hàng so với cùng kỳ</summary><ul>${nhom.map(soLieuDong).join("")}</ul></details>` : ""}`;
+  };
   const list = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${item(x)}</li>`).join("")}</ul>` : "");
   const explain = (r, k, title = "Giải thích cho người mới") => (r.explain && r.explain[k] ? `<div class="explain"><div class="h">${title}</div><p>${esc(r.explain[k])}</p></div>` : "");
   const missing = (part) => `<p class="muted">Chưa có dữ liệu phần này (${esc(part)}).</p>`;
@@ -202,7 +217,7 @@
       vi_mo: () => {
         const m = r.macro || {};
         return `${explain(r, "vi_mo")}<h2>Vĩ mô & ngành</h2>${lightsOf(r, "vi_mo")}
-          ${m.loi ? missing(m.loi) : `<h3>Yếu tố chính</h3>${list(m.yeu_to) || '<p class="muted">Chưa có yếu tố có bằng chứng.</p>'}${(m.bien_so_nganh || []).length ? `<h3>Biến số ngành cần theo dõi</h3><p class="note">${esc(m.bien_so_nganh_ghi_chu || "chưa có tin kiểm chứng")}</p>${list(m.bien_so_nganh)}` : ""}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
+          ${m.loi ? missing(m.loi) : `${soLieu(m.so_lieu_chinh_thuc)}<h3>Yếu tố chính</h3>${list(m.yeu_to) || '<p class="muted">Chưa có yếu tố có bằng chứng.</p>'}${(m.bien_so_nganh || []).length ? `<h3>Biến số ngành cần theo dõi</h3><p class="note">${esc(m.bien_so_nganh_ghi_chu || "chưa có tin kiểm chứng")}</p>${list(m.bien_so_nganh)}` : ""}${m.do_tin_cay ? `<p class="note">Độ tin cậy: ${esc(m.do_tin_cay)}</p>` : ""}<h3>Tin đáng chú ý</h3>${list(m.tin_chinh) || '<p class="muted">Không tìm được tin mới có ngày rõ ràng.</p>'}${(m.tin_dn || []).length ? `<h3>Tin doanh nghiệp</h3>${list(m.tin_dn)}` : ""}<h3>Rủi ro</h3><p>${esc(m.rui_ro || "")}</p>`}`;
       },
       ky_thuat: () => {
         const t = r.ta || {};

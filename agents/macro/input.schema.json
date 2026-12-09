@@ -36,6 +36,59 @@
     "ngay": {
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "so_lieu_chinh_thuc": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "chi_tieu",
+          "trang_thai"
+        ],
+        "properties": {
+          "chi_tieu": {
+            "type": "string"
+          },
+          "gia_tri": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "don_vi": {
+            "type": "string"
+          },
+          "ky": {
+            "type": "string"
+          },
+          "ngay_cong_bo": {
+            "type": "string"
+          },
+          "ngay_ap_dung": {
+            "type": "string"
+          },
+          "van_ban": {
+            "type": "string"
+          },
+          "nguon": {
+            "type": "string"
+          },
+          "trang_thai": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "STALE",
+              "NOT_PUBLISHED",
+              "SOURCE_UNAVAILABLE",
+              "NOT_AVAILABLE",
+              "INVALID"
+            ]
+          },
+          "ghi_chu": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

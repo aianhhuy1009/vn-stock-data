@@ -1,43 +1,26 @@
-"""In mẫu thật (base64) ra log để làm dữ liệu test offline: đoạn HTML tỷ giá NHNN, danh sách bài CPI, trang bài, Excel CPI."""
-import base64, gzip, re, sys, time, urllib.request
+"""Chạy thật module vi_mo từ máy chủ Mỹ (giống Render Oregon): lấy tỷ giá, CPI, lãi suất; ghi lịch sử vào thư mục tạm
+2 lần (lần 2 không được thêm dòng); in thời gian và dòng Telegram. Dùng khi nghi nguồn đổi cấu trúc."""
+import json, os, sys, tempfile, time
 sys.path.insert(0, ".")
-from vi_mo import nguon_nso
+import vi_mo
+from vi_mo import kho
 
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
-
-
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=40) as r:
-        return r.read()
-
-
-def dump(name, b):
-    z = base64.b64encode(gzip.compress(b, mtime=0)).decode()
-    print(f"@@BEGIN {name} {len(b)}")
-    for i in range(0, len(z), 200):
-        print("@@" + z[i:i + 200])
-    print(f"@@END {name}")
-
-
-h = get("https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1").decode("utf-8", "ignore")
-i = h.find("công bố tỷ giá trung tâm")
-dump("ty_gia_doan.html", h[max(0, i - 4000):i + 12000].encode())
-time.sleep(2)
-w = get(nguon_nso.WP)
-dump("wp_cpi.json", w)
-import json
-bai = nguon_nso.tim_bai(json.loads(w))
-print("BAI", [(b["published_at"], b["url"]) for b in bai])
-p = get(bai[0]["url"]).decode("utf-8", "ignore")
-links = re.findall(r'<a [^>]*href="[^"]+\.(?:xlsx|docx)"[^>]*>.*?</a>', p, re.S)
-dump("bai_cpi_links.html", "\n".join(links).encode())
-x = nguon_nso.link_excel(p)
-print("XLSX", x)
-dump("cpi.xlsx", get(x))
-# bài tháng trước (để test bài cũ)
-for b in bai[1:2]:
-    pp = get(b["url"]).decode("utf-8", "ignore")
-    xx = nguon_nso.link_excel(pp)
-    print("XLSX_TRUOC", b["published_at"], xx)
-    if xx:
-        dump("cpi_truoc.xlsx", get(xx))
+t0 = time.time()
+bang = vi_mo.thu_thap()
+print(f"thu_thap: {time.time() - t0:.1f}s")
+for x in vi_mo.bang_hien_thi(bang):
+    if x["ma"].startswith("cpi_g") and not x["ma"].endswith("_yoy"):
+        continue
+    print(f"  {x['trang_thai']:<18} {x['ten'][:60]:<60} {x['gia_tri']:<16} kỳ {x['ky']} công bố {x['ngay_cong_bo']} "
+          f"{x.get('van_ban') or ''} {x.get('ghi_chu') or ''}")
+d = tempfile.mkdtemp()
+p = os.path.join(d, "quan_sat.jsonl")
+m1 = kho.ghi_them(kho.doc_file(p), bang); kho.noi_file(p, m1)
+time.sleep(3)
+bang2 = vi_mo.thu_thap()
+m2 = kho.ghi_them(kho.doc_file(p), bang2); kho.noi_file(p, m2)
+print(f"lịch sử: lần 1 thêm {len(m1)} dòng, lần 2 thêm {len(m2)} dòng (phải là 0)")
+print("Telegram:", vi_mo.dong_telegram(bang))
+loi = [o for o in bang if o["status"] in ("INVALID", "SOURCE_UNAVAILABLE")]
+print("LỖI:", json.dumps(loi, ensure_ascii=False) if loi else "không")
+sys.exit(1 if loi or m2 else 0)

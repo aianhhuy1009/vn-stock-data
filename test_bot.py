@@ -1,4 +1,6 @@
 """Chạy thử bot.py offline: giả lập Telegram, Gemini và dữ liệu. python test_bot.py"""
+import os as _os
+_os.environ.setdefault("VI_MO", "off")  # số vĩ mô có test riêng (test_vi_mo.py), không gọi mạng ở đây
 import json, os, sys, threading, time, urllib.request
 os.environ.update(TELEGRAM_BOT_TOKEN="123:abc", GEMINI_API_KEY="k", ALLOWED_CHAT_IDS="42", SHOW_TIMING="true")
 for _k in ("ANTHROPIC_API_KEY", "CLAUDE_EFFORT", "LLM_PROVIDER", "CLAUDE_SEARCH_MAX_USES"):

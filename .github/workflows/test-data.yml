@@ -29,6 +29,8 @@ jobs:
         run: python test_bot.py
       - name: Test dấu hiệu báo trước (giả lập, tính tay)
         run: python test_dau_hieu.py
+      - name: Test số vĩ mô (mẫu thật, offline)
+        run: python test_vi_mo.py
       - name: Test webapp (giả lập)
         run: python test_web.py
       - name: Test cấu hình agent

@@ -148,9 +148,8 @@ check("Claude: Haiku cho 3 agent, Sonnet cho CIO",
 check("Claude: chỉ Vĩ mô có web search", [k for k in kw if kw[k].get("tools")] == ["macro"]
       and kw["macro"]["tools"][0]["type"] == "web_search_20260318"
       and "user_location" not in kw["macro"]["tools"][0])
-check("Claude: Vĩ mô chỉ tìm ở trang tin tài chính VN và trang chính thức, tối đa 2 lượt",
-      "cafef.vn" in kw["macro"]["tools"][0].get("allowed_domains", []) and "sbv.gov.vn" in kw["macro"]["tools"][0]["allowed_domains"]
-      and "blocked_domains" not in kw["macro"]["tools"][0] and kw["macro"]["tools"][0]["max_uses"] == 2, kw["macro"]["tools"][0])
+check("Claude: Vĩ mô tìm tối đa 2 lượt, không giới hạn trang (09/12: giới hạn trang + bản lọc bằng code ra 0 lượt tìm)",
+      "allowed_domains" not in kw["macro"]["tools"][0] and kw["macro"]["tools"][0]["max_uses"] == 2, kw["macro"]["tools"][0])
 check("Claude: effort low, không gửi temperature", all(x["output_config"] == {"effort": "low"} and "temperature" not in x
                                                        for x in kw.values()), {k: x.get("output_config") for k, x in kw.items()})
 CL["kw"] = []; os.environ["CLAUDE_SEARCH_TOOL"] = "web_search_20260318"; run("FPT"); os.environ.pop("CLAUDE_SEARCH_TOOL")

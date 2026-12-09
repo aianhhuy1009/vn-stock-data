@@ -151,6 +151,8 @@ def mo_rong(text: str, bo_qua: set | None = None) -> str:
         ten = _ten_trong_cau(k)
         if p[:a].rstrip(" (").lower().endswith(ten.lower()):
             continue
+        if p[:a].endswith("(") and p[b:].startswith(")"):  # "(NIM)" đứng sau phần diễn giải: không lồng ngoặc
+            continue
         if p[b:].startswith(" (") and k in GIAI_NGHIA_SAN:  # đã có nghĩa ngay sau, vd "SOW (lực cung mạnh)"
             continue
         truoc = re.sub(r"<[^>]+>", "", "".join(phan[:i])) + p[:a]

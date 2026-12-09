@@ -117,6 +117,21 @@ def _chi_tiet(r) -> str:
         loai[t] = loai.get(t, 0) + 1
     if set(loai) - {"text"}:
         out.append("blocks=" + ",".join(f"{k}:{v}" for k, v in loai.items()))
+    # 09/12 (VCB): Vĩ mô chạy code (lọc kết quả) nhưng search=0, không có tin -> ghi lỗi/kết quả công cụ để biết vì sao
+    for b in getattr(r, "content", None) or []:
+        t = getattr(b, "type", "")
+        if t.endswith("_tool_result"):
+            c = getattr(b, "content", None)
+            if isinstance(c, list):
+                out.append(f"{t}=list:{len(c)}")
+                continue
+            d = c.model_dump(exclude_none=True) if hasattr(c, "model_dump") else (c if isinstance(c, dict) else {})
+            ma = d.get("error_code") or d.get("type")
+            rc = d.get("return_code")
+            err = str(d.get("stderr") or "")[-160:].replace("\n", " | ")
+            o = str(d.get("stdout") or "")[:120].replace("\n", " | ")
+            out.append(f"{t}={ma}" + (f" rc={rc}" if rc is not None else "") + (f" err={err!r}" if err else "")
+                       + (f" out={o!r}" if o else ""))
     return (" " + " ".join(out)) if out else ""
 
 

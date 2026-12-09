@@ -1,0 +1,69 @@
+{
+ "items": [
+  {
+   "id": 3451452,
+   "title": "19-06-2023",
+   "datePublished": "2025-10-26T18:37:00Z",
+   "dateModified": "2026-06-11T07:11:40Z",
+   "friendlyUrlPath": "19-06-2023-1",
+   "contentStructureId": 3450482,
+   "contentFields": [
+    {
+     "name": "ngayApDung",
+     "contentFieldValue": {
+      "data": "2023-03-18T17:00:00Z"
+     }
+    },
+    {
+     "name": "banglaiSuats",
+     "nestedContentFields": [
+      {
+       "name": "loaiLaiSuat",
+       "contentFieldValue": {
+        "data": "Lãi suất tái chiết khấu"
+       }
+      },
+      {
+       "name": "giaTri",
+       "contentFieldValue": {
+        "data": "3,000%"
+       }
+      },
+      {
+       "name": "vanBanQuyetDinh",
+       "contentFieldValue": {
+        "data": "1123/QĐ-NHNN ngày 16/06/2023"
+       }
+      }
+     ]
+    },
+    {
+     "name": "banglaiSuats",
+     "nestedContentFields": [
+      {
+       "name": "loaiLaiSuat",
+       "contentFieldValue": {
+        "data": "Lãi suất tái cấp vốn"
+       }
+      },
+      {
+       "name": "giaTri",
+       "contentFieldValue": {
+        "data": "4,500%"
+       }
+      },
+      {
+       "name": "vanBanQuyetDinh",
+       "contentFieldValue": {
+        "data": "1123/QĐ-NHNN ngày 16/06/2023"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "totalCount": 1,
+ "lastPage": 1,
+ "_ghi_chu": "Dựng lại từ lần dò thật 09/12/2026"
+}

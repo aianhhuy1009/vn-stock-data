@@ -479,8 +479,12 @@ def vi_mo_text() -> str:
             moc.append("công bố " + x["ngay_cong_bo"])
         if x.get("van_ban"):
             moc.append(x["van_ban"])
+        if x.get("doanh_so"):
+            moc.append("doanh số " + x["doanh_so"])
         if x.get("nguon"):
             moc.append(x["nguon"])
+        if x.get("doi_chieu_nhnn"):
+            moc.append(x["doi_chieu_nhnn"])
         tt = "" if x["trang_thai"] == "AVAILABLE" else f" [{x['trang_thai_chu']}]"
         dong.append(f"• {e(x['ten'])}: <b>{e(x['gia_tri'])}</b>{e(tt)}" + (f" ({e(', '.join(moc))})" if moc else "")
                     + (f"\n  <i>{e(x['ghi_chu'])}</i>" if x.get("ghi_chu") and x["trang_thai"] != "AVAILABLE" else ""))

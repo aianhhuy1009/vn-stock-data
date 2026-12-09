@@ -59,10 +59,12 @@ Test offline: `python test_web.py` (giả lập AI, không tốn tiền).
 | Tỷ giá trung tâm USD/VND | Ngân hàng Nhà nước, trang tỷ giá sbv.gov.vn | tự động, đệm 6 giờ |
 | CPI (so với tháng trước, cùng kỳ, tháng 12, bình quân), lạm phát cơ bản, 11 nhóm hàng | Cục Thống kê, file Excel kèm bài công bố hằng tháng | tự động, đệm 24 giờ |
 | Lãi suất tái cấp vốn, tái chiết khấu, cho vay qua đêm | `config/lai_suat_dieu_hanh.json`: số quyết định, ngày ký, ngày hiệu lực, quyết định bị thay thế, danh sách nguồn có loại (ORIGINAL_SBV_DOCUMENT văn bản gốc NHNN > OFFICIAL_GOVERNMENT_CONFIRMATION Cổng Thông tin điện tử Chính phủ > REFERENCE_TEXT bản đăng lại, chỉ tham chiếu) và nhật ký rà soát | nhập tay khi NHNN đổi: THÊM mục mới, không sửa mục cũ. Thiếu nguồn chính thức hoặc chuỗi thay thế đứt -> INVALID. Quá 60 ngày chưa rà soát -> STALE "cần rà soát" |
-| Lãi suất và tỷ giá liên ngân hàng | chưa có nguồn chính thức truy cập được từ máy chủ Mỹ | luôn NOT_AVAILABLE, không suy diễn |
+| Lãi suất bình quân liên ngân hàng: qua đêm, 1 tuần, 2 tuần, 1, 3, 6, 9 tháng, kèm doanh số | Ngân hàng Nhà nước, JSON công khai mà trang "Lãi suất thị trường liên ngân hàng" tự gọi (`/o/headless-delivery/v1.0/content-structures/3450260/structured-contents`), NHNN đăng chậm ~1 ngày làm việc | tự động, đệm 6 giờ; kỳ hạn không đăng thì NOT_PUBLISHED, không bù |
+| Đối chiếu lãi suất điều hành | trang "Lãi suất NHNN quy định" (structure 3450482) | tự động; lệch mức hoặc số quyết định với cấu hình -> STALE "cần rà soát" (không tự đổi theo web) |
+| Tỷ giá USD/VND liên ngân hàng | chưa có nguồn chính thức có cấu trúc | luôn NOT_AVAILABLE, không suy diễn |
 
 - 6 trạng thái: AVAILABLE, STALE (số cũ), NOT_PUBLISHED, SOURCE_UNAVAILABLE, NOT_AVAILABLE, INVALID. Thiếu số thì value rỗng, không bao giờ là 0.
-- Số cũ: tỷ giá quá 3 ngày làm việc (ngày nghỉ Tết, nghỉ bù điền ở `config/ngay_nghi_vn.json` theo văn bản Chính phủ/Bộ Nội vụ, mỗi năm ghi số văn bản và đường dẫn; từ tháng 10 nếu năm sau chưa có lịch thì nhắc cập nhật); CPI qua ngày 10 chưa có tháng trước.
+- Số cũ: tỷ giá và lãi suất liên ngân hàng quá 3 ngày làm việc (ngày nghỉ Tết, nghỉ bù điền ở `config/ngay_nghi_vn.json` theo văn bản Chính phủ/Bộ Nội vụ, mỗi năm ghi số văn bản và đường dẫn; từ tháng 10 nếu năm sau chưa có lịch thì nhắc cập nhật); CPI qua ngày 10 chưa có tháng trước.
 - Point-in-time: chỉ dùng số có ngày công bố trước thời điểm phân tích. Lịch sử lưu ở repo vn-stock-snapshots (`data/vi_mo/`), chỉ nối thêm.
 - Telegram có 1 dòng 🌐 do Python in; lệnh `/vimo` xem đủ bảng; webapp tab Vĩ mô có mục "Số liệu chính thức"; `GET /vimo` (X-API-Key).
 - `/health` làm ấm đệm ở luồng nền. Tắt cả phần này: biến `VI_MO=off`.

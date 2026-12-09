@@ -1,8 +1,9 @@
 {
-  "_mo_ta": "Lãi suất do Ngân hàng Nhà nước quy định. Nhập tay: mỗi lần NHNN đổi thì THÊM một mục mới vào quyet_dinh (không sửa, không xóa mục cũ), ghi thay_the = số quyết định trước. Tìm thêm nguồn thì THÊM vào danh sách nguon của quyết định đó. Mỗi lần rà soát (kể cả không có gì mới) thì THÊM một dòng vào ra_soat. Quá 60 ngày chưa rà soát thì bot ghi số là STALE (cần rà soát).",
+  "_mo_ta": "Lãi suất do Ngân hàng Nhà nước quy định. Nhập tay: mỗi lần NHNN đổi thì THÊM một mục mới vào quyet_dinh (không sửa, không xóa mục cũ), ghi thay_the = số quyết định trước. Bot tự đối chiếu với trang Lãi suất NHNN quy định mỗi lần lấy số; lệch thì ghi cần rà soát. Tìm thêm nguồn thì THÊM vào danh sách nguon của quyết định đó. Mỗi lần rà soát (kể cả không có gì mới) thì THÊM một dòng vào ra_soat. Quá 60 ngày chưa rà soát thì bot ghi số là STALE (cần rà soát).",
   "loai_nguon": {
     "ORIGINAL_SBV_DOCUMENT": "Văn bản gốc do Ngân hàng Nhà nước đăng (sbv.gov.vn)",
     "OFFICIAL_GOVERNMENT_CONFIRMATION": "Cổng Thông tin điện tử Chính phủ hoặc Báo Điện tử Chính phủ xác nhận nội dung quyết định; chưa phải văn bản gốc NHNN",
+    "SBV_WEBPAGE_CROSSCHECK": "Trang 'Lãi suất NHNN quy định' trên sbv.gov.vn: bot đọc tự động để đối chiếu mức và số quyết định; không phải văn bản gốc, không thay file cấu hình",
     "REFERENCE_TEXT": "Bản đăng lại văn bản trên trang luật (tham chiếu, không đủ làm nguồn duy nhất)"
   },
   "chi_tieu": {
@@ -16,22 +17,47 @@
       "ngay_ky": "2023-06-16",
       "effective_date": "2023-06-19",
       "thay_the": "950/QĐ-NHNN ngày 23/05/2023",
-      "muc": {"refinancing_rate": 4.5, "rediscount_rate": 3.0, "overnight_lending_rate": 5.0},
+      "muc": {
+        "refinancing_rate": 4.5,
+        "rediscount_rate": 3.0,
+        "overnight_lending_rate": 5.0
+      },
       "nguon": [
-        {"loai": "OFFICIAL_GOVERNMENT_CONFIRMATION", "ten": "Cổng Thông tin điện tử Chính phủ, chuyên trang Xây dựng chính sách, pháp luật",
-         "url": "https://xaydungchinhsach.chinhphu.vn/nhnn-tiep-tuc-dieu-chinh-lai-suat-dieu-hanh-119230616150218505.htm",
-         "ngay_dang": "2023-06-16", "ngay_them": "2026-12-09"},
-        {"loai": "OFFICIAL_GOVERNMENT_CONFIRMATION", "ten": "Báo Điện tử Chính phủ",
-         "url": "https://baochinhphu.vn/ngan-hang-nha-nuoc-tiep-tuc-dieu-chinh-lai-suat-dieu-hanh-102230616132756661.htm",
-         "ngay_dang": "2023-06-16", "ngay_them": "2026-12-09"},
-        {"loai": "REFERENCE_TEXT", "ten": "LuatVietnam (bản đăng lại văn bản)",
-         "url": "https://luatvietnam.vn/tai-chinh/quyet-dinh-1123-qd-nhnn-2023-lai-suat-cho-vay-qua-dem-va-cho-vay-bu-dap-thieu-hut-von-255980-d1.html",
-         "ngay_them": "2026-12-09"}
+        {
+          "loai": "OFFICIAL_GOVERNMENT_CONFIRMATION",
+          "ten": "Cổng Thông tin điện tử Chính phủ, chuyên trang Xây dựng chính sách, pháp luật",
+          "url": "https://xaydungchinhsach.chinhphu.vn/nhnn-tiep-tuc-dieu-chinh-lai-suat-dieu-hanh-119230616150218505.htm",
+          "ngay_dang": "2023-06-16",
+          "ngay_them": "2026-12-09"
+        },
+        {
+          "loai": "OFFICIAL_GOVERNMENT_CONFIRMATION",
+          "ten": "Báo Điện tử Chính phủ",
+          "url": "https://baochinhphu.vn/ngan-hang-nha-nuoc-tiep-tuc-dieu-chinh-lai-suat-dieu-hanh-102230616132756661.htm",
+          "ngay_dang": "2023-06-16",
+          "ngay_them": "2026-12-09"
+        },
+        {
+          "loai": "SBV_WEBPAGE_CROSSCHECK",
+          "ten": "Ngân hàng Nhà nước, trang Lãi suất NHNN quy định",
+          "url": "https://sbv.gov.vn/vi/l%C3%A3i-su%E1%BA%A5t-nhnn-quy-%C4%91%E1%BB%8Bnh",
+          "ngay_them": "2026-12-09",
+          "ghi_chu": "Trang ghi tái cấp vốn 4,500%, tái chiết khấu 3,000% theo 1123/QĐ-NHNN ngày 16/06/2023, khớp cấu hình. Ô ngày áp dụng ghi 19/03/2023 trong khi tiêu đề bản ghi là 19-06-2023: có vẻ NHNN nhập nhầm; dùng ngày hiệu lực 19/06/2023 theo quyết định. Trang không đăng lãi suất cho vay qua đêm."
+        },
+        {
+          "loai": "REFERENCE_TEXT",
+          "ten": "LuatVietnam (bản đăng lại văn bản)",
+          "url": "https://luatvietnam.vn/tai-chinh/quyet-dinh-1123-qd-nhnn-2023-lai-suat-cho-vay-qua-dem-va-cho-vay-bu-dap-thieu-hut-von-255980-d1.html",
+          "ngay_them": "2026-12-09"
+        }
       ]
     }
   ],
   "ra_soat": [
-    {"ngay": "2026-12-09", "ket_qua": "Chưa thấy quyết định thay thế 1123/QĐ-NHNN",
-     "can_cu": "thitruongtaichinhtiente.vn 11/08/2026: NHNN giữ nguyên lãi suất điều hành 6 tháng đầu 2026; baotintuc.vn 10/11/2026: hoán đổi ngoại tệ 06/11 không phải hạ lãi suất điều hành"}
+    {
+      "ngay": "2026-12-09",
+      "ket_qua": "Chưa thấy quyết định thay thế 1123/QĐ-NHNN",
+      "can_cu": "thitruongtaichinhtiente.vn 11/08/2026: NHNN giữ nguyên lãi suất điều hành 6 tháng đầu 2026; baotintuc.vn 10/11/2026: hoán đổi ngoại tệ 06/11 không phải hạ lãi suất điều hành"
+    }
   ]
 }

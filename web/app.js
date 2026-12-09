@@ -115,7 +115,8 @@
   const soLieuDong = (x) => {
     const u = safeUrl(x.url);
     const moc = [x.ky && x.ky !== x.ngay_ap_dung ? "kỳ " + x.ky : "", x.ngay_ap_dung ? "áp dụng " + x.ngay_ap_dung : "",
-      x.ngay_cong_bo ? "công bố " + x.ngay_cong_bo : "", x.van_ban || ""].filter(Boolean).join(" · ");
+      x.ngay_cong_bo ? "công bố " + x.ngay_cong_bo : "", x.van_ban || "", x.doanh_so ? "doanh số " + x.doanh_so : "",
+      x.doi_chieu_nhnn || "", x.ghi_chu_doi_chieu || ""].filter(Boolean).join(" · ");
     const nguon = x.nguon ? (u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(x.nguon)}</a>` : esc(x.nguon)) : "";
     const tt = x.trang_thai === "AVAILABLE" ? "" : ` <span class="muted small">[${esc(x.trang_thai_chu || "")}${x.ghi_chu ? ": " + esc(x.ghi_chu) : ""}]</span>`;
     return `<li><b>${esc(x.ten)}</b>: ${esc(x.gia_tri)}${tt}<br><span class="muted small">${esc(moc)}${moc && nguon ? " · " : ""}${nguon}</span></li>`;
@@ -124,7 +125,7 @@
     if (!a || !a.length) return "";
     const chinh = a.filter((x) => !/^cpi_g\d/.test(x.ma) && !/_index$/.test(x.ma));
     const nhom = a.filter((x) => /^cpi_g\d+_yoy$/.test(x.ma));
-    return `<h3>Số liệu chính thức</h3><p class="note">Python lấy trực tiếp từ Ngân hàng Nhà nước và Cục Thống kê, không qua AI. Chưa có số thì ghi rõ, không thay bằng 0.</p><ul>${chinh.map(soLieuDong).join("")}</ul>${nhom.length ? `<details><summary>CPI 11 nhóm hàng so với cùng kỳ</summary><ul>${nhom.map(soLieuDong).join("")}</ul></details>` : ""}`;
+    return `<h3>Số liệu chính thức</h3><p class="note">Python lấy trực tiếp từ Ngân hàng Nhà nước và Cục Thống kê, không qua AI. Lãi suất liên ngân hàng là lãi suất bình quân các ngân hàng vay nhau, NHNN đăng chậm khoảng 1 ngày làm việc. Chưa có số thì ghi rõ, không thay bằng 0.</p><ul>${chinh.map(soLieuDong).join("")}</ul>${nhom.length ? `<details><summary>CPI 11 nhóm hàng so với cùng kỳ</summary><ul>${nhom.map(soLieuDong).join("")}</ul></details>` : ""}`;
   };
   const list = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${item(x)}</li>`).join("")}</ul>` : "");
   const explain = (r, k, title = "Giải thích cho người mới") => (r.explain && r.explain[k] ? `<div class="explain"><div class="h">${title}</div><p>${esc(r.explain[k])}</p></div>` : "");

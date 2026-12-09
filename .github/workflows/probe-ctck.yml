@@ -1,12 +1,16 @@
 name: Dò số công ty chứng khoán
 on:
   push:
-    paths: [".github/workflows/probe-ctck.yml", "tools/probe_ctck.py", "tools/probe_ctck2.py", "tools/probe_ctck3.py"]
+    paths: [".github/workflows/probe-ctck.yml", "tools/probe_ctck*.py", "tools/doi_chung_ctck_ci.py"]
   workflow_dispatch:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/probe_ctck3.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - run: CACHE_OFF=1 python tools/doi_chung_ctck_ci.py

@@ -124,6 +124,7 @@ def co(k: str) -> bool:
 KHONG_MO_RONG_TELEGRAM = {"HOSE", "HNX", "UPCOM", "VN-Index", "VCI", "USD", "JPY", "EUR", "CNY", "VN", "VD", "AI", "API",
                           "CIO", "Signal", "Watch", "capex", "MA20", "TB20", "KL", "TB", "USD/VND",
                           "tỷ giá trung tâm", "lạm phát cơ bản", "tái cấp vốn", "tái chiết khấu", "liên ngân hàng"}
+GIAI_NGHIA_SAN = {"SOS", "SOW"}  # dòng VSA do Python in đã kèm nghĩa trong ngoặc
 GIU_HOA = {"NHNN", "GDP", "CPI", "FDI", "EU", "ĐHĐCĐ"}  # tên riêng: giữ chữ hoa đầu
 
 
@@ -149,6 +150,8 @@ def mo_rong(text: str, bo_qua: set | None = None) -> str:
         p = phan[i]
         ten = _ten_trong_cau(k)
         if p[:a].rstrip(" (").lower().endswith(ten.lower()):
+            continue
+        if p[b:].startswith(" (") and k in GIAI_NGHIA_SAN:  # đã có nghĩa ngay sau, vd "SOW (lực cung mạnh)"
             continue
         truoc = re.sub(r"<[^>]+>", "", "".join(phan[:i])) + p[:a]
         if re.search(r"(?:^|[\n.!?:•])[^\w(]*$", truoc):  # đầu câu, đầu dòng: viết hoa

@@ -285,6 +285,9 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
     tv = dong_vi_mo((mac or {}).get("danh_gia_tac_dong"))
     if tv and hv is not None:
         lines[hv] = tv  # v4.2: mức tác động ngắn hạn, trung-dài hạn do Python in từ bảng đã chuẩn hóa
+        if hv + 1 >= len(lines) or not lines[hv + 1].lstrip().startswith("•"):
+            # 09/12 (ảnh VNM): AI không viết gạch nào dưới mục 2 -> Python in một gạch từ bảng, không để mục trống
+            lines.insert(hv + 1, dong_vi_mo_noi_dung((mac or {}).get("danh_gia_tac_dong")))
     elif hv is not None and isinstance(mac, dict) and "loi" in mac:
         # Agent Vĩ mô lỗi: CIO không có gì để dựa, mọi câu AI viết ở mục này là suy đoán -> bỏ, nói rõ không có
         j = hv + 1
@@ -749,6 +752,23 @@ def danh_gia_vi_mo(mac: dict, so_lieu: list[dict] | None, vmk: dict | None) -> d
     if ghi:
         out["ghi_chu"] = ghi
     return {**mac, "danh_gia_tac_dong": out}
+
+
+def dong_vi_mo_noi_dung(dg: dict | None) -> str:
+    """Gạch nội dung mục 2⃣ khi AI không viết: kênh đầu tiên có số chính thức, không có thì kết luận của bảng."""
+    import html
+    dg = dg or {}
+    k = next((x for x in dg.get("kenh") or [] if x.get("so_lieu")), None)
+    if k:
+        txt = f"{k.get('chi_tieu')} {k['so_lieu']} ({k.get('ky')}, {k.get('nguon')})"
+        if k.get("so_cu"):
+            txt += ", số cũ"
+        if k.get("dien_giai"):
+            txt += ": " + str(k["dien_giai"]).rstrip(".")
+        return "• " + html.escape(txt, quote=False)
+    if dg.get("ket_luan"):
+        return "• " + html.escape(str(dg["ket_luan"]), quote=False)
+    return "• Chưa có kênh tác động có số liệu chính thức ở lần chạy này."
 
 
 def dong_vi_mo(dg: dict | None) -> str | None:

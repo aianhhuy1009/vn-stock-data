@@ -13,4 +13,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
-      - run: CACHE_OFF=1 python tools/doi_chung_ctck_ci.py
+      - run: CACHE_OFF=1 python tools/doi_chung_ctck_ci.py SSI VND

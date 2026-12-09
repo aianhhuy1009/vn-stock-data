@@ -38,7 +38,7 @@ for sym in sys.argv[1:] or ["SSI", "VND", "HCM", "VCI", "MBS", "SHS", "VIX", "FT
         today = (d.get("price") or {}).get("date") or datetime.now().strftime("%Y-%m-%d")
         kq = agents.kiem_soat.kiem_tra(d, today)
         fa = agents.cham_fa.cham(d, kq)
-        out["hien_tai"] = {"http": code, "nhom": agents.cham_fa.nhom_nganh(d), "dq": kq.get("data_quality"),
+        out["hien_tai"] = {"http": code, "kq_loi": kq.get("loi_du_lieu"), "kq_canh_bao": kq.get("canh_bao"), "khong_cham_kq": kq.get("khong_cham"), "nhom": agents.cham_fa.nhom_nganh(d), "dq": kq.get("data_quality"),
                            **{k: fa.get(k) for k in ("diem_bctc", "dinh_gia", "dinh_gia_so_lieu", "chat_luong_loi_nhuan",
                                                      "co_do_nang_ly_do", "tieu_chi", "tieu_chi_bi_tru", "khong_cham")}}
     except Exception as e:  # noqa: BLE001

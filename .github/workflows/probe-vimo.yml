@@ -11,5 +11,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -q openpyxl pypdf xlrd
-      - run: python3 tools/probe_vimo.py
+      - run: python3 tools/probe_vimo.py mau
+      - uses: actions/upload-artifact@v4
+        with: {name: mau-vi-mo, path: mau, retention-days: 3}

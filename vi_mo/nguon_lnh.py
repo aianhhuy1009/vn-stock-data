@@ -6,7 +6,8 @@ JSON công khai (Liferay headless-delivery, không cần đăng nhập):
   /o/headless-delivery/v1.0/content-structures/3450482/structured-contents   (lãi suất NHNN quy định)
 Mỗi bản ghi liên ngân hàng: ngayApDung (ngày giao dịch), datePublished (giờ NHNN đăng, thường trễ ~1 ngày làm
 việc), các dòng laiSuatThiTruongNganHangs {thoihan, laiSuatBQLienNganHang "4,05", doanhSo (tỷ đồng)}.
-Gọi ít (NHNN chặn 403 khi gọi dồn): mỗi lần lấy 10 bản ghi mới nhất, bot đệm 6 giờ.
+Gọi ít (NHNN chặn 403 khi gọi dồn): mỗi lần lấy 10 bản ghi mới nhất, bot đệm 6 giờ. Kèm so sánh với bản ghi
+5 phiên trước trong cùng lượt tải (thay_doi_diem_pct) để agent thấy xu hướng; không đủ bản ghi thì không so sánh.
 
 Quy tắc: chỉ dùng bản ghi đã đăng trước thời điểm phân tích (point-in-time); kỳ hạn NHNN không đăng hôm đó thì
 NOT_PUBLISHED, không lấy ngày khác bù vào; số ngoài 0-30%/năm thì INVALID. Tỷ giá USD/VND liên ngân hàng vẫn
@@ -91,7 +92,9 @@ def doc_lnh(b: bytes | str, retrieved_at=None, now: dt.datetime | None = None) -
     if not ung:
         return _thieu_tat_ca(M.INVALID if not items else M.NOT_PUBLISHED,
                              "không có bản ghi liên ngân hàng nào đã đăng trước thời điểm phân tích", retrieved_at)
-    ngay, dang, it, f = max(ung, key=lambda x: (x[0], x[1]))
+    ung.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    ngay, dang, it, f = ung[0]
+    truoc = _ban_ghi_truoc(ung, PHIEN_SO_SANH)
     dong = {}
     for r in f.get("laiSuatThiTruongNganHangs") or []:
         k = " ".join(str(r.get("thoihan") or "").lower().split())
@@ -112,8 +115,34 @@ def doc_lnh(b: bytes | str, retrieved_at=None, now: dt.datetime | None = None) -
             ma, v if status == M.AVAILABLE else None, "%/năm", ngay.isoformat(), M.iso(dang), retrieved_at,
             M.NHNN, TRANG_LNH, status=status, effective_date=ngay.isoformat(), ten=_ten(ten), ghi_chu=ghi_chu,
             doanh_so_ty_dong=_so(r.get("doanhSo")), ma_ban_ghi_nhnn=it.get("id"),
-            ngay_sua_nhnn=M.iso(_gio_vn(it.get("dateModified"))), api_url=API.format(MA_LNH)))
+            ngay_sua_nhnn=M.iso(_gio_vn(it.get("dateModified"))), api_url=API.format(MA_LNH),
+            **_so_sanh(truoc, k, v if status == M.AVAILABLE else None)))
     return out
+
+
+PHIEN_SO_SANH = 5  # so với bản ghi 5 phiên trước (khoảng 1 tuần) để agent thấy xu hướng, không chỉ một con số
+
+
+def _ban_ghi_truoc(ung: list, n: int):
+    """Bản ghi thứ n tính từ mới nhất (mỗi ngày giao dịch một bản ghi). Không đủ thì None (không đoán)."""
+    ngay_khac = []
+    for x in ung:
+        if not ngay_khac or x[0] != ngay_khac[-1][0]:
+            ngay_khac.append(x)
+    return ngay_khac[n] if len(ngay_khac) > n else None
+
+
+def _so_sanh(truoc, ky_han: str, v: float | None) -> dict:
+    if truoc is None or v is None:
+        return {}
+    for r in truoc[3].get("laiSuatThiTruongNganHangs") or []:
+        if " ".join(str(r.get("thoihan") or "").lower().split()) == ky_han:
+            cu = _so(r.get("laiSuatBQLienNganHang"))
+            if cu is None or not 0 < cu <= 30:
+                return {}
+            return {"so_sanh_ngay": truoc[0].isoformat(), "so_sanh_gia_tri": cu,
+                    "thay_doi_diem_pct": round(v - cu, 2)}
+    return {}
 
 
 def lay_lnh(get, now: dt.datetime | None = None) -> list[dict]:

@@ -650,6 +650,20 @@ def _so_vn(v: float, unit: str | None) -> str:
     return s + "%/năm" if unit == "%/năm" else s
 
 
+def _so_lech(txt: str, v: float) -> bool:
+    """Diễn giải có số giá trị (kèm %, đồng, VND: 7.1%, 7,1 %, 25.694 đồng) khác giá trị chỉ tiêu gắn kèm -> True.
+    Số chỉ kỳ hạn/thời gian ('6 tháng', '1 tuần', 'năm 2026') không xét. Không có số giá trị -> False."""
+    for m in re.findall(r"(\d[\d.,]*)\s*(?=%|đồng|vnđ|vnd)", txt, flags=re.IGNORECASE):
+        m = m.rstrip(".,")
+        cands = {m.replace(",", "."), m.replace(".", "").replace(",", ".")}
+        try:
+            if not any(abs(float(c) - v) < 0.005 for c in cands if c):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def danh_gia_vi_mo(mac: dict, so_lieu: list[dict] | None, vmk: dict | None) -> dict:
     """Chuẩn hóa bảng danh_gia_tac_dong của Agent Vĩ mô (Anh duyệt 09/12/2026, bản v4.2).
     - Hai loại bằng chứng: dữ liệu chính thức (Python đếm chỉ tiêu AVAILABLE/STALE mà agent dùng) và tin tức
@@ -661,7 +675,7 @@ def danh_gia_vi_mo(mac: dict, so_lieu: list[dict] | None, vmk: dict | None) -> d
         return mac
     dg = mac.get("danh_gia_tac_dong") if isinstance(mac.get("danh_gia_tac_dong"), dict) else {}
     bang = {o.get("indicator"): o for o in so_lieu or []}
-    kenh, bo = [], []
+    kenh, bo, bo_dg = [], [], []
     for k in (dg.get("kenh") or [])[:3]:
         if not isinstance(k, dict):
             continue
@@ -670,8 +684,12 @@ def danh_gia_vi_mo(mac: dict, so_lieu: list[dict] | None, vmk: dict | None) -> d
             bo.append(str(k.get("ma")))
             continue
         ngay = o.get("effective_date") or o.get("reference_period")
+        dg_txt = k.get("dien_giai")
+        if dg_txt and _so_lech(dg_txt, o["value"]):
+            bo_dg.append(str(k["ma"]))  # agent ghi số khác chỉ tiêu được gắn (vd nói kỳ 1 tháng nhưng gắn qua đêm)
+            dg_txt = None
         kenh.append({
-            "ma": k["ma"], "chi_tieu": o.get("ten") or k["ma"], "kenh": k.get("kenh"), "dien_giai": k.get("dien_giai"),
+            "ma": k["ma"], "chi_tieu": o.get("ten") or k["ma"], "kenh": k.get("kenh"), "dien_giai": dg_txt,
             "ngan_han": k.get("ngan_han") if k.get("ngan_han") in ("Tích cực", "Trung tính", "Bất lợi") else None,
             "trung_dai_han": k.get("trung_dai_han") if k.get("trung_dai_han") in ("Tích cực", "Trung tính", "Bất lợi") else None,
             "so_lieu": _so_vn(o["value"], o.get("unit")), "ky": ngay, "nguon": o.get("source_name"),
@@ -687,6 +705,8 @@ def danh_gia_vi_mo(mac: dict, so_lieu: list[dict] | None, vmk: dict | None) -> d
         ghi.append("Agent Vĩ mô không trả bảng đánh giá")
     if bo:
         ghi.append("bỏ kênh dẫn chỉ tiêu chưa có số chính thức: " + ", ".join(bo))
+    if bo_dg:
+        ghi.append("bỏ diễn giải có số không khớp chỉ tiêu gắn kèm: " + ", ".join(bo_dg))
     if co_dl == 0 and so_tin < TIN_TOI_THIEU:
         nh = dh = CHUA_DU_CO_SO
         tc = "Thấp"

@@ -21,7 +21,7 @@ Lãi suất, tỷ giá USD/VND, tín dụng, lạm phát. Tin tốt chung của 
 Hai loại bằng chứng, ghi tách bạch:
 A. Dữ liệu chính thức (so_lieu_chinh_thuc): đủ để nhận định bối cảnh (ví dụ CPI tăng liên tục, lãi suất liên ngân hàng tăng = áp lực lạm phát, thanh khoản), dù không có bài báo nào. Không tính là tin.
 B. Tin tức (tin_chinh): quyết định chính sách mới, điều hành tiền tệ, kinh tế quốc tế, địa chính trị, thương mại.
-Mỗi kênh trong "kenh" phải gắn một mã chỉ tiêu trong so_lieu_chinh_thuc (trường "ma" lấy đúng mã trong bảng, ví dụ interbank_on, usd_vnd_central, cpi_yoy, refinancing_rate) có trang_thai AVAILABLE hoặc STALE. Không có mã phù hợp thì không lập kênh đó. Không tự viết số: code tự điền số, ngày, nguồn, trạng thái từ bảng.
+Mỗi kênh trong "kenh" phải gắn một mã chỉ tiêu trong so_lieu_chinh_thuc (trường "ma" lấy đúng mã trong bảng, ví dụ interbank_on, usd_vnd_central, cpi_yoy, refinancing_rate) có trang_thai AVAILABLE hoặc STALE. Không có mã phù hợp thì không lập kênh đó. Mã phải đúng chỉ tiêu bạn nói tới (nói kỳ hạn 1 tháng thì ma là interbank_1m). dien_giai KHÔNG ghi số: code tự điền số, ngày, nguồn, trạng thái từ bảng; diễn giải có số lệch bị code bỏ. Xu hướng: dùng so_voi_truoc (thay đổi so với khoảng 1 tuần trước) và cpi_mom; chỉ tiêu không có so sánh thì không nói tăng hay giảm.
 Quan hệ tác động là CÓ ĐIỀU KIỆN, không phải quy luật. Gợi ý (không áp máy móc):
 - Lãi suất tăng: ngắn hạn áp lực định giá, chi phí vốn, tâm lý; trung-dài hạn chi phí tài chính, đầu tư, tăng trưởng lợi nhuận. Lãi suất giảm: ngược lại.
 - USD/VND tăng: ngắn hạn áp lực DN nhập khẩu, vay USD; trung-dài hạn biên lợi nhuận, nợ ngoại tệ, sức cạnh tranh xuất khẩu (có lợi cho DN có doanh thu ngoại tệ, chi phí nội địa).

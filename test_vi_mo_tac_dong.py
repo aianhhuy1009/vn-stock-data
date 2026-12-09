@@ -126,6 +126,43 @@ gk = rules.danh_gia_vi_mo(mk, VM, rules.kiem_vi_mo(mk, "2026-12-09"))["danh_gia_
 check("không tìm kiếm: đánh giá dựa dữ liệu chính thức, 0 tin, tin cậy tối đa Trung bình",
       gk["bang_chung"]["tin_tuc"] == 0 and gk["do_tin_cay"] == "Trung bình", gk)
 
+# ------------------------------------------------------------ 3b. số lệch, xu hướng liên ngân hàng
+check("số lệch: kỳ 1 tháng 7.1% gắn mã qua đêm 4,05 -> bỏ diễn giải", rules._so_lech("kỳ hạn 1 tháng ở mức 7.1%/năm", 4.05))
+check("số lệch: số kỳ hạn ('6 tháng') không bị coi là số lệch", not rules._so_lech("ổn định 6 tháng", 4.05))
+check("số lệch: tỷ giá 25.694 đồng khớp", not rules._so_lech("tỷ giá 25.694 đồng/USD", 25694))
+_mac_lech = copy.deepcopy(mac)
+_mac_lech["danh_gia_tac_dong"] = copy.deepcopy(DG)
+_mac_lech["danh_gia_tac_dong"]["kenh"][0]["dien_giai"] = "kỳ hạn 1 tháng 7,1% tạo áp lực chi phí vốn"
+_g = rules.danh_gia_vi_mo(_mac_lech, VM, rules.kiem_vi_mo(_mac_lech, "2026-12-09"))["danh_gia_tac_dong"]
+check("diễn giải có số lệch bị bỏ, kênh và số chính thức vẫn giữ, có ghi chú",
+      _g["kenh"] and _g["kenh"][0]["dien_giai"] is None and _g["kenh"][0]["so_lieu"]
+      and any("không khớp" in x for x in _g.get("ghi_chu") or []), _g)
+
+import datetime as _dt  # noqa: E402
+from vi_mo import nguon_lnh as _NL  # noqa: E402
+import vi_mo as _VMOD  # noqa: E402
+_goc = json.load(open(os.path.join("vi_mo", "mau", "lnh.json"), encoding="utf-8"))["items"][0]
+_items = []
+for i in range(7):  # 7 ngày giao dịch, mới nhất 07/12 qua đêm 4,05; 5 phiên trước 4,55
+    it = copy.deepcopy(_goc)
+    ngay = _dt.date(2026, 12, 7) - _dt.timedelta(days=i)
+    it["datePublished"] = f"{ngay + _dt.timedelta(days=1)}T02:00:00Z"
+    for f in it["contentFields"]:
+        if f["name"] == "ngayApDung":
+            f["contentFieldValue"]["data"] = f"{ngay - _dt.timedelta(days=1)}T17:00:00Z"
+        if f["name"] == "laiSuatThiTruongNganHangs" and f["nestedContentFields"][0]["contentFieldValue"]["data"] == "Qua đêm":
+            f["nestedContentFields"][1]["contentFieldValue"]["data"] = f"{4.05 + i * 0.1:.2f}".replace(".", ",")
+    _items.append(it)
+_now = _dt.datetime(2026, 12, 9, 10, tzinfo=_dt.timezone(_dt.timedelta(hours=7)))
+_obs = {o["indicator"]: o for o in _NL.doc_lnh(json.dumps({"items": _items}), _now, _now)}
+_on = _obs["interbank_on"]
+check("xu hướng liên ngân hàng: so với 5 phiên trước (02/12, 4,55%) -> -0,5 điểm %",
+      _on.get("so_sanh_ngay") == "2026-12-02" and _on.get("so_sanh_gia_tri") == 4.55 and _on.get("thay_doi_diem_pct") == -0.5, _on)
+_txt = json.dumps(_VMOD.cho_agent(list(_obs.values())), ensure_ascii=False)
+check("agent nhận so_voi_truoc dạng chữ", "-0.5 điểm % so với 2026-12-02 (4.55%)" in _txt, _txt[:600])
+_obs3 = {o["indicator"]: o for o in _NL.doc_lnh(json.dumps({"items": _items[:3]}), _now, _now)}
+check("không đủ 6 phiên thì không so sánh (không đoán xu hướng)", "thay_doi_diem_pct" not in _obs3["interbank_on"], _obs3["interbank_on"])
+
 # ------------------------------------------------------------ 4. prompt và schema
 pr = open(os.path.join("agents", "macro", "prompt.txt"), encoding="utf-8").read()
 check("prompt Vĩ mô: hai khung thời gian, 4 mức, mức độ khác độ tin cậy, hai loại bằng chứng, xét DN cụ thể",

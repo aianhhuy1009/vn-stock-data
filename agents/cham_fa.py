@@ -282,7 +282,7 @@ def cham(d: dict, kq: dict | None = None) -> dict:
             tham_khao.append(f"CFO 4 quý {cfo:,.0f} tỷ" + (f" (CFO/LNST {cr:.2f})" if cr is not None else "")
                              + ", chỉ để phân tích, không chấm điểm")
     ctck_out = ({"phien_ban_fa": PHIEN_BAN_CTCK, "diem_tam": True, "so_nhom_cham": len(NHOM_COT_LOI["ctck"]),
-                 "diem_bctc_cu": diem_cu, "na_nganh": na_nganh} if ctck else {})
+                 "diem_bctc_cu": diem_cu, "na_nganh": na_nganh, "no_vay_vcsh": _n(cs.get("no_vay_vcsh"))} if ctck else {})
     return {**ctck_out, "nhom": nhom, "diem_bctc": diem, "tieu_chi": tc, "tham_khao": tham_khao, "pham_vi_chua_gom": pham_vi, "diem_nhom": rong, "khong_cham": khong,
             "du_du_lieu": du, "nhom_thieu": thieu_nhom, "sat_nguong": sat,
             "chat_luong_loi_nhuan": "Chưa đủ dữ liệu" if ctck else chat_luong(cs, bt, bank, kc, r),

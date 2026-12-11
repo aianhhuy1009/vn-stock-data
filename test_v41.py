@@ -857,6 +857,10 @@ _hcm = {"diem_tam": True, "na_nganh": {"don_bay": {"so_lieu": ["nợ vay/VCSH 1.
 _shcm = rules.sua_cio("📊 HCM\n1⃣ <b>CƠ BẢN</b>\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, _hcm)
 check("CTCK: Telegram vẫn hiện nợ vay/vốn chủ 1,55 lần kèm ngưỡng 1,5 đang N/A",
       "Nợ vay/vốn chủ:</i> 1,55 lần (ngưỡng 1,5 đang N/A)" in _shcm, _shcm)
+check("CTCK: nợ vay/vốn chủ lấy từ số bộ chấm, cả khi dưới ngưỡng (không có tiêu chí nhóm đòn bẩy)",
+      rules.dong_no_ctck({"diem_tam": True, "no_vay_vcsh": 0.82, "na_nganh": {"don_bay": {"so_lieu": []}}})
+      == " · <i>Nợ vay/vốn chủ:</i> 0,82 lần (ngưỡng 1,5 đang N/A)")
+check("CTCK: bộ chấm trả no_vay_vcsh", "no_vay_vcsh" in fck, fck)
 check("Doanh nghiệp thường: dòng Cờ đỏ không thêm nợ vay/vốn chủ",
       "Nợ vay/vốn chủ" not in rules.sua_cio("📊 FPT\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, {"co_do": []}))
 check("CTCK điểm 5 do bù trừ nhưng có cờ đỏ nặng -> CHƯA PHÙ HỢP (không nới)",

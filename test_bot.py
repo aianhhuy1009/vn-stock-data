@@ -75,7 +75,9 @@ check("cắt theo MAX_WORDS", len(r.split()) <= bot.MAX_WORDS + 5, len(r.split()
 MODE["macro"] = "timeout"; MODE["cio"] = "fail"
 r = run("FPT")
 check("ghi lý do thiếu agent", "⚙️ Thiếu Vĩ mô: timeout" in r, r)
-check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "(R:R) 1:2.5" in r and "🌏" not in r, r)
+# Anh 11/12: agent Vĩ mô lỗi thì dòng 🌏 nói rõ chưa đánh giá được (trước đây bỏ hẳn mục vĩ mô)
+check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "(R:R) 1:2.5" in r
+      and "🌏 Vĩ mô: chưa đánh giá được lần này do lỗi phân tích vĩ mô." in r, r)
 MODE.update(macro="ok", cio="ok", quota=True)
 r = run("FPT")
 check("hết hạn mức có lý do", "không có hạn mức miễn phí" in r and "/kiemtra" in r, r)
@@ -278,5 +280,13 @@ for _du in (0, 125, 260):  # dòng cuối càng dài, phần CIO càng ít chỗ
     check(f"báo cáo (dòng cuối thêm {_du} từ): không nhắc 'dòng X' khi X không có, ≤ MAX_WORDS từ, 👤 nêu 46.41 dưới hỗ trợ 47.12",
           not (_nhac - _co) and len(_bc.split()) <= bot.MAX_WORDS and "46.41 (dưới hỗ trợ gần nhất 47.12)" in _bc, _bc)
 
+# Anh 11/12: bản dự phòng (CIO lỗi) vẫn có mục vĩ mô, kể cả khi agent Vĩ mô lỗi; CTCK hiện nợ vay/vốn chủ
+_fb = bot.fallback_report("HCM", {"diem_bctc": 5, "dinh_gia": "Hợp lý", "diem_tam": True, "no_vay_vcsh": 1.55},
+                          {"loi": "timeout"}, {}, None, "CIO timeout")
+check("dự phòng: agent Vĩ mô lỗi vẫn có dòng 🌏 Vĩ mô", "🌏 Vĩ mô: chưa đánh giá được" in _fb, _fb)
+check("dự phòng: công ty chứng khoán hiện nợ vay/vốn chủ kèm ngưỡng 1,5 N/A", "1,55 lần (ngưỡng 1,5 đang N/A)" in _fb, _fb)
+_fb2 = bot.fallback_report("FPT", {"diem_bctc": 7, "dinh_gia": "Hợp lý"}, {"tac_dong": "Thuận lợi", "do_tin_cay": "Cao"}, {}, None, "x")
+check("dự phòng: doanh nghiệp thường không có dòng nợ vay/vốn chủ, vĩ mô như cũ",
+      "Nợ vay/vốn chủ" not in _fb2 and "🌏 Vĩ mô: Thuận lợi" in _fb2, _fb2)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 
 import agents
 import llm_claude
+import so_khuyen_nghi
 import store
 from dau_hieu import hien_thi as dau_hieu_hien_thi
 import viet_tat
@@ -625,9 +626,10 @@ def vi_mo_text() -> str:
     return "\n".join(dong)
 
 
-def run_pipeline(sym: str, d: dict) -> dict:
+def run_pipeline(sym: str, d: dict, kenh: str = "khac") -> dict:
     """3 agent song song -> luật code (rules.py) -> CIO. Dùng chung cho Telegram và webapp.
-    Trả {res, fa, macro, ta, chk, qd, cio, usd} hoặc {"loi": thông báo HTML, "usd"} khi cả 3 agent lỗi."""
+    Trả {res, fa, macro, ta, chk, qd, cio, usd} hoặc {"loi": thông báo HTML, "usd"} khi cả 3 agent lỗi.
+    kenh: "telegram" | "web" | "khac", chỉ để ghi sổ khuyến nghị (so_khuyen_nghi.py, mặc định tắt)."""
     today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
     kq = agents.kiem_soat.kiem_tra(d, today)  # Agent 0: Python, 0 token
     if kq["data_quality"] == "Không đạt":
@@ -667,8 +669,13 @@ def run_pipeline(sym: str, d: dict) -> dict:
     usd += cio.get("usd", 0.0)
     if vm and "loi" not in mac:
         mac = {**mac, "so_lieu_chinh_thuc": vi_mo.bang_hien_thi(vm)}  # cho webapp, sau CIO: không tốn token
-    return {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
-            "usd": round(usd, 6), "inputs": inputs, "kq": kq, "dh": d.get("dau_hieu_bao_truoc"), "vi_mo": vm}
+    out = {"res": res, "fa": fa, "macro": mac, "ta": ta, "chk": chk, "qd": qd, "cio": cio,
+           "usd": round(usd, 6), "inputs": inputs, "kq": kq, "dh": d.get("dau_hieu_bao_truoc"), "vi_mo": vm}
+    try:  # sổ khuyến nghị bất biến (bước 2 v5.0.1): tắt mặc định, ghi ở luồng nền, lỗi không ảnh hưởng báo cáo
+        so_khuyen_nghi.ghi(sym, d, out, fa_code=fa_code, kq=kq, kenh=kenh, today=today)
+    except Exception as e:  # noqa: BLE001
+        print(f"SO_KN_LOI {sym}: {str(e)[:200]}", flush=True)
+    return out
 
 
 def analyze_symbol(sym: str, data_fn) -> str:
@@ -683,7 +690,7 @@ def analyze_symbol(sym: str, data_fn) -> str:
     if code != 200 or not d.get("ok", True):
         return f"⚠️ Nguồn dữ liệu đang lỗi ({html.escape(str(d.get('message') or code)[:80])}). Thử lại sau ít phút."
 
-    p = run_pipeline(sym, d)
+    p = run_pipeline(sym, d, kenh="telegram")
     try:
         store.add_spend(p.get("usd", 0.0), "telegram")  # chỉ để theo dõi, không chặn bot của chủ
     except Exception as e:  # noqa: BLE001

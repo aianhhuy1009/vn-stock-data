@@ -209,7 +209,7 @@ def _summary_html(p: dict, sym: str) -> str:
 def build_short(sym: str, d: dict) -> dict:
     import bot
     t0 = time.time()
-    p = bot.run_pipeline(sym, d)
+    p = bot.run_pipeline(sym, d, kenh="web")
     if p.get("loi"):
         return {"ok": False, "error": "AI_ERROR", "message": re.sub(r"<[^>]+>", "", p["loi"]),
                 "cost_usd": p.get("usd", 0.0)}

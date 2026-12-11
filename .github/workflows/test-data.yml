@@ -39,6 +39,8 @@ jobs:
         run: python test_agents.py
       - name: Test v4.1 (chỉ số nhiều quý, Agent 0, chấm FA, hai kết luận)
         run: python test_v41.py
+      - name: Test sổ khuyến nghị bất biến (giả lập GitHub, mặc định tắt)
+        run: python test_so_khuyen_nghi.py
       - name: Lấy dữ liệu thật
         env:
           SYMBOLS: ${{ github.event.inputs.symbols || 'FPT VCB HPG' }}

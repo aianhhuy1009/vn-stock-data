@@ -72,6 +72,30 @@ Test offline: `python test_web.py` (giả lập AI, không tốn tiền).
 - Test: `python test_vi_mo.py` (mẫu thật trong `vi_mo/mau/`). Chạy thật từ máy chủ Mỹ: Actions > "Dò nguồn vĩ mô chính thức".
 - `vi_mo/` và `config/` được chép sang repo vn-stock-snapshots (`tools/`): sửa ở đây rồi chép sang.
 
+## Sổ khuyến nghị bất biến (bước 2 Multi v5.0.1, mặc định TẮT)
+
+`so_khuyen_nghi.py`: mỗi khuyến nghị MỚI (Telegram hoặc webapp; báo cáo lấy từ đệm không tính) được ghi vào repo riêng
+tư vn-stock-snapshots, nhánh `so-khuyen-nghi`, thành một commit chỉ THÊM hai file:
+
+- `so_khuyen_nghi/ban_ghi/<YYYY-MM>/<id>.json`: mã, kênh, thời điểm (UTC và giờ VN), giá tham chiếu và ngày giá,
+  nhãn ngắn hạn và trung-dài hạn, tỷ trọng, điểm FA và điểm thành phần, định giá, cờ đỏ, kỹ thuật, toàn bộ quyết định
+  `rules.quyet_dinh`, chất lượng dữ liệu (Agent 0, kỳ BCTC, ngày công bố), mã băm dữ liệu vào, mô hình AI từng agent,
+  phiên bản (commit Render, luật CTCK, dấu hiệu, vĩ mô, giá trị các biến cờ không bí mật).
+- `so_khuyen_nghi/ho_so/<YYYY-MM>/<id>.json.gz`: dữ liệu vào nguyên vẹn, đầu vào và đầu ra từng agent, chấm FA,
+  Agent 0, quyết định, văn bản CIO: đủ để tái tạo khuyến nghị.
+
+Không sửa, không xóa: kiểm đường dẫn chưa có trước khi ghi, cập nhật nhánh không force (bị lệch thì làm lại trên đầu nhánh
+mới). Ghi ở luồng nền, lỗi chỉ in log `SO_KN_LOI` kèm dòng `SO_KN_BAN_GHI {...}` để khôi phục; không làm lỗi hay chậm báo cáo.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SO_KHUYEN_NGHI` | `0` | `1` để bật |
+| `SO_KN_GITHUB_TOKEN` | (trống) | bí mật: fine-grained token chỉ cho repo vn-stock-snapshots, quyền Contents: Read and write |
+| `SO_KN_REPO` | `aianhhuy1009/vn-stock-snapshots` | |
+| `SO_KN_NHANH` | `so-khuyen-nghi` | nhánh phải có sẵn; code không tự tạo nhánh |
+
+Test: `python test_so_khuyen_nghi.py` (giả lập AI và GitHub, không gọi mạng).
+
 ## Tầng dữ liệu (0 token)
 
 - `vci_client.py`: gọi thẳng API công khai của Vietcap (VCI), không cần vnstock (gói vnstock đang bị PyPI cách ly).

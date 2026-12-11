@@ -56,6 +56,7 @@ for sym in MA:
         rep["mode"] = "short"
         rep = {**web.public(rep), "cached": False}
     json.dump(rep, open(f"{OUT}/{sym}.web.json", "w"), ensure_ascii=False, indent=1, default=str)
+    print("WEB " + json.dumps(rep, ensure_ascii=False, default=str), flush=True)  # artifact có thể không tải được
     qd = p.get("qd") or {}
     dh = qd.get("trung_dai_han") or {}
     # Nhãn dài hạn chỉ bằng code, vĩ mô trung tính, kỹ thuật thật: để tách phần AI khỏi phần luật

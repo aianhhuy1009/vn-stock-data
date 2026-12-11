@@ -140,8 +140,9 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
             break
         lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
     # 09/12 (ảnh ORS): vẫn dài thì mới bỏ gạch cuối cùng của một mục (trước đây mục 2 bị bỏ sạch, chỉ còn tiêu đề)
+    # Anh 11/12: mục 2 (vĩ mô) phải còn trong mọi trường hợp: gạch cuối của mục 2 không bao giờ bị bỏ
     while n() > limit:
-        bo = [i for i, l in enumerate(lines) if not _giu(l)]
+        bo = [i for i, l in enumerate(lines) if not _giu(l) and not _gach_cuoi_muc_vi_mo(lines, i)]
         if not bo:
             break
         lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
@@ -149,10 +150,18 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
     # theo thứ tự dòng làm mất cả mục 1-3 lẫn dòng ⏸/Entry. Bỏ tiếp theo thứ tự ưu tiên thấp trước, luôn giữ
     # phần đầu (tiêu đề, kết luận, Vì sao) và dòng kế hoạch ⏸/🟢 Entry.
     while n() > limit:
-        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None]
+        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None and not _gach_cuoi_muc_vi_mo(lines, i)]
         if not bo:
             break
         lines.pop(min(bo, key=lambda i: (_uu_tien(lines[i]), -i)))
+    # Anh 11/12: vẫn quá dài thì rút ngắn gạch mục 2 (giữ tối thiểu 12 từ) thay vì để clip cắt mất mục 3 và dòng ⏸
+    if n() > limit:
+        j = next((i for i in range(len(lines)) if _gach_cuoi_muc_vi_mo(lines, i)), None)
+        if j is not None:
+            w = lines[j].split()
+            giu = max(12, len(w) - (n() - limit))
+            if giu < len(w):
+                lines[j] = " ".join(w[:giu]).rstrip(",;:") + "…"
     # gạch ━ thừa (hai gạch liền nhau hoặc gạch cuối) sau khi bỏ dòng
     lines = [l for i, l in enumerate(lines)
              if not (l.startswith("━") and (i + 1 == len(lines) or lines[i + 1].startswith("━")))]
@@ -174,12 +183,24 @@ def _gach_cuoi_cua_muc(lines: list, i: int) -> bool:
     return a == b  # mục chỉ còn đúng gạch này (dòng Cờ đỏ, ⏸ cũng tính là nội dung của mục)
 
 
+def _gach_cuoi_muc_vi_mo(lines: list, i: int) -> bool:
+    """Gạch i là gạch duy nhất còn lại của mục 2⃣ (vĩ mô)."""
+    if not _gach_cuoi_cua_muc(lines, i):
+        return False
+    a = i
+    while lines[a - 1].lstrip().startswith("•"):
+        a -= 1
+    return "2⃣" in lines[a - 1]
+
+
 def _uu_tien(l: str) -> int | None:
     """Thứ tự bỏ khi phải rút gọn sâu (số nhỏ bỏ trước). None = không bỏ."""
     t = l.lstrip()
     if "⏸" in t or "🟢" in t or "Vì sao" in t or t.startswith("━"):
         return None
-    for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("2⃣", 2), ("Cờ đỏ", 3), ("1⃣", 4), ("3⃣", 5)):
+    # Anh 11/12: tiêu đề mục 2 (vĩ mô) không bao giờ bị bỏ; tiêu đề mục 3 cũng giữ để dòng ⏸ không bị treo
+    # dưới mục 2. Vẫn quá dài thì clip cắt từ cuối.
+    for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("Cờ đỏ", 3), ("1⃣", 4)):
         if k in t:
             return v
     return None

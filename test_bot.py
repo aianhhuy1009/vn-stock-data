@@ -237,11 +237,12 @@ txt2 = "\n".join(["📊 GMD", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "�
                   "2⃣ <b>VĨ MÔ & NGÀNH (ngắn hạn Trung tính)</b>", "3⃣ <b>KỸ THUẬT (Giảm, dòng tiền Ra)</b>",
                   "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 47.12 | Mốc kỹ thuật: 46.41", "━━━━"])
 rg2 = bot.rut_gon(txt2, 50)
-check("rút gọn sâu: giữ Vì sao và ⏸, bỏ mục 2 trước mục 3, không cắt giữa câu, không gạch thừa",
-      "⏸" in rg2 and "Vì sao" in rg2 and "…" not in rg2 and "2⃣" not in rg2 and not rg2.endswith("━━━━")
-      and len(rg2.split()) <= 50, rg2)
-rg3 = bot.rut_gon(txt2, 60)
-check("rút gọn vừa: còn chỗ thì giữ tiêu đề mục KỸ THUẬT cùng ⏸", "3⃣" in rg3 and "⏸" in rg3 and len(rg3.split()) <= 60, rg3)
+# Anh 11/12: mục 2 (vĩ mô) phải còn trong mọi trường hợp -> rút gọn sâu không bỏ tiêu đề mục 2 nữa
+check("rút gọn sâu: giữ Vì sao và tiêu đề mục 2, không gạch thừa, trong giới hạn",
+      "Vì sao" in rg2 and "2⃣" in rg2 and not rg2.endswith("━━━━") and len(rg2.split()) <= 50, rg2)
+rg3 = bot.rut_gon(txt2, 70)
+check("rút gọn vừa: còn chỗ thì giữ mục 2, tiêu đề mục KỸ THUẬT cùng ⏸ đủ câu",
+      "2⃣" in rg3 and "3⃣" in rg3 and "46.41" in rg3 and "…" not in rg3 and len(rg3.split()) <= 70, rg3)
 
 # 09/12 (ảnh ORS): rút gọn bỏ gạch dài nhất nhưng giữ ít nhất một gạch nội dung mỗi mục
 txt4 = "\n".join(["📊 ORS", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "• <b>Vì sao:</b> " + "a " * 20,
@@ -253,6 +254,7 @@ check("rút gọn: mục 2 vẫn còn gạch nội dung, bỏ gạch dài ở m�
       and "⏸" in rg4 and len(rg4.split()) <= 120, rg4)
 rg5 = bot.rut_gon(txt4, 75)
 check("rút gọn sâu hơn: mới bỏ cả gạch cuối của một mục, vẫn giữ ⏸ và trong giới hạn", "⏸" in rg5 and len(rg5.split()) <= 75, rg5)
+check("Anh 11/12: rút gọn sâu vẫn giữ gạch duy nhất của mục 2 (vĩ mô)", "Lãi suất liên ngân hàng" in rg5, rg5)
 
 # 09/12 (ảnh GMD): báo cáo đầy đủ không được nhắc tới ký hiệu của một dòng không có trong báo cáo
 import agents.rules as _R

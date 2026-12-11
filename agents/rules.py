@@ -137,9 +137,12 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
     cảnh báo dữ liệu, mức lỗ dự kiến, dòng cho người đang nắm giữ, lời miễn trừ."""
     import html
     out = []
+    ctck = any(g.startswith("Công ty chứng khoán") for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []))
     if kq and kq.get("data_quality") == "Cảnh báo" and kq.get("canh_bao"):
-        ly = kq["canh_bao"][0].split(": ", 1)[-1]
-        out.append("⚙️ <i>Dữ liệu: " + html.escape(ly, quote=False) + "</i>")
+        # Anh chốt 11/12: CTCK không chấm CFO nên bỏ cảnh báo thiếu dòng tiền (không còn giá trị phân biệt)
+        cb = [x for x in kq["canh_bao"] if not (ctck and x.startswith("bctc.cfo"))]
+        if cb:
+            out.append("⚙️ <i>Dữ liệu: " + html.escape(cb[0].split(": ", 1)[-1], quote=False) + "</i>")
     nh = qd.get("ngan_han") or {}
     if nh.get("lo_du_kien_pct") is not None:
         out.append(f"💰 Chạm SL: lỗ dự kiến ~{nh['lo_du_kien_pct']:g}% tài khoản (giá có thể gap qua SL)")
@@ -148,9 +151,8 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
     pv = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith("Phân tích BĐS")]
     if pv:
         out.append("🏗 <i>" + html.escape(pv[0], quote=False) + "</i>")
-    if any(g.startswith("Công ty chứng khoán") for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or [])):
-        out.append("🏗 <i>Công ty chứng khoán: điểm FA tạm (chấm 2/5 nhóm, không chấm biên gộp, dòng tiền, nợ vay/vốn chủ "
-                   "vì chưa hợp ngành); bộ chấm riêng đang kiểm định, chưa dùng để phát tín hiệu TÍCH LŨY</i>")
+    if ctck:
+        out.append("🏗 <i>" + DONG_CTCK + "</i>")
     bt = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith(CANH_BAO_BU_TRU)]
     if bt:
         out.append("⚖️ <i>" + html.escape(bt[0], quote=False) + "</i>")
@@ -245,6 +247,19 @@ def _dong_ke_hoach(ta: dict, chk: dict | None, mua: bool) -> str | None:
     return None
 
 
+def dong_no_ctck(fa: dict | None) -> str:
+    """Anh chốt 11/12: công ty chứng khoán vẫn hiện nợ vay/vốn chủ kèm chú thích ngưỡng 1,5 đang N/A
+    (xếp THEO DÕI không có nghĩa đòn bẩy đã được xác nhận an toàn). Không có số thì không in."""
+    import re as _re
+    if not (fa or {}).get("diem_tam"):
+        return ""
+    sl = (((fa.get("na_nganh") or {}).get("don_bay") or {}).get("so_lieu") or [])
+    m = _re.search(r"(-?\d+(?:\.\d+)?)\s*$", str(sl[0])) if sl else None
+    if not m:
+        return ""
+    return f" · <i>Nợ vay/vốn chủ:</i> {float(m.group(1)):.2f}".replace(".", ",") + " lần (ngưỡng 1,5 đang N/A)"
+
+
 def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None,
             mac: dict | None = None) -> str:
     """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
@@ -275,7 +290,7 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
             cd = [e(x) for x in (fa.get("co_do") or [])][:2]
             tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
             lines[i] = ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
-                        + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có"))
+                        + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có") + dong_no_ctck(fa))
         if ("⏸" in l or "🟢 Entry" in l) and (ta.get("vung_cho") is not None or ta.get("entry")):
             kh = _dong_ke_hoach(ta, chk, mua)
             if kh:
@@ -485,29 +500,43 @@ def ngan_han(diem, dinh_gia, vm, xh, dt, rsi, chk, kt, co_do_nang, ly_do) -> str
 TEN_NHOM_FA = {"tang_truong": "tăng trưởng", "hieu_qua": "hiệu quả", "bien_gop": "biên gộp", "dong_tien": "dòng tiền",
                "don_bay": "đòn bẩy", "chat_luong_tai_san": "chất lượng tài sản"}
 CANH_BAO_BU_TRU = "Điểm 5 do bù trừ"
+# Câu Anh duyệt nguyên văn 11/12
+DONG_CTCK = "Công ty chứng khoán: điểm FA tạm (2/5 nhóm); bộ chấm riêng đang kiểm định, chưa phát tín hiệu TÍCH LŨY."
 
 
 def bu_tru_ctck(fa_c: dict) -> dict | None:
-    """Luật nhãn điểm 5 cho công ty chứng khoán (Anh duyệt 09/12, sửa trong PR 32): điểm 5 mà có nhóm +1 và nhóm −1
-    triệt tiêu nhau (tổng các nhóm = 0) thì không đọc là "dưới chuẩn". Chỉ áp khi bản vá chuyển tiếp đang bật
-    (diem_tam) và không có cờ đỏ nặng. Điểm 5 vì mọi nhóm đều 0 không phải bù trừ, giữ luật cũ.
-    Trả {"cong": [...], "tru": [...], "thanh_phan": "tăng trưởng +1, hiệu quả −1"} hoặc None."""
+    """Luật nhãn điểm 5 cho công ty chứng khoán (Anh chốt 11/12, PR 32). Chỉ áp khi bản vá chuyển tiếp đang bật
+    (diem_tam), điểm tạm đúng 5 và KHÔNG có cờ đỏ nặng (cờ đỏ nặng được xét trước, ở trung_dai_han).
+    Nhóm N/A theo ngành đã bị loại khỏi phép tính, không được giả định +1 hay −1. Sau khi loại, điểm 5 là một trong:
+      - "trung_tinh": mọi nhóm đang chấm đều 0 (ví dụ HCM: tăng trưởng 0, hiệu quả 0)
+      - "bu_tru": có nhóm +1 và nhóm −1 triệt tiêu nhau
+    Cả hai xếp THEO DÕI. Trả {"loai", "cong", "tru", "diem_nhom", "thanh_phan"} hoặc None."""
     if not fa_c.get("diem_tam") or fa_c.get("diem_bctc") != 5 or fa_c.get("co_do_nang"):
         return None
-    nh = {k: v for k, v in (fa_c.get("diem_nhom") or {}).items() if v}
-    cong, tru = [k for k, v in nh.items() if v > 0], [k for k, v in nh.items() if v < 0]
-    if not cong or not tru or sum(nh.values()) != 0:
+    dn = dict(fa_c.get("diem_nhom") or {})
+    nh = {k: v for k, v in dn.items() if v}
+    if sum(nh.values()) != 0:
         return None
-    tp = ", ".join(f"{TEN_NHOM_FA.get(k, k)} {'+' if v > 0 else '−'}{abs(v):g}"
-                   for k, v in sorted(nh.items(), key=lambda kv: -kv[1]))
-    return {"cong": cong, "tru": tru, "diem_nhom": dict(fa_c.get("diem_nhom") or {}), "thanh_phan": tp}
+    cong, tru = [k for k, v in nh.items() if v > 0], [k for k, v in nh.items() if v < 0]
+    if nh and (not cong or not tru):
+        return None
+    if nh:
+        tp = ", ".join(f"{TEN_NHOM_FA.get(k, k)} {'+' if v > 0 else '−'}{abs(v):g}"
+                       for k, v in sorted(nh.items(), key=lambda kv: -kv[1]))
+    else:
+        dang_cham = [k for k in ("tang_truong", "hieu_qua") if k not in (fa_c.get("na_nganh") or {})]
+        dang_cham += [k for k in dn if k not in dang_cham]
+        tp = ", ".join(f"{TEN_NHOM_FA.get(k, k)} 0" for k in dang_cham)
+    return {"loai": "bu_tru" if nh else "trung_tinh", "cong": cong, "tru": tru, "diem_nhom": dn, "thanh_phan": tp}
 
 
 def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) -> dict:
     """Có đáng sở hữu 6-24 tháng không. Xếp nhãn theo MỘT thứ tự ưu tiên (đi từ trên xuống, gặp là dừng):
       1. Dữ liệu không đủ                                  -> CHƯA ĐỦ DỮ LIỆU
       2. FA dưới 6                                          -> CHƯA PHÙ HỢP
-         (trừ công ty chứng khoán điểm 5 do bù trừ +1/−1 giữa các nhóm, không cờ đỏ nặng -> THEO DÕI kèm cảnh báo)
+         Công ty chứng khoán (bản vá chuyển tiếp, Anh chốt 11/12): xét cờ đỏ nặng trước. Điểm 5 có cờ đỏ nặng
+         -> CHƯA PHÙ HỢP; điểm 5 không cờ đỏ nặng, các nhóm đang chấm đều 0 (trung tính) hoặc +1/−1 bù trừ
+         -> THEO DÕI; điểm từ 4 trở xuống -> CHƯA PHÙ HỢP
       3. FA 6 đến dưới 7                                    -> THEO DÕI
       4. FA từ 7 nhưng: cờ đỏ nặng, lợi nhuận Yếu/chưa đủ, vĩ mô Bất lợi (có bằng chứng),
          hoặc luận điểm tăng trưởng bị phá vỡ (LNST quý giảm 2 quý liền) -> THEO DÕI
@@ -550,13 +579,22 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     # Thủng hỗ trợ là điều kiện rà soát: tự nó không đổi nhãn dài hạn.
     pha_vo = [x for x in thoat[2:3] if x["da_xay_ra"]]
 
-    bt = bu_tru_ctck(fa_c) if not rui_ro_dn_nang else None
-    if bt:
+    # Thứ tự (Anh chốt 11/12): cờ đỏ nặng xét TRƯỚC. Có cờ đỏ nặng (chỉ các điều kiện định nghĩa sẵn: co_do_nang
+    # của bộ chấm, rui_ro_dn_nang đã xác minh) thì điểm 5 giữ CHƯA PHÙ HỢP; không có mới xét điểm và thành phần.
+    bt = None if nang else bu_tru_ctck(fa_c)
+    if diem < 6 and nang and fa_c.get("diem_tam"):
+        act = CHUA_PHU_HOP
+        ly_do.append(f"FA {diem:g} dưới 6 và có cờ đỏ nặng: " + "; ".join(nang_ly_do))
+    elif bt and bt["loai"] == "bu_tru":
         act = THEO_DOI
         ly_do.append(f"FA 5 do bù trừ giữa các nhóm ({bt['thanh_phan']}): điểm tổng không phản ánh đúng; "
                      "xếp THEO DÕI kèm cảnh báo thay vì CHƯA PHÙ HỢP, cần xem từng nhóm")
         ghi_chu.append(f"{CANH_BAO_BU_TRU} giữa các nhóm: {bt['thanh_phan']}. Công ty chứng khoán xếp THEO DÕI kèm "
                        "cảnh báo, không đọc điểm tổng là trung bình")
+    elif bt:
+        act = THEO_DOI
+        ly_do.append(f"FA 5 trung tính ({bt['thanh_phan']}; nhóm N/A theo ngành đã loại, không giả định cộng hay trừ): "
+                     "xếp THEO DÕI, không có nghĩa nợ vay đã được xác nhận an toàn")
     elif diem < 6:
         act = CHUA_PHU_HOP
         ly_do.append(f"FA {diem:g} dưới 6: doanh nghiệp chưa đạt chuẩn FA tối thiểu để nắm giữ dài")

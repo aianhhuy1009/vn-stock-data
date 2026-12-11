@@ -104,7 +104,7 @@ def lights(d: dict, fa: dict, mac: dict, ta: dict, chk: dict | None) -> list[dic
     q0 = q[0] if q else {}
 
     diem = None if "loi" in fa else _n(fa.get("diem_bctc"))
-    out.append(_light("co_ban", "Điểm sức khỏe BCTC", diem, "{:g}/10",
+    out.append(_light("co_ban", "Điểm sức khỏe BCTC" + (" (điểm tạm)" if fa.get("diem_tam") else ""), diem, "{:g}/10",
                       "xanh" if diem and diem >= 7 else "vang" if diem and diem >= 6 else "do",
                       "≥7 tốt · 6-7 trung bình · dưới 6 yếu", "Python chấm theo bộ tiêu chí ngành (mỗi nhóm ±1), AI chỉ giải thích"))
     roe = _n(r.get("roe"))

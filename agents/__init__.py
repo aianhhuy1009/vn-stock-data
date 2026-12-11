@@ -63,7 +63,8 @@ def build_inputs(sym: str, d: dict, today: str, kq: dict | None = None,
     fa_ = d.get("fa") or {}
     cham = {k: fa_code.get(k) for k in ("diem_bctc", "dinh_gia", "dinh_gia_so_lieu", "chat_luong_loi_nhuan",
                                         "tieu_chi", "diem_nhom", "co_do_nang_ly_do", "khong_cham",
-                                        "sat_nguong", "tham_khao", "du_du_lieu", "nhom_thieu")}
+                                        "sat_nguong", "tham_khao", "du_du_lieu", "nhom_thieu",
+                                        "phien_ban_fa", "diem_tam", "na_nganh")}
     return {
         "fa": {**meta, "chi_so": fa_.get("chi_so") or {}, "bat_thuong": fa_.get("bat_thuong") or [],
                "dinh_gia": {**(fa_.get("ratios") or {}), **(d.get("valuation") or {})},
@@ -180,6 +181,9 @@ def gop_fa(fa: dict, fa_code: dict | None) -> dict:
     out["nganh"] = out.get("nganh") or fa_code["nhom"]
     out["tieu_chi"] = fa_code["tieu_chi"]
     out["dinh_gia_so_lieu"] = fa_code.get("dinh_gia_so_lieu")
+    for k in ("phien_ban_fa", "diem_tam", "so_nhom_cham", "diem_bctc_cu", "na_nganh", "no_vay_vcsh"):  # bản vá CTCK
+        if k in fa_code:
+            out[k] = fa_code[k]
     # Vòng 5: tách 3 khái niệm (Python), báo cáo in riêng:
     #   co_do (= cờ đỏ nặng): chỉ điều kiện giới hạn điểm/phủ quyết (lỗ quý, LNST giảm mạnh, nợ tăng mạnh...);
     #   tieu_chi_bi_tru: tiêu chí FA bị trừ điểm (ví dụ biên gộp co lại), không phải cờ đỏ nặng;
@@ -187,7 +191,8 @@ def gop_fa(fa: dict, fa_code: dict | None) -> dict:
     # Ý AI FA tự nêu chuyển sang luu_y, không gọi là cờ đỏ.
     if out.get("co_do"):
         out["luu_y"] = list(out["co_do"])
-    out["co_do"] = list(fa_code["co_do_nang_ly_do"])[:3]
+    # 11/12 (kiểm trường hợp xấu nhất): giữ đủ mọi cờ đỏ nặng, không cắt còn 3, để báo cáo không giấu rủi ro
+    out["co_do"] = list(fa_code["co_do_nang_ly_do"])
     out["tieu_chi_bi_tru"] = [f"{t['ten']}: {t['so_lieu']}" for t in fa_code["tieu_chi"] if (t.get("diem") or 0) < 0]
     out["luu_y_sat_nguong"] = [f"{x['chi_tieu']} {x['gia_tri']:g} / ngưỡng {x['nguong']:g}"
                                for x in fa_code.get("sat_nguong") or []]

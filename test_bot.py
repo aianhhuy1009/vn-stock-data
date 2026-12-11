@@ -75,7 +75,9 @@ check("cắt theo MAX_WORDS", len(r.split()) <= bot.MAX_WORDS + 5, len(r.split()
 MODE["macro"] = "timeout"; MODE["cio"] = "fail"
 r = run("FPT")
 check("ghi lý do thiếu agent", "⚙️ Thiếu Vĩ mô: timeout" in r, r)
-check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "(R:R) 1:2.5" in r and "🌏" not in r, r)
+# Anh 11/12: agent Vĩ mô lỗi thì dòng 🌏 nói rõ chưa đánh giá được (trước đây bỏ hẳn mục vĩ mô)
+check("báo cáo dự phòng khi CIO lỗi", "dự phòng" in r and "(R:R) 1:2.5" in r
+      and "🌏 Vĩ mô: chưa đánh giá được lần này do lỗi phân tích vĩ mô." in r, r)
 MODE.update(macro="ok", cio="ok", quota=True)
 r = run("FPT")
 check("hết hạn mức có lý do", "không có hạn mức miễn phí" in r and "/kiemtra" in r, r)
@@ -237,11 +239,12 @@ txt2 = "\n".join(["📊 GMD", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "�
                   "2⃣ <b>VĨ MÔ & NGÀNH (ngắn hạn Trung tính)</b>", "3⃣ <b>KỸ THUẬT (Giảm, dòng tiền Ra)</b>",
                   "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 47.12 | Mốc kỹ thuật: 46.41", "━━━━"])
 rg2 = bot.rut_gon(txt2, 50)
-check("rút gọn sâu: giữ Vì sao và ⏸, bỏ mục 2 trước mục 3, không cắt giữa câu, không gạch thừa",
-      "⏸" in rg2 and "Vì sao" in rg2 and "…" not in rg2 and "2⃣" not in rg2 and not rg2.endswith("━━━━")
-      and len(rg2.split()) <= 50, rg2)
-rg3 = bot.rut_gon(txt2, 60)
-check("rút gọn vừa: còn chỗ thì giữ tiêu đề mục KỸ THUẬT cùng ⏸", "3⃣" in rg3 and "⏸" in rg3 and len(rg3.split()) <= 60, rg3)
+# Anh 11/12: mục 2 (vĩ mô) phải còn trong mọi trường hợp -> rút gọn sâu không bỏ tiêu đề mục 2 nữa
+check("rút gọn sâu: giữ Vì sao và tiêu đề mục 2, không gạch thừa, trong giới hạn",
+      "Vì sao" in rg2 and "2⃣" in rg2 and not rg2.endswith("━━━━") and len(rg2.split()) <= 50, rg2)
+rg3 = bot.rut_gon(txt2, 70)
+check("rút gọn vừa: còn chỗ thì giữ mục 2, tiêu đề mục KỸ THUẬT cùng ⏸ đủ câu",
+      "2⃣" in rg3 and "3⃣" in rg3 and "46.41" in rg3 and "…" not in rg3 and len(rg3.split()) <= 70, rg3)
 
 # 09/12 (ảnh ORS): rút gọn bỏ gạch dài nhất nhưng giữ ít nhất một gạch nội dung mỗi mục
 txt4 = "\n".join(["📊 ORS", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "• <b>Vì sao:</b> " + "a " * 20,
@@ -253,6 +256,7 @@ check("rút gọn: mục 2 vẫn còn gạch nội dung, bỏ gạch dài ở m�
       and "⏸" in rg4 and len(rg4.split()) <= 120, rg4)
 rg5 = bot.rut_gon(txt4, 75)
 check("rút gọn sâu hơn: mới bỏ cả gạch cuối của một mục, vẫn giữ ⏸ và trong giới hạn", "⏸" in rg5 and len(rg5.split()) <= 75, rg5)
+check("Anh 11/12: rút gọn sâu vẫn giữ gạch duy nhất của mục 2 (vĩ mô)", "Lãi suất liên ngân hàng" in rg5, rg5)
 
 # 09/12 (ảnh GMD): báo cáo đầy đủ không được nhắc tới ký hiệu của một dòng không có trong báo cáo
 import agents.rules as _R
@@ -276,5 +280,55 @@ for _du in (0, 125, 260):  # dòng cuối càng dài, phần CIO càng ít chỗ
     check(f"báo cáo (dòng cuối thêm {_du} từ): không nhắc 'dòng X' khi X không có, ≤ MAX_WORDS từ, 👤 nêu 46.41 dưới hỗ trợ 47.12",
           not (_nhac - _co) and len(_bc.split()) <= bot.MAX_WORDS and "46.41 (dưới hỗ trợ gần nhất 47.12)" in _bc, _bc)
 
+# Anh 11/12: bản dự phòng (CIO lỗi) vẫn có mục vĩ mô, kể cả khi agent Vĩ mô lỗi; CTCK hiện nợ vay/vốn chủ
+_fb = bot.fallback_report("HCM", {"diem_bctc": 5, "dinh_gia": "Hợp lý", "diem_tam": True, "no_vay_vcsh": 1.55},
+                          {"loi": "timeout"}, {}, None, "CIO timeout")
+check("dự phòng: agent Vĩ mô lỗi vẫn có dòng 🌏 Vĩ mô", "🌏 Vĩ mô: chưa đánh giá được" in _fb, _fb)
+check("dự phòng: công ty chứng khoán hiện nợ vay/vốn chủ kèm ngưỡng 1,5 N/A", "1,55 lần (ngưỡng 1,5 đang N/A)" in _fb, _fb)
+_fb2 = bot.fallback_report("FPT", {"diem_bctc": 7, "dinh_gia": "Hợp lý"}, {"tac_dong": "Thuận lợi", "do_tin_cay": "Cao"}, {}, None, "x")
+check("dự phòng: doanh nghiệp thường không có dòng nợ vay/vốn chủ, vĩ mô như cũ",
+      "Nợ vay/vốn chủ" not in _fb2 and "🌏 Vĩ mô: Thuận lợi" in _fb2, _fb2)
+# 11/12 (SHS): rút gọn sâu không bỏ dòng có cờ đỏ nặng thật, vẫn giữ gạch mục 2
+txt6 = "\n".join(["📊 SHS", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "• <b>Vì sao:</b> " + "a " * 20, "━━━━",
+                  "1⃣ <b>CƠ BẢN (4/10)</b>", "• <i>Cờ đỏ nặng:</i> LNST giảm trên 30% YoY 2 quý liền · <i>Điểm trừ chính:</i> x",
+                  "2⃣ <b>VĨ MÔ & NGÀNH</b>", "• Biến số ngành cần theo dõi " + "c " * 20,
+                  "3⃣ <b>KỸ THUẬT</b>", "• Mẫu VSA " + "d " * 15, "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 11.65 | Mốc kỹ thuật: 11.48"])
+rg6 = bot.rut_gon(txt6, 85)
+check("rút gọn sâu: giữ dòng cờ đỏ nặng thật và gạch mục 2, trong giới hạn",
+      "LNST giảm trên 30%" in rg6 and "Biến số ngành" in rg6 and len(rg6.split()) <= 85, rg6)
+
+# 11/12 (kiểm trường hợp xấu nhất): nhiều cờ đỏ cùng lúc, dòng cuối dài (⚙️ dữ liệu, 🔎, 🌐). Bản cũ cắt mất dòng cờ đỏ,
+# mục 2, mục 3. Nay phần cốt lõi giữ trước; dòng tham khảo ở cuối bỏ theo thứ tự 🔎, 🌐, 👤.
+import importlib.util as _iu, pathlib as _pl
+_xn = _pl.Path(__file__).with_name("tools") / "kiem_do_dai_xau_nhat.py"
+_spec = _iu.spec_from_file_location("kiem_do_dai_xau_nhat", _xn)
+_X = _iu.module_from_spec(_spec); _spec.loader.exec_module(_X)
+for _ten, _kw in (("3 cờ đỏ", dict(so_co=3)), ("8 cờ đỏ gồm 3 tin đã xác minh", dict(so_co=5, tin=True))):
+    _n, _c, _k = _X.chay(**_kw)
+    check(f"xấu nhất ({_ten}): ≤ {bot.MAX_WORDS} từ, đủ cờ đỏ, nợ vay/vốn chủ, gạch mục 2, mục 3, ⏸, dòng cuối bắt buộc",
+          _n <= bot.MAX_WORDS and all(v for a, v in _k.items() if "còn" not in a), (_n, _k))
+    _n2, _c2, _k2 = _X.chay(them_cuoi=30, **_kw)
+    check(f"xấu nhất ({_ten}) dòng cuối dài thêm 30 từ: vẫn đủ phần cốt lõi",
+          all(v for a, v in _k2.items() if "còn" not in a), _k2)
+import agents.rules as _R2
+_dcd = _R2.dong_co_do({"co_do": ["quý gần nhất lỗ", "a", "b", "vốn chủ sở hữu âm"]},
+                      {"vi_mo_kiem_tra": {"rui_ro_dn_nang": ["Vi phạm pháp lý"]}})
+check("dòng cờ đỏ in đủ mọi cờ (trước đây 2 cờ đầu) và tin đã xác minh",
+      "vốn chủ sở hữu âm" in _dcd and "tin Vi phạm pháp lý đã xác minh văn bản gốc" in _dcd, _dcd)
+# Anh 11/12: dòng ⚙️ agent lỗi và ⏱ thời gian tính trong giới hạn tổng, ưu tiên thấp nhất (không đẩy phần khác ra)
+_loi2 = [("Vĩ mô", "timeout"), ("Kỹ thuật", "timeout")]
+_t = bot.them_dong_phu("a " * 100, _loi2, "20.7s")
+check("còn chỗ: thêm ⚙️ đủ lý do và ⏱", "⚙️ Thiếu Vĩ mô: timeout; Kỹ thuật: timeout" in _t and "⏱ 20.7s" in _t, _t)
+_t = bot.them_dong_phu("a " * 353, _loi2, "20.7s")
+check("thiếu chỗ: ⚙️ rút còn tên agent, vẫn ≤ giới hạn",
+      "⚙️ Thiếu Vĩ mô, Kỹ thuật" in _t and len(_t.split()) <= bot.MAX_WORDS, (_t[-80:], len(_t.split())))
+_t = bot.them_dong_phu("a " * 360, _loi2, "20.7s")
+check("đã đủ giới hạn: không thêm ⚙️ hay ⏱, thân báo cáo giữ nguyên",
+      _t == "a " * 360, _t[-60:])
+for _ten, _kw in (("3 cờ đỏ", dict(so_co=3)), ("8 cờ đỏ gồm 3 tin đã xác minh", dict(so_co=5, tin=True))):
+    _n, _c, _k = _X.chay(**_kw)
+    check(f"xấu nhất ({_ten}) có ⚙️ agent lỗi và ⏱: CẢ TIN ≤ {bot.MAX_WORDS} từ, vẫn đủ cờ đỏ, vĩ mô, nợ vay/vốn chủ",
+          _n <= bot.MAX_WORDS and _k["cả tin ≤ giới hạn"] and _k["Cờ đỏ đủ mọi cờ"] and _k["mục 2 có gạch"]
+          and _k["nợ vay/vốn chủ"], (_n, _k))
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

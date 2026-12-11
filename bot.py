@@ -140,8 +140,9 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
             break
         lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
     # 09/12 (ảnh ORS): vẫn dài thì mới bỏ gạch cuối cùng của một mục (trước đây mục 2 bị bỏ sạch, chỉ còn tiêu đề)
+    # Anh 11/12: mục 2 (vĩ mô) phải còn trong mọi trường hợp: gạch cuối của mục 2 không bao giờ bị bỏ
     while n() > limit:
-        bo = [i for i, l in enumerate(lines) if not _giu(l)]
+        bo = [i for i, l in enumerate(lines) if not _giu(l) and not _gach_cuoi_muc_vi_mo(lines, i)]
         if not bo:
             break
         lines.pop(max(bo, key=lambda i: (len(lines[i].split()), i)))
@@ -149,10 +150,29 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
     # theo thứ tự dòng làm mất cả mục 1-3 lẫn dòng ⏸/Entry. Bỏ tiếp theo thứ tự ưu tiên thấp trước, luôn giữ
     # phần đầu (tiêu đề, kết luận, Vì sao) và dòng kế hoạch ⏸/🟢 Entry.
     while n() > limit:
-        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None]
+        # 11/12: tiêu đề mục 1 giữ khi ngay dưới là dòng cờ đỏ được giữ (cờ đỏ nặng thật hoặc nợ vay/vốn chủ)
+        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None and not _gach_cuoi_muc_vi_mo(lines, i)
+              and not ("1⃣" in l and i + 1 < len(lines) and "Cờ đỏ" in lines[i + 1] and _uu_tien(lines[i + 1]) is None)]
         if not bo:
             break
         lines.pop(min(bo, key=lambda i: (_uu_tien(lines[i]), -i)))
+    # Anh 11/12: vẫn quá dài thì rút ngắn gạch mục 2 (giữ tối thiểu 12 từ) thay vì để clip cắt mất mục 3 và dòng ⏸
+    if n() > limit:
+        j = next((i for i in range(len(lines)) if _gach_cuoi_muc_vi_mo(lines, i)), None)
+        if j is not None:
+            w = lines[j].split()
+            giu = max(12, len(w) - (n() - limit))
+            if giu < len(w):
+                lines[j] = " ".join(w[:giu]).rstrip(",;:") + "…"
+    # 11/12 (kiểm trường hợp xấu nhất): vẫn quá dài thì rút ngắn dòng Vì sao (giữ tối thiểu 20 từ) thay vì để clip
+    # cắt từ cuối làm mất dòng cờ đỏ, mục 2, mục 3
+    if n() > limit:
+        j = next((i for i, l in enumerate(lines) if "Vì sao" in l and l.lstrip().startswith("•")), None)
+        if j is not None:
+            w = lines[j].split()
+            giu = max(20, len(w) - (n() - limit))
+            if giu < len(w):
+                lines[j] = " ".join(w[:giu]).rstrip(",;:") + "…"
     # gạch ━ thừa (hai gạch liền nhau hoặc gạch cuối) sau khi bỏ dòng
     lines = [l for i, l in enumerate(lines)
              if not (l.startswith("━") and (i + 1 == len(lines) or lines[i + 1].startswith("━")))]
@@ -174,12 +194,28 @@ def _gach_cuoi_cua_muc(lines: list, i: int) -> bool:
     return a == b  # mục chỉ còn đúng gạch này (dòng Cờ đỏ, ⏸ cũng tính là nội dung của mục)
 
 
+def _gach_cuoi_muc_vi_mo(lines: list, i: int) -> bool:
+    """Gạch i là gạch duy nhất còn lại của mục 2⃣ (vĩ mô)."""
+    if not _gach_cuoi_cua_muc(lines, i):
+        return False
+    a = i
+    while lines[a - 1].lstrip().startswith("•"):
+        a -= 1
+    return "2⃣" in lines[a - 1]
+
+
 def _uu_tien(l: str) -> int | None:
     """Thứ tự bỏ khi phải rút gọn sâu (số nhỏ bỏ trước). None = không bỏ."""
     t = l.lstrip()
     if "⏸" in t or "🟢" in t or "Vì sao" in t or t.startswith("━"):
         return None
-    for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("2⃣", 2), ("Cờ đỏ", 3), ("1⃣", 4), ("3⃣", 5)):
+    if "Cờ đỏ nặng:" in t and ("Cờ đỏ nặng:</i> Không có" not in t or "Nợ vay/vốn chủ:" in t):
+        # Anh 11/12: đừng để điểm tổng che lấp rủi ro: dòng có cờ đỏ nặng thật, hoặc dòng mang nợ vay/vốn chủ
+        # của công ty chứng khoán (ngưỡng 1,5 đang N/A), không bị bỏ
+        return None
+    # Anh 11/12: tiêu đề mục 2 (vĩ mô) không bao giờ bị bỏ; tiêu đề mục 3 cũng giữ để dòng ⏸ không bị treo
+    # dưới mục 2. Vẫn quá dài thì clip cắt từ cuối.
+    for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("Cờ đỏ", 3), ("1⃣", 4)):
         if k in t:
             return v
     return None
@@ -421,8 +457,14 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
     if qd:
         lines += agents.rules.dong_ket_luan(qd)  # chỉ chứa chữ do code viết, không cần escape
     if fa.get("diem_bctc") is not None:
-        lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
-    if "loi" not in mac:
+        cd = agents.rules.cac_co_do_nang(fa, qd)  # 11/12: đủ mọi cờ đỏ nặng, kể cả tin đã xác minh
+        lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}."
+                     + (f" Cờ đỏ nặng: {e('; '.join(cd))}." if cd else "")
+                     + agents.rules.dong_no_ctck(fa))
+    if "loi" in mac:
+        # Anh 11/12: mục vĩ mô phải còn trong mọi trường hợp, kể cả bản dự phòng khi agent Vĩ mô lỗi
+        lines.append("🌏 Vĩ mô: chưa đánh giá được lần này do lỗi phân tích vĩ mô.")
+    else:
         tac = mac.get("tac_dong")
         if mac.get("do_tin_cay") == "Thấp" or tac not in ("Thuận lợi", "Trung tính", "Bất lợi"):
             tac = "Chưa đủ bằng chứng"
@@ -455,15 +497,64 @@ def bao_cao(sym: str, p: dict) -> str:
         cuoi.insert(max(len(cuoi) - 1, 0), vm)
     # Anh 09/12: Telegram ghi chữ đầy đủ kèm viết tắt ở lần đầu; dòng dài thêm thì phần CIO rút ngắn để giữ MAX_WORDS
     so_tu = lambda t: len(t.split())  # noqa: E731
+    # 11/12 (kiểm trường hợp xấu nhất): thứ tự ưu tiên khi không đủ chỗ. Phần cốt lõi (kết luận, cờ đỏ nặng kèm
+    # nợ vay/vốn chủ, mục 2 vĩ mô, mục 3 với dòng ⏸/Entry, dòng 🚪) giữ trước; dòng tham khảo ở cuối bỏ theo thứ tự
+    # 🔎 dấu hiệu BCTC thử nghiệm (đã có trên webapp), rồi 🌐 số vĩ mô chính thức (mục 2 vẫn còn), cuối cùng 👤 lời
+    # cho người đang nắm giữ (mốc kỹ thuật đã có ở dòng ⏸).
+    bo_duoc = [k for k in ("🔎", "🌐", "👤") if any(x.startswith(k) for x in cuoi)]
+    dau = None
+    for m in range(len(bo_duoc) + 1):
+        cu = [x for x in cuoi if not x.startswith(tuple(bo_duoc[:m]))] if m else cuoi
+        text = _vua_gioi_han(sym, p, cu)
+        if m == 0:
+            dau = text
+        if text is not None and _du_cot_loi(text, p):
+            return text
+    if dau is not None:
+        return dau  # bỏ dòng cuối cũng không cứu được phần cốt lõi: giữ nguyên như trước
+    return _bao_cao_tho(sym, p, cuoi, MAX_WORDS - sum(so_tu(x) for x in cuoi))  # giữ giới hạn từ là trên hết
+
+
+def _vua_gioi_han(sym: str, p: dict, cuoi: list) -> str | None:
+    """11/12 (SHS): giảm từng bước nhỏ, lấy bản đầu tiên vừa giới hạn (giữ được nhiều nội dung nhất)."""
+    so_tu = lambda t: len(t.split())  # noqa: E731
     con = MAX_WORDS - sum(so_tu(x) for x in cuoi)
     du = 0
-    for _ in range(6):
+    while du <= 150:
         text = viet_tat.mo_rong(_bao_cao_tho(sym, p, cuoi, con - du))
         thua = so_tu(text) - MAX_WORDS
         if thua <= 0:
             return text
-        du += thua
-    return _bao_cao_tho(sym, p, cuoi, con)  # không đủ chỗ ghi chữ đầy đủ: giữ giới hạn từ là trên hết
+        du += max(1, min(thua, 3))
+    return None
+
+
+def _du_cot_loi(text: str, p: dict) -> bool:
+    """Phần cốt lõi còn đủ, không bị cắt dở: dòng cờ đỏ (nếu báo cáo có), gạch mục 2, tiêu đề mục 3 và dòng ⏸/Entry."""
+    L = text.splitlines()
+    if not p["cio"]["ok"]:
+        return any(l.startswith("🌏") for l in L) and not any(l.startswith("🏢") and l.endswith("…") for l in L)
+    # chỉ đòi những phần bản gốc (trước khi rút gọn) có
+    G = agents.rules.sua_cio(p["cio"]["text"], p["qd"], p.get("fa"), p.get("ta"), p.get("chk"), p.get("macro")).splitlines()
+    co = lambda X, f: [l for l in X if f(l)]  # noqa: E731
+    la_cd = lambda l: "Cờ đỏ nặng:" in l  # noqa: E731
+    la_kh = lambda l: "⏸" in l or "🟢 Entry" in l  # noqa: E731
+    if co(G, la_cd) and (agents.rules.cac_co_do_nang(p.get("fa"), p.get("qd")) or agents.rules.dong_no_ctck(p.get("fa"))):
+        cd = co(L, la_cd)
+        if not cd or cd[0].endswith("…"):
+            return False
+    g2 = next((i for i, l in enumerate(G) if "2⃣" in l), None)
+    if g2 is not None and g2 + 1 < len(G) and G[g2 + 1].lstrip().startswith("•"):
+        i2 = next((i for i, l in enumerate(L) if "2⃣" in l), None)
+        if i2 is None or i2 + 1 >= len(L) or not L[i2 + 1].lstrip().startswith("•"):
+            return False
+    if co(G, lambda l: "3⃣" in l) and not co(L, lambda l: "3⃣" in l):
+        return False
+    if co(G, la_kh):
+        kh = co(L, la_kh)
+        if not kh or kh[0].endswith("…"):
+            return False
+    return True
 
 
 def _bao_cao_tho(sym: str, p: dict, cuoi: list, con: int) -> str:
@@ -602,11 +693,26 @@ def analyze_symbol(sym: str, data_fn) -> str:
     res, fa, mac, ta, chk, qd, cio = (p[k] for k in ("res", "fa", "macro", "ta", "chk", "qd", "cio"))
     text = bao_cao(sym, p)
     names = {"fa": "FA", "macro": "Vĩ mô", "ta": "Kỹ thuật"}
-    failed = [f"{names[k]}: {r['error']}" for k, r in res.items() if not r["ok"]]
-    if failed:  # để biết vì sao thiếu phần nào mà không cần đọc log Render
-        text += "\n⚙️ Thiếu " + html.escape("; ".join(failed), quote=False)[:200]
-    if SHOW_TIMING:
-        text += f"\n⏱ {time.time() - t0:.1f}s"
+    loi = [(names[k], r["error"]) for k, r in res.items() if not r["ok"]]
+    return them_dong_phu(text, loi, f"{time.time() - t0:.1f}s" if SHOW_TIMING else None)
+
+
+def them_dong_phu(text: str, loi: list, tg: str | None, limit: int = MAX_WORDS) -> str:
+    """Anh 11/12: dòng ⚙️ agent lỗi và dòng ⏱ thời gian cũng là nội dung người dùng nhận, nên nằm TRONG giới hạn
+    tổng. Hai dòng này ưu tiên thấp nhất: chỉ thêm khi còn chỗ, không bao giờ làm mất cờ đỏ, vĩ mô hay nợ vay/vốn
+    chủ. ⚙️ thử bản đủ lý do, rồi bản chỉ tên agent; ⏱ thêm sau cùng."""
+    con = limit - len(text.split())
+    if loi:  # để biết vì sao thiếu phần nào mà không cần đọc log Render
+        for d in ("⚙️ Thiếu " + html.escape("; ".join(f"{a}: {e}" for a, e in loi), quote=False)[:200],
+                  "⚙️ Thiếu " + ", ".join(a for a, _ in loi)):
+            if len(d.split()) <= con:
+                text += "\n" + d
+                con -= len(d.split())
+                break
+    if tg:
+        d = f"⏱ {tg}"
+        if len(d.split()) <= con:
+            text += "\n" + d
     return text
 
 

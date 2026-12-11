@@ -144,9 +144,16 @@ check("vĩ mô Bất lợi: dài hạn THEO DÕI", q["trung_dai_han"]["hanh_dong
 q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao",
             "tin_dn": [{"ngay": "2026-12-01", "loai": "Kiểm toán ngoại trừ", "tieu_de": "x",
                         "muc_do": "Nghiêm trọng", "co_so": "BCTC kiểm toán", "nguon_xac_nhan": "https://hsx.vn/x",
-                        "xac_minh": True}]})
-check("tin kiểm toán ngoại trừ đã xác nhận: ngắn hạn tối đa QUAN SÁT, dài hạn THEO DÕI",
-      q["ngan_han"]["hanh_dong"] == "QUAN SÁT" and q["trung_dai_han"]["hanh_dong"] == "THEO DÕI", q)
+                        "xac_minh": True, "cap": "nặng"}]})
+check("tin kiểm toán cấp nặng đã xác nhận (Anh 11/12, phương án a): ngắn hạn tối đa QUAN SÁT, dài hạn CHƯA PHÙ HỢP dù FA 8",
+      q["ngan_han"]["hanh_dong"] == "QUAN SÁT" and q["trung_dai_han"]["hanh_dong"] == "CHƯA PHÙ HỢP", q)
+for _cap, _mo in ((None, "AI ghi Nghiêm trọng nhưng Python chưa xếp cấp"), ("cảnh báo", "Python xếp cấp cảnh báo")):
+    _x = {"ngay": "2026-12-01", "loai": "Kiểm toán ngoại trừ", "tieu_de": "x", "muc_do": "Nghiêm trọng",
+          "nguon_xac_nhan": "https://hsx.vn/x", "xac_minh": True, **({"cap": _cap} if _cap else {})}
+    q = qd(mac={"tac_dong": "Trung tính", "tin_chinh": TIN, "do_tin_cay": "Cao", "tin_dn": [_x]})
+    check(f"tin {_mo} -> chỉ là tín hiệu cần kiểm tra, không ép nhãn (dài hạn vẫn TÍCH LŨY)",
+          q["trung_dai_han"]["hanh_dong"] == "TÍCH LŨY" and not q["vi_mo_kiem_tra"]["rui_ro_dn_nang"]
+          and q["vi_mo_kiem_tra"]["rui_ro_dn_chua_xac_nhan"][0].startswith("Tín hiệu cần kiểm tra"), q)
 q = qd(mac={"tac_dong": "Thuận lợi", "tin_chinh": []})
 check("thiếu tin: độ tin cậy Thấp", q["vi_mo_kiem_tra"]["do_tin_cay"] == "Thấp", q["vi_mo_kiem_tra"])
 Hdown = hist(g=0.95)  # LNST giảm đều
@@ -407,9 +414,24 @@ check("vòng 2: URL đúng tên miền nhưng nội dung không khớp -> không
       not qx["vi_mo_kiem_tra"]["rui_ro_dn_nang"] and qx["vi_mo_kiem_tra"]["rui_ro_dn_chua_xac_nhan"], qx["vi_mo_kiem_tra"])
 _agv2.FETCH = fake(OKTXT)
 _, _, qx = _agv2.tong_hop(Dx, {}, MAC, TA_OK, kqx, fcx, "2026-12-08")
-check("vòng 2: văn bản gốc khớp -> phủ quyết: ngắn hạn tối đa QUAN SÁT, dài hạn THEO DÕI",
+check("11/12: văn bản gốc chỉ có xử phạt hành chính (cấp cảnh báo) -> không bật cờ, chỉ tín hiệu cần kiểm tra",
+      not qx["vi_mo_kiem_tra"]["rui_ro_dn_nang"] and qx["vi_mo_kiem_tra"]["rui_ro_dn_chua_xac_nhan"]
+      and qx["trung_dai_han"]["hanh_dong"] == "TÍCH LŨY", qx)
+NANGTXT = "Cơ quan cảnh sát điều tra ra quyết định khởi tố vụ án liên quan Công ty ABC (mã ABC)"
+_agv2.FETCH = fake(NANGTXT)
+_, _, qx = _agv2.tong_hop(Dx, {}, MAC, TA_OK, kqx, fcx, "2026-12-08")
+check("11/12: văn bản gốc có khởi tố (cấp nặng do Python xếp) -> cờ đỏ: ngắn hạn tối đa QUAN SÁT, dài hạn CHƯA PHÙ HỢP",
       qx["vi_mo_kiem_tra"]["rui_ro_dn_nang"] and qx["ngan_han"]["hanh_dong"] not in rules.MUA
-      and qx["trung_dai_han"]["hanh_dong"] == "THEO DÕI", qx)
+      and qx["trung_dai_han"]["hanh_dong"] == "CHƯA PHÙ HỢP", qx)
+_, _, qx = _agv2.tong_hop(Dx, {}, {**MAC, "tin_dn": [{**TIN_PL, "muc_do": "Thông tin thường"}]}, TA_OK, kqx, fcx, "2026-12-08")
+check("11/12: AI ghi nhẹ (Thông tin thường) nhưng văn bản gốc có khởi tố -> code vẫn bật cờ, CHƯA PHÙ HỢP",
+      qx["vi_mo_kiem_tra"]["rui_ro_dn_nang"] and qx["trung_dai_han"]["hanh_dong"] == "CHƯA PHÙ HỢP", qx)
+check("11/12: xếp cấp theo từ khóa: 'vi phạm' đứng riêng không còn là từ khóa sự kiện",
+      not xac_minh.kiem_tin(TIN_PL, "ABC", fetch=fake("ABC có vi phạm công bố thông tin"))[0]
+      and xac_minh.xep_cap({"loai": "Cảnh báo/kiểm soát"}, "ABC bị đưa vào diện kiểm soát") == "nặng"
+      and xac_minh.xep_cap({"loai": "Cảnh báo/kiểm soát"}, "ABC bị đưa vào diện cảnh báo") == "cảnh báo"
+      and xac_minh.xep_cap({"loai": "Kiểm toán ngoại trừ"}, "ý kiến kiểm toán ngoại trừ") == "cảnh báo"
+      and xac_minh.xep_cap({"loai": "Kiểm toán ngoại trừ"}, "kiểm toán viên từ chối đưa ra ý kiến") == "nặng")
 _agv2.FETCH = xac_minh.tai
 
 # Ngân hàng không dùng CFO; BĐS nhóm cốt lõi riêng
@@ -770,5 +792,150 @@ check("09/12 (VCB): '(NIM)' đứng sau phần diễn giải -> không lồng ng
       and "(ngân hàng) (NIM)" not in _v2, _v2)
 _v3 = _vt.mo_rong("NIM 3,1%")
 check("09/12: NIM đứng một mình vẫn được ghi chữ đầy đủ", "(NIM)" in _v3, _v3)
+# ================================================================ bản vá chuyển tiếp công ty chứng khoán (09/12)
+print("--- test bản vá chuyển tiếp CTCK")
+Dck = contract(H); Dck["symbol"] = "CKX"; Dck["icb"] = {"level1": "Tài chính", "level2": "Dịch vụ tài chính"}
+kqck = kiem_soat.kiem_tra(Dck, "2026-12-08")
+os.environ["FA_CTCK_CHUYEN_TIEP"] = "0"
+fck_cu = cham_fa.cham(Dck, kqck)
+os.environ.pop("FA_CTCK_CHUYEN_TIEP")
+fck = cham_fa.cham(Dck, kqck)
+check("CTCK: tắt bản vá -> chấm như cũ (đường cũ giữ nguyên để đối chiếu)",
+      "phien_ban_fa" not in fck_cu and any(t["nhom"] in ("bien_gop", "dong_tien") for t in fck_cu["tieu_chi"])
+      or ("bien_gop" in fck_cu["diem_nhom"] or "dong_tien" in fck_cu["diem_nhom"]), fck_cu)
+check("CTCK: biên gộp và CFO không cộng trừ, không nằm trong điểm",
+      not any(t["nhom"] in ("bien_gop", "dong_tien") for t in fck["tieu_chi"])
+      and "bien_gop" not in fck["diem_nhom"] and "dong_tien" not in fck["diem_nhom"], fck)
+check("CTCK: điểm = 5 + các nhóm còn lại, không phân bổ lại trọng số",
+      fck["diem_bctc"] == max(1, 5 + sum(fck["diem_nhom"].values())) or fck["co_do_nang"], fck)
+check("CTCK: điểm cũ lưu lại để đối chiếu và bằng điểm khi tắt bản vá",
+      fck["diem_bctc_cu"] == fck_cu["diem_bctc"], (fck["diem_bctc_cu"], fck_cu["diem_bctc"]))
+check("CTCK: N/A theo ngành không bị coi là thiếu dữ liệu",
+      fck["du_du_lieu"] and not ({"bien_gop", "dong_tien"} & set(fck["nhom_thieu"])), fck)
+check("CTCK: ghi N/A rõ lý do và phiên bản",
+      fck["phien_ban_fa"].startswith("ctck-chuyen-tiep") and fck["diem_tam"]
+      and all(v["trang_thai"].startswith("N/A") for v in fck["na_nganh"].values())
+      and any("không phù hợp đặc thù ngành" in k for k in fck["khong_cham"]), fck)
+check("CTCK: CFO vẫn hiển thị để phân tích, không chấm",
+      any(x.startswith("CFO 4 quý") and "không chấm" in x for x in fck["tham_khao"]),
+      fck["tham_khao"])
+check("CTCK: ghi chú bộ chấm riêng đang kiểm định, báo cáo có dòng 🏗",
+      "đang kiểm định" in fck["pham_vi_chua_gom"]
+      and any(x.startswith("🏗") and "chứng khoán" in x for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}})))
+_dck = rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}},
+                       {"data_quality": "Cảnh báo", "canh_bao": ["bctc.cfo: thiếu dòng tiền kinh doanh 4 quý, không chấm dòng tiền"]})
+check("Anh 11/12: dòng 🏗 đúng câu đã duyệt, bỏ dòng ⚙️ thiếu dòng tiền cho công ty chứng khoán",
+      "🏗 <i>Công ty chứng khoán: điểm FA tạm (2/5 nhóm); bộ chấm riêng đang kiểm định, chưa phát tín hiệu TÍCH LŨY.</i>" in _dck
+      and not any(x.startswith("⚙️") for x in _dck), _dck)
+_dck2 = rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}},
+                        {"data_quality": "Cảnh báo", "canh_bao": ["bctc.cfo: thiếu dòng tiền kinh doanh 4 quý",
+                                                                  "gia: giá cũ 3 phiên"]})
+check("CTCK: cảnh báo dữ liệu khác vẫn hiện", any(x.startswith("⚙️") and "giá cũ" in x for x in _dck2), _dck2)
+check("Doanh nghiệp thường: vẫn hiện ⚙️ thiếu dòng tiền",
+      any(x.startswith("⚙️") and "dòng tiền" in x for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": []}},
+          {"data_quality": "Cảnh báo", "canh_bao": ["bctc.cfo: thiếu dòng tiền kinh doanh 4 quý, không chấm dòng tiền"]})))
+check("CTCK: ngưỡng nợ vay/vốn chủ 1,5 thành N/A, không trừ, vẫn hiện tỷ lệ",
+      "don_bay" not in fck["diem_nhom"] and "don_bay" in fck["na_nganh"]
+      and "chưa được chuẩn hóa" in fck["na_nganh"]["don_bay"]["trang_thai"]
+      and any(x.startswith("Nợ vay/vốn chủ") and "không chấm" in x for x in fck["tham_khao"]), fck)
+check("CTCK: nhóm cốt lõi còn tăng trưởng và hiệu quả", cham_fa.NHOM_COT_LOI["ctck"] == ("tang_truong", "hieu_qua"))
+_tl = rules.trung_dai_han({**_fc(7), "diem_tam": True}, "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK: FA 7 nhưng bộ chấm đang kiểm định -> THEO DÕI, ghi rõ là chính sách tạm",
+      _tl["hanh_dong"] == "THEO DÕI" and any("chưa dùng để phát tín hiệu TÍCH LŨY" in x for x in _tl["ly_do"]), _tl)
+check("Không phải CTCK: FA 7 vẫn TÍCH LŨY như cũ",
+      rules.trung_dai_han(_fc(7), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "TÍCH LŨY")
+check("Doanh nghiệp thường không bị ảnh hưởng", "phien_ban_fa" not in fcx and "bien_gop" in cham_fa.NHOM_COT_LOI["khac"], fcx)
+# ================================================================ luật nhãn điểm 5 CTCK (Anh chốt 11/12)
+print("--- test điểm 5 do bù trừ (công ty chứng khoán)")
+def _fck5(nhom, nang=False, tam=True, diem=5):
+    return {**_fc(diem, nang=nang), **({"diem_tam": True} if tam else {}), "diem_nhom": nhom}
+_b1 = rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}), "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK điểm 5 do bù trừ +1/−1 -> THEO DÕI, lý do ghi điểm từng nhóm",
+      _b1["hanh_dong"] == "THEO DÕI" and "bù trừ" in _b1["ly_do"][0]
+      and "tăng trưởng +1" in _b1["ly_do"][0] and "hiệu quả −1" in _b1["ly_do"][0]
+      and _b1["bu_tru"]["diem_nhom"] == {"tang_truong": 1, "hieu_qua": -1}, _b1)
+_dc = rules.dong_cuoi({"trung_dai_han": _b1})
+check("CTCK điểm 5 do bù trừ: Telegram có dòng ⚖️ cảnh báo kèm điểm thành phần",
+      any(x.startswith("⚖️") and "tăng trưởng +1, hiệu quả −1" in x for x in _dc), _dc)
+check("CTCK điểm 5 do bù trừ: rà soát vẫn ghi điểm dưới 6 là đang có (không giấu)",
+      _b1["dieu_kien_ra_soat"][0]["da_xay_ra"], _b1["dieu_kien_ra_soat"])
+# Anh chốt 11/12: điểm 5 trung tính (HCM: N/A đã loại, tăng trưởng 0, hiệu quả 0) -> THEO DÕI
+_b0 = rules.trung_dai_han(_fck5({"tang_truong": 0, "hieu_qua": 0}), "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK điểm 5 trung tính (các nhóm đang chấm đều 0) -> THEO DÕI, lý do ghi điểm từng nhóm và không xác nhận nợ an toàn",
+      _b0["hanh_dong"] == "THEO DÕI" and "trung tính" in _b0["ly_do"][0] and "tăng trưởng 0, hiệu quả 0" in _b0["ly_do"][0]
+      and "không có nghĩa nợ vay đã được xác nhận an toàn" in _b0["ly_do"][0] and _b0["bu_tru"]["loai"] == "trung_tinh", _b0)
+_b0e = rules.trung_dai_han(_fck5({}), "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK điểm 5, diem_nhom rỗng sau khi loại N/A (như HCM, VND) -> THEO DÕI",
+      _b0e["hanh_dong"] == "THEO DÕI" and "trung tính" in _b0e["ly_do"][0], _b0e)
+check("CTCK điểm 5 trung tính: không in dòng ⚖️ bù trừ, rà soát vẫn ghi điểm dưới 6",
+      not any(x.startswith("⚖️") for x in rules.dong_cuoi({"trung_dai_han": _b0})) and _b0["dieu_kien_ra_soat"][0]["da_xay_ra"])
+check("CTCK điểm 5 trung tính nhưng có cờ đỏ nặng -> CHƯA PHÙ HỢP (cờ đỏ xét trước)",
+      rules.trung_dai_han(_fck5({}, nang=True), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 5 trung tính nhưng có tin rủi ro nặng đã xác minh -> CHƯA PHÙ HỢP",
+      rules.trung_dai_han(_fck5({}), "Trung tính", "Cao", KTd, {}, {}, ["Vi phạm pháp lý"])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("Doanh nghiệp thường điểm 5 trung tính -> vẫn CHƯA PHÙ HỢP (luật chỉ cho công ty chứng khoán)",
+      rules.trung_dai_han(_fck5({}, tam=False), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+_hcm = {"diem_tam": True, "na_nganh": {"don_bay": {"so_lieu": ["nợ vay/VCSH 1.55"]}}, "co_do": [], "tieu_chi_bi_tru": []}
+_shcm = rules.sua_cio("📊 HCM\n1⃣ <b>CƠ BẢN</b>\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, _hcm)
+check("CTCK: Telegram vẫn hiện nợ vay/vốn chủ 1,55 lần kèm ngưỡng 1,5 đang N/A",
+      "Nợ vay/vốn chủ:</i> 1,55 lần (ngưỡng 1,5 đang N/A)" in _shcm, _shcm)
+_s_nocd = rules.sua_cio("📊 FTS\n1⃣ <b>CƠ BẢN (4/10)</b>\n2⃣ <b>VĨ MÔ</b>\n• y", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"},
+                        {"diem_tam": True, "no_vay_vcsh": 2.01, "co_do": [], "tieu_chi_bi_tru": []})
+check("CTCK: AI không viết dòng Cờ đỏ -> Python chèn dưới mục 1 kèm nợ vay/vốn chủ",
+      "1⃣ <b>CƠ BẢN (4/10)</b>\n• <i>Cờ đỏ nặng:</i> Không có · <i>Điểm trừ chính:</i> Không có · <i>Nợ vay/vốn chủ:</i> 2,01 lần" in _s_nocd, _s_nocd)
+check("Doanh nghiệp thường: không chèn dòng Cờ đỏ khi AI không viết",
+      "Cờ đỏ" not in rules.sua_cio("📊 FPT\n1⃣ <b>CƠ BẢN</b>\n• x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, {"co_do": []}))
+check("CTCK: nợ vay/vốn chủ lấy từ số bộ chấm, cả khi dưới ngưỡng (không có tiêu chí nhóm đòn bẩy)",
+      rules.dong_no_ctck({"diem_tam": True, "no_vay_vcsh": 0.82, "na_nganh": {"don_bay": {"so_lieu": []}}})
+      == " · <i>Nợ vay/vốn chủ:</i> 0,82 lần (ngưỡng 1,5 đang N/A)")
+check("CTCK: bộ chấm trả no_vay_vcsh", "no_vay_vcsh" in fck, fck)
+check("Doanh nghiệp thường: dòng Cờ đỏ không thêm nợ vay/vốn chủ",
+      "Nợ vay/vốn chủ" not in rules.sua_cio("📊 FPT\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, {"co_do": []}))
+check("CTCK điểm 5 do bù trừ nhưng có cờ đỏ nặng -> CHƯA PHÙ HỢP (không nới)",
+      rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}, nang=True), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 5 do bù trừ nhưng có rủi ro doanh nghiệp nặng (tin) -> CHƯA PHÙ HỢP",
+      rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}), "Trung tính", "Cao", KTd, {}, {}, ["Kiểm toán ngoại trừ"])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("Doanh nghiệp thường điểm 5 do bù trừ -> vẫn CHƯA PHÙ HỢP (luật chỉ cho công ty chứng khoán)",
+      rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}, tam=False), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 4 (một nhóm −1) -> CHƯA PHÙ HỢP như cũ",
+      rules.trung_dai_han(_fck5({"tang_truong": 0, "hieu_qua": -1}, diem=4), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+os.environ["FA_CTCK_CHUYEN_TIEP"] = "0"
+_fcu = cham_fa.cham(Dck, kqck)
+os.environ.pop("FA_CTCK_CHUYEN_TIEP")
+check("Tắt bản vá: không có diem_tam nên luật bù trừ không áp", rules.bu_tru_ctck({**_fcu, "diem_bctc": 5}) is None, _fcu)
+# ---- Anh 11/12, phương án (a): cờ đỏ nặng đã xác nhận ưu tiên toàn hệ thống, bất kể điểm, mọi ngành
+for _d in (4, 5, 6, 7, 8, 9):
+    for _tam in (False, True):
+        _fx = {**_fc(_d, nang=True), **({"diem_tam": True, "diem_nhom": {}} if _tam else {})}
+        _fx["co_do_nang_ly_do"] = ["Quý gần nhất lỗ"]
+        _t = rules.trung_dai_han(_fx, "Thuận lợi", "Cao", KTd, {}, {}, [])
+        check(f"(a) {'CTCK' if _tam else 'DN thường'} điểm {_d} có cờ đỏ BCTC -> CHƯA PHÙ HỢP, lý do nêu cờ",
+              _t["hanh_dong"] == "CHƯA PHÙ HỢP" and "Quý gần nhất lỗ" in _t["ly_do"][0], _t)
+        _t = rules.trung_dai_han({**_fx, "co_do_nang": False, "co_do_nang_ly_do": []}, "Thuận lợi", "Cao", KTd, {}, {},
+                                 ["Vi phạm pháp lý"])
+        check(f"(a) {'CTCK' if _tam else 'DN thường'} điểm {_d} có tin cấp nặng đã xác minh -> CHƯA PHÙ HỢP",
+              _t["hanh_dong"] == "CHƯA PHÙ HỢP" and "Vi phạm pháp lý" in _t["ly_do"][0], _t)
+for _d, _k in ((4, "CHƯA PHÙ HỢP"), (5, "CHƯA PHÙ HỢP"), (6, "THEO DÕI"), (7, "TÍCH LŨY")):
+    _t = rules.trung_dai_han(_fc(_d), "Trung tính", "Cao", KTd, {}, {}, [])
+    check(f"(a) DN thường điểm {_d} không cờ -> {_k} như cũ", _t["hanh_dong"] == _k, _t)
+_t = rules.trung_dai_han({**_fc(5, nang=True), "co_do_nang_ly_do": ["Vốn chủ âm"], "du_du_lieu": False,
+                          "nhom_thieu": ["dòng tiền"]}, "Trung tính", "Cao", KTd, {}, {}, [])
+check("(a) thiếu nhóm cốt lõi nhưng có cờ đỏ nặng đã xác nhận -> CHƯA PHÙ HỢP (không phải CHƯA ĐỦ DỮ LIỆU)",
+      _t["hanh_dong"] == "CHƯA PHÙ HỢP", _t)
+_t = rules.trung_dai_han({**_fc(6, nang=True), "co_do_nang_ly_do": ["Vốn chủ âm"]}, "Trung tính", "Cao", KTd, {},
+                         {"bctc_valid": False}, [])
+check("(a) BCTC không hợp lệ -> CHƯA ĐỦ DỮ LIỆU (cờ tính từ BCTC lỗi chưa được coi là đã xác nhận)",
+      _t["hanh_dong"] == "CHƯA ĐỦ DỮ LIỆU", _t)
+# AI bỏ sót cờ nhưng code xác định có cờ: Python chèn dòng cờ đỏ, mọi ngành
+_fa_cd = {"co_do": ["Quý gần nhất lỗ"], "tieu_chi_bi_tru": []}
+for _txt, _mo in (("📊 FPT\n1⃣ <b>CƠ BẢN (6/10)</b>\n• x\n2⃣ <b>VĨ MÔ</b>\n• y", "có mục 1"),
+                  ("📊 FPT\n🏛 <b>TRUNG-DÀI HẠN</b>\n━━━\n2⃣ <b>VĨ MÔ</b>\n• y", "AI bỏ cả mục 1")):
+    _s = rules.sua_cio(_txt, {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, _fa_cd)
+    check(f"AI không viết cờ đỏ ({_mo}), code có cờ -> Python chèn dòng cờ đỏ trước mục 2",
+          "Cờ đỏ nặng:</i> Quý gần nhất lỗ" in _s and _s.index("Cờ đỏ nặng") < _s.index("2⃣"), _s)
+_s = rules.sua_cio("📊 FPT\n1⃣ <b>CƠ BẢN</b>\n• x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%",
+                   "vi_mo_kiem_tra": {"rui_ro_dn_nang": ["Vi phạm pháp lý"]}}, {"co_do": []})
+check("AI không viết cờ đỏ, tin cấp nặng đã xác minh -> Python chèn dòng cờ đỏ có tin",
+      "tin Vi phạm pháp lý đã xác minh văn bản gốc" in _s, _s)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

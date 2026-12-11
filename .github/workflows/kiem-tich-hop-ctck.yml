@@ -1,0 +1,30 @@
+name: Kiểm tích hợp PR 32 (công ty chứng khoán)
+# Chỉ để kiểm PR 32 trước khi gộp: dữ liệu VCI thật, pipeline thật, xuất văn bản Telegram + JSON webapp.
+# Không gửi Telegram (không truyền TELEGRAM_BOT_TOKEN), không triển khai Render.
+on:
+  push:
+    branches: [claude/kiem-tich-hop-pr32]
+  workflow_dispatch:
+jobs:
+  kiem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Test đơn vị
+        run: python test_v41.py | tail -3
+      - name: 10 mã, pipeline thật
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CACHE_OFF: "1"
+        run: python tools/kiem_tich_hop_ctck.py SSI VND HCM VCI MBS SHS VIX FTS BSI ORS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kiem-tich-hop-ctck
+          path: out_ctck/

@@ -857,6 +857,12 @@ _hcm = {"diem_tam": True, "na_nganh": {"don_bay": {"so_lieu": ["nợ vay/VCSH 1.
 _shcm = rules.sua_cio("📊 HCM\n1⃣ <b>CƠ BẢN</b>\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, _hcm)
 check("CTCK: Telegram vẫn hiện nợ vay/vốn chủ 1,55 lần kèm ngưỡng 1,5 đang N/A",
       "Nợ vay/vốn chủ:</i> 1,55 lần (ngưỡng 1,5 đang N/A)" in _shcm, _shcm)
+_s_nocd = rules.sua_cio("📊 FTS\n1⃣ <b>CƠ BẢN (4/10)</b>\n2⃣ <b>VĨ MÔ</b>\n• y", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"},
+                        {"diem_tam": True, "no_vay_vcsh": 2.01, "co_do": [], "tieu_chi_bi_tru": []})
+check("CTCK: AI không viết dòng Cờ đỏ -> Python chèn dưới mục 1 kèm nợ vay/vốn chủ",
+      "1⃣ <b>CƠ BẢN (4/10)</b>\n• <i>Cờ đỏ nặng:</i> Không có · <i>Điểm trừ chính:</i> Không có · <i>Nợ vay/vốn chủ:</i> 2,01 lần" in _s_nocd, _s_nocd)
+check("Doanh nghiệp thường: không chèn dòng Cờ đỏ khi AI không viết",
+      "Cờ đỏ" not in rules.sua_cio("📊 FPT\n1⃣ <b>CƠ BẢN</b>\n• x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, {"co_do": []}))
 check("CTCK: nợ vay/vốn chủ lấy từ số bộ chấm, cả khi dưới ngưỡng (không có tiêu chí nhóm đòn bẩy)",
       rules.dong_no_ctck({"diem_tam": True, "no_vay_vcsh": 0.82, "na_nganh": {"don_bay": {"so_lieu": []}}})
       == " · <i>Nợ vay/vốn chủ:</i> 0,82 lần (ngưỡng 1,5 đang N/A)")

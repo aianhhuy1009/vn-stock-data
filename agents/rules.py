@@ -298,6 +298,15 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
             kh = _dong_ke_hoach(ta, chk, mua)
             if kh:
                 lines[i] = kh
+    # Anh 11/12: công ty chứng khoán phải hiện nợ vay/vốn chủ kèm ngưỡng 1,5 N/A; AI không viết dòng Cờ đỏ (ví dụ agent
+    # FA lỗi) thì Python chèn dòng đó ngay dưới tiêu đề mục 1
+    if fa is not None and dong_no_ctck(fa) and not any("Cờ đỏ" in l for l in lines):
+        h1 = next((i for i, l in enumerate(lines) if "1⃣" in l and not l.lstrip().startswith("•")), None)
+        if h1 is not None:
+            cd = [e(x) for x in (fa.get("co_do") or [])][:2]
+            tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
+            lines.insert(h1 + 1, "• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
+                         + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có") + dong_no_ctck(fa))
     # VSA (08/12, ảnh HAH): AI hay viết tắt "SOS gần...". Viết tên kèm nghĩa; Python in 1 dòng có phiên, giá.
     for i, l in enumerate(lines):
         if l.lstrip().startswith("•") and not l.lstrip().startswith("• <i>"):

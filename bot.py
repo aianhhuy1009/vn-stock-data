@@ -198,8 +198,10 @@ def _uu_tien(l: str) -> int | None:
     t = l.lstrip()
     if "⏸" in t or "🟢" in t or "Vì sao" in t or t.startswith("━"):
         return None
-    if "Cờ đỏ nặng:" in t and "Cờ đỏ nặng:</i> Không có" not in t:
-        return None  # Anh 11/12: đừng để điểm tổng che lấp rủi ro: dòng có cờ đỏ nặng thật không bị bỏ
+    if "Cờ đỏ nặng:" in t and ("Cờ đỏ nặng:</i> Không có" not in t or "Nợ vay/vốn chủ:" in t):
+        # Anh 11/12: đừng để điểm tổng che lấp rủi ro: dòng có cờ đỏ nặng thật, hoặc dòng mang nợ vay/vốn chủ
+        # của công ty chứng khoán (ngưỡng 1,5 đang N/A), không bị bỏ
+        return None
     # Anh 11/12: tiêu đề mục 2 (vĩ mô) không bao giờ bị bỏ; tiêu đề mục 3 cũng giữ để dòng ⏸ không bị treo
     # dưới mục 2. Vẫn quá dài thì clip cắt từ cuối.
     for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("Cờ đỏ", 3), ("1⃣", 4)):

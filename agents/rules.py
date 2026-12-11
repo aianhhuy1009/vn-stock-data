@@ -151,6 +151,9 @@ def dong_cuoi(qd: dict, kq: dict | None = None) -> list[str]:
     if any(g.startswith("Công ty chứng khoán") for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or [])):
         out.append("🏗 <i>Công ty chứng khoán: điểm FA tạm (chấm 2/5 nhóm, không chấm biên gộp, dòng tiền, nợ vay/vốn chủ "
                    "vì chưa hợp ngành); bộ chấm riêng đang kiểm định, chưa dùng để phát tín hiệu TÍCH LŨY</i>")
+    bt = [g for g in ((qd.get("trung_dai_han") or {}).get("ghi_chu") or []) if g.startswith(CANH_BAO_BU_TRU)]
+    if bt:
+        out.append("⚖️ <i>" + html.escape(bt[0], quote=False) + "</i>")
     moc = (kq or {}).get("moc_du_lieu") or {}
     if moc:
         phan = []
@@ -479,10 +482,32 @@ def ngan_han(diem, dinh_gia, vm, xh, dt, rsi, chk, kt, co_do_nang, ly_do) -> str
     return act
 
 
+TEN_NHOM_FA = {"tang_truong": "tăng trưởng", "hieu_qua": "hiệu quả", "bien_gop": "biên gộp", "dong_tien": "dòng tiền",
+               "don_bay": "đòn bẩy", "chat_luong_tai_san": "chất lượng tài sản"}
+CANH_BAO_BU_TRU = "Điểm 5 do bù trừ"
+
+
+def bu_tru_ctck(fa_c: dict) -> dict | None:
+    """Luật nhãn điểm 5 cho công ty chứng khoán (Anh duyệt 09/12, sửa trong PR 32): điểm 5 mà có nhóm +1 và nhóm −1
+    triệt tiêu nhau (tổng các nhóm = 0) thì không đọc là "dưới chuẩn". Chỉ áp khi bản vá chuyển tiếp đang bật
+    (diem_tam) và không có cờ đỏ nặng. Điểm 5 vì mọi nhóm đều 0 không phải bù trừ, giữ luật cũ.
+    Trả {"cong": [...], "tru": [...], "thanh_phan": "tăng trưởng +1, hiệu quả −1"} hoặc None."""
+    if not fa_c.get("diem_tam") or fa_c.get("diem_bctc") != 5 or fa_c.get("co_do_nang"):
+        return None
+    nh = {k: v for k, v in (fa_c.get("diem_nhom") or {}).items() if v}
+    cong, tru = [k for k, v in nh.items() if v > 0], [k for k, v in nh.items() if v < 0]
+    if not cong or not tru or sum(nh.values()) != 0:
+        return None
+    tp = ", ".join(f"{TEN_NHOM_FA.get(k, k)} {'+' if v > 0 else '−'}{abs(v):g}"
+                   for k, v in sorted(nh.items(), key=lambda kv: -kv[1]))
+    return {"cong": cong, "tru": tru, "diem_nhom": dict(fa_c.get("diem_nhom") or {}), "thanh_phan": tp}
+
+
 def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) -> dict:
     """Có đáng sở hữu 6-24 tháng không. Xếp nhãn theo MỘT thứ tự ưu tiên (đi từ trên xuống, gặp là dừng):
       1. Dữ liệu không đủ                                  -> CHƯA ĐỦ DỮ LIỆU
       2. FA dưới 6                                          -> CHƯA PHÙ HỢP
+         (trừ công ty chứng khoán điểm 5 do bù trừ +1/−1 giữa các nhóm, không cờ đỏ nặng -> THEO DÕI kèm cảnh báo)
       3. FA 6 đến dưới 7                                    -> THEO DÕI
       4. FA từ 7 nhưng: cờ đỏ nặng, lợi nhuận Yếu/chưa đủ, vĩ mô Bất lợi (có bằng chứng),
          hoặc luận điểm tăng trưởng bị phá vỡ (LNST quý giảm 2 quý liền) -> THEO DÕI
@@ -525,7 +550,14 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     # Thủng hỗ trợ là điều kiện rà soát: tự nó không đổi nhãn dài hạn.
     pha_vo = [x for x in thoat[2:3] if x["da_xay_ra"]]
 
-    if diem < 6:
+    bt = bu_tru_ctck(fa_c) if not rui_ro_dn_nang else None
+    if bt:
+        act = THEO_DOI
+        ly_do.append(f"FA 5 do bù trừ giữa các nhóm ({bt['thanh_phan']}): điểm tổng không phản ánh đúng; "
+                     "xếp THEO DÕI kèm cảnh báo thay vì CHƯA PHÙ HỢP, cần xem từng nhóm")
+        ghi_chu.append(f"{CANH_BAO_BU_TRU} giữa các nhóm: {bt['thanh_phan']}. Công ty chứng khoán xếp THEO DÕI kèm "
+                       "cảnh báo, không đọc điểm tổng là trung bình")
+    elif diem < 6:
         act = CHUA_PHU_HOP
         ly_do.append(f"FA {diem:g} dưới 6: doanh nghiệp chưa đạt chuẩn FA tối thiểu để nắm giữ dài")
     elif diem < 7:
@@ -568,6 +600,8 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     if tin_cay == "Thấp":
         ghi_chu.append("vĩ mô chưa đủ bằng chứng (không cộng, không trừ)")
     # dieu_kien_ra_soat: tên mới (anh duyệt vòng 3); dieu_kien_thoat giữ để tương thích code cũ
+    if bt:
+        base["bu_tru"] = bt
     return {**base, "hanh_dong": act, "ly_do": ly_do, "dieu_kien_thoat": thoat, "dieu_kien_ra_soat": thoat}
 
 

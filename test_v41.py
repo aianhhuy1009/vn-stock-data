@@ -811,5 +811,33 @@ check("CTCK: FA 7 nhưng bộ chấm đang kiểm định -> THEO DÕI, ghi rõ 
 check("Không phải CTCK: FA 7 vẫn TÍCH LŨY như cũ",
       rules.trung_dai_han(_fc(7), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "TÍCH LŨY")
 check("Doanh nghiệp thường không bị ảnh hưởng", "phien_ban_fa" not in fcx and "bien_gop" in cham_fa.NHOM_COT_LOI["khac"], fcx)
+# ================================================================ luật nhãn điểm 5 do bù trừ (CTCK, Anh duyệt 09/12)
+print("--- test điểm 5 do bù trừ (công ty chứng khoán)")
+def _fck5(nhom, nang=False, tam=True, diem=5):
+    return {**_fc(diem, nang=nang), **({"diem_tam": True} if tam else {}), "diem_nhom": nhom}
+_b1 = rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}), "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK điểm 5 do bù trừ +1/−1 -> THEO DÕI, lý do ghi điểm từng nhóm",
+      _b1["hanh_dong"] == "THEO DÕI" and "bù trừ" in _b1["ly_do"][0]
+      and "tăng trưởng +1" in _b1["ly_do"][0] and "hiệu quả −1" in _b1["ly_do"][0]
+      and _b1["bu_tru"]["diem_nhom"] == {"tang_truong": 1, "hieu_qua": -1}, _b1)
+_dc = rules.dong_cuoi({"trung_dai_han": _b1})
+check("CTCK điểm 5 do bù trừ: Telegram có dòng ⚖️ cảnh báo kèm điểm thành phần",
+      any(x.startswith("⚖️") and "tăng trưởng +1, hiệu quả −1" in x for x in _dc), _dc)
+check("CTCK điểm 5 do bù trừ: rà soát vẫn ghi điểm dưới 6 là đang có (không giấu)",
+      _b1["dieu_kien_ra_soat"][0]["da_xay_ra"], _b1["dieu_kien_ra_soat"])
+check("CTCK điểm 5 nhưng mọi nhóm 0 (không bù trừ) -> CHƯA PHÙ HỢP như cũ",
+      rules.trung_dai_han(_fck5({"tang_truong": 0, "hieu_qua": 0}), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 5 do bù trừ nhưng có cờ đỏ nặng -> CHƯA PHÙ HỢP (không nới)",
+      rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}, nang=True), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 5 do bù trừ nhưng có rủi ro doanh nghiệp nặng (tin) -> CHƯA PHÙ HỢP",
+      rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}), "Trung tính", "Cao", KTd, {}, {}, ["Kiểm toán ngoại trừ"])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("Doanh nghiệp thường điểm 5 do bù trừ -> vẫn CHƯA PHÙ HỢP (luật chỉ cho công ty chứng khoán)",
+      rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}, tam=False), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 4 (một nhóm −1) -> CHƯA PHÙ HỢP như cũ",
+      rules.trung_dai_han(_fck5({"tang_truong": 0, "hieu_qua": -1}, diem=4), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+os.environ["FA_CTCK_CHUYEN_TIEP"] = "0"
+_fcu = cham_fa.cham(Dck, kqck)
+os.environ.pop("FA_CTCK_CHUYEN_TIEP")
+check("Tắt bản vá: không có diem_tam nên luật bù trừ không áp", rules.bu_tru_ctck({**_fcu, "diem_bctc": 5}) is None, _fcu)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test v4.1")
 sys.exit(1 if fails else 0)

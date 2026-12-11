@@ -119,19 +119,34 @@ def _gop(bs, fields, cach, p):
     return vs
 
 
-def do_raw(bs, p: str, fields, cach) -> dict:
+# Trường không thể bằng 0 khi doanh nghiệp đang hoạt động: số 0 ở đây là lỗi nguồn (INVALID), không phải số thật.
+KHONG_THE_BANG_0 = {"car_thuyet_minh", "cho_vay_kh", "tien_gui_kh", "von_chu", "no_nhom_1_5", "thu_chi_lai"}
+CO_THE_BANG_0 = "ZERO"  # số 0 thật (không có trái phiếu, không có tồn kho...): là dữ liệu, không phải thiếu
+
+
+def _khong_no_vay(bs, p) -> bool:
+    """Bảng cân đối ghi vay ngắn hạn và dài hạn đều bằng 0: không có thuyết minh nợ vay là đúng, không phải thiếu."""
+    a, b = bs.get("bsa56", p), bs.get("bsa71", p)
+    return (a is not None or b is not None) and not (a or 0) and not (b or 0)
+
+
+def do_raw(bs, p: str, fields, cach, ten: str = "") -> dict:
     """Trạng thái kỳ p và số quý có số trong 8/20 quý gần nhất."""
     from dau_hieu.du_lieu import lui
     v = _gop(bs, fields, cach, p)
+    ly = None
     if v is None:
         tt = "MISSING"
+        if any(f in bs.NO_VAY_NOTE for f in fields) and _khong_no_vay(bs, p):
+            tt, ly = "ZERO", "bảng cân đối không có nợ vay"
     elif not any(x for x in v if x is not None):
-        tt = "ZERO"
+        tt = "INVALID" if ten in KHONG_THE_BANG_0 else "ZERO"
+        ly = "nguồn ghi 0 cho trường không thể bằng 0" if tt == "INVALID" else None
     else:
         tt = "VALID"
     co = [_gop(bs, fields, cach, lui(p, i)) is not None for i in range(QUY_5_NAM)]
     return {"trang_thai": tt, "ky": p, "co_8q": sum(co[:8]), "co_20q": sum(co), "nguon": "VCI financial-statement",
-            "truong": fields}
+            "truong": fields, **({"ly_do": ly} if ly else {})}
 
 
 def _tt(ok, missing_if_none=None, ly=None):
@@ -220,8 +235,8 @@ def danh_gia(d: dict, kq: dict, fa: dict | None, bs, today) -> dict:
     else:
         p = bs.ky_list[-1]
         for ten, fields, cach, bac, gc in RAW[nhom]:
-            x = do_raw(bs, p, fields, cach)
-            if x["trang_thai"] == "VALID" and stale_bctc:
+            x = do_raw(bs, p, fields, cach, ten)
+            if x["trang_thai"] in ("VALID", "ZERO") and stale_bctc:
                 x["trang_thai"] = "STALE"
             dat(ten, bac, x.pop("trang_thai"), ghi_chu=gc, **x)
 
@@ -233,14 +248,15 @@ def danh_gia(d: dict, kq: dict, fa: dict | None, bs, today) -> dict:
 def muc_tin_cay(T: dict, kq: dict) -> dict:
     """Mức ĐỀ XUẤT theo luật (chờ Anh duyệt):
     Không đủ: Agent 0 'Không đạt'.
-    Thấp: ít nhất 1 trường bậc A không VALID.
+    Thấp: ít nhất 1 trường bậc A thiếu (MISSING), sai (INVALID) hoặc cũ (STALE). Số 0 thật (ZERO) tính là có.
     Trung bình: đủ bậc A, thiếu ít nhất 1 trường bậc B.
     Cao: đủ cả A và B.
     Kèm tỷ lệ đầy đủ A, B (chỉ để báo cáo, KHÔNG dùng làm điểm)."""
     a = {k: v for k, v in T.items() if v["bac"] == "A"}
     b = {k: v for k, v in T.items() if v["bac"] == "B"}
-    thieu_a = sorted(k for k, v in a.items() if v["trang_thai"] != "VALID")
-    thieu_b = sorted(k for k, v in b.items() if v["trang_thai"] != "VALID")
+    co = ("VALID", CO_THE_BANG_0)  # số 0 thật là có dữ liệu (thiếu khác 0)
+    thieu_a = sorted(k for k, v in a.items() if v["trang_thai"] not in co)
+    thieu_b = sorted(k for k, v in b.items() if v["trang_thai"] not in co)
     if kq.get("data_quality") == "Không đạt":
         muc, ly = "Không đủ", ["Agent 0 Không đạt: " + "; ".join(kq.get("loi_du_lieu") or [])]
     elif thieu_a:
@@ -249,6 +265,6 @@ def muc_tin_cay(T: dict, kq: dict) -> dict:
         muc, ly = "Trung bình", ["thiếu trường bổ trợ: " + ", ".join(thieu_b)]
     else:
         muc, ly = "Cao", []
-    pct = lambda d_, t: round(100 * sum(v["trang_thai"] == "VALID" for v in d_.values()) / len(d_), 1) if d_ else None
+    pct = lambda d_, t: round(100 * sum(v["trang_thai"] in co for v in d_.values()) / len(d_), 1) if d_ else None
     return {"muc": muc, "ly_do": ly, "thieu_a": thieu_a, "thieu_b": thieu_b,
             "day_du_a_pct": pct(a, "A"), "day_du_b_pct": pct(b, "B")}

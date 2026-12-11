@@ -137,10 +137,22 @@ check("BĐS nhận theo ICB", tc.nhom_do(Dbds) == "bds")
 bsd = bo_so(lambda k: {"NOTE": {"noc65": 2, "noc19": 5, "noc24": 1, "noc66": 1, "noc67": 1, "noc96": 0},
                        "BALANCE_SHEET": {"bsa58": 2, "bsa170": 1, "bsa167": 1}, "CASH_FLOW": {"cfa18": 1}})
 dgd = tc.danh_gia(Dbds, kiem_soat.kiem_tra(Dbds, HOM_NAY), None, bsd, HOM_NAY)
-check("BĐS: trái phiếu bằng 0 -> ZERO (không phải VALID), các trường trọng yếu VALID",
+check("BĐS: trái phiếu bằng 0 -> ZERO (số thật, không hạ mức), các trường trọng yếu VALID",
       dgd["truong"]["trai_phieu"]["trang_thai"] == "ZERO"
       and all(dgd["truong"][k]["trang_thai"] == "VALID" for k in ("ton_kho_bds", "nguoi_mua_tra_truoc", "no_den_han")),
       dgd["truong"])
+
+check("BĐS: số 0 thật không hạ mức", dgd["muc"] == "Cao", dgd["ly_do"])
+bsb0 = bo_so(lambda k: {"NOTE": {"nob40": 1, "nob41": 1, "nob42": 1, "nob43": 1, "nob44": 1, "nob151": 0, "nob66": 3},
+                        "BALANCE_SHEET": {"bsb104": 10, "bsb113": 12}, "INCOME_STATEMENT": {"isb25": 2, "isb26": -1}})
+dgb0 = tc.danh_gia(Db, kiem_soat.kiem_tra(Db, HOM_NAY), None, bsb0, HOM_NAY)
+check("ngân hàng: CAR thuyết minh = 0 -> INVALID (không thể bằng 0)",
+      dgb0["truong"]["car_thuyet_minh"]["trang_thai"] == "INVALID", dgb0["truong"]["car_thuyet_minh"])
+bsk = bo_so(lambda k: {"BALANCE_SHEET": {"bsa16": 5, "bsa9": 3, "bsa56": 0, "bsa71": 0}, "CASH_FLOW": {"cfa18": 2},
+                       "NOTE": {}})
+dgk = tc.danh_gia(D, kq, None, bsk, HOM_NAY)
+check("không có nợ vay trên bảng cân đối -> thuyết minh nợ ZERO, không phải thiếu",
+      dgk["truong"]["thuyet_minh_no_vay"]["trang_thai"] == "ZERO" and dgk["muc"] == "Cao", dgk["truong"]["thuyet_minh_no_vay"])
 
 # ---- module không được nối vào bot, webapp, sổ khuyến nghị
 here = os.path.dirname(os.path.abspath(__file__))

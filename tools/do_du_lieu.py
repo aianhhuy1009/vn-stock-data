@@ -98,6 +98,8 @@ def do_mot_ma(sym: str, nhom_ky_vong: str, today: date) -> dict:
         "so_quy_hop_le": (d.get("fa") or {}).get("so_quy_hop_le"), "so_quy_nguon": (d.get("fa") or {}).get("so_quy_nguon"),
         "loai_so": (d.get("fa") or {}).get("loai_so"), "cong_bo": (d.get("fa") or {}).get("cong_bo"),
         "ngay_gia": (d.get("price") or {}).get("date"),
+        # nợ vay trên bảng cân đối số thô (bsa56 vay ngắn hạn, bsa71 vay dài hạn): đối chiếu khi no_vay_vcsh thiếu
+        "vay_tho": [bs.get(f, bs.ky_list[-1]) for f in ("bsa56", "bsa71")] if bs else None,
         "raw_ky_cuoi": bs.ky_list[-1] if bs else None, "raw_so_ky": len(bs.ky_list) if bs else 0,
         "raw_loai_so": bs.loai_so if bs else None, "loi_raw": loi_raw,
         # CIR có trong bảng chỉ số VCI (fetch_data) nhưng hợp đồng api.to_contract không đưa sang: đo riêng để chứng minh

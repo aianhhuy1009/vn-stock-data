@@ -88,6 +88,7 @@ for sym in MA:
         "co_dong_xay_dung": "🏗" in text and "Công ty chứng khoán" in text, "co_dong_bu_tru": "⚖️" in text,
         "so_tu": len(text.split()), "muc2": _muc2(text), "co_dong_cfo": any(l.startswith("⚙️") and "dòng tiền" in l for l in text.splitlines()),
         "hien_no_vay": "Nợ vay/vốn chủ:" in text and "ngưỡng 1,5 đang N/A" in text,
+        "co_dong_co_do": any("Cờ đỏ nặng:" in l for l in text.splitlines()) or "dự phòng" in text.splitlines()[0],
     })
     bang.append(dong)
     print(f"===== {sym} =====\n{text}\n", flush=True)
@@ -97,7 +98,8 @@ ok = [x for x in bang if x.get("so_tu")]
 if ok:
     dai = max(ok, key=lambda x: x["so_tu"])
     print(f"DAI_NHAT {dai['ma']} {dai['so_tu']} từ; mục 2: {dai['muc2']}", flush=True)
-    print("KIEM_MUC2 " + json.dumps({x["ma"]: [x["so_tu"], x["muc2"]] for x in ok}, ensure_ascii=False), flush=True)
+    print("KIEM_MUC2 " + json.dumps({x["ma"]: [x["so_tu"], x["muc2"], x["co_dong_co_do"], x["hien_no_vay"]] for x in ok},
+                                ensure_ascii=False), flush=True)
 json.dump(bang, open(f"{OUT}/bang_diem.json", "w"), ensure_ascii=False, indent=1, default=str)
 md = ["| Mã | BCTC | Điểm | Tắt bản vá | Nhóm còn chấm | N/A (điểm cũ) | Nhãn dài hạn | Chỉ code | Ngắn hạn | Bù trừ |",
       "|---|---|---|---|---|---|---|---|---|---|"]

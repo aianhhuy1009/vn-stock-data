@@ -35,6 +35,15 @@ bot.run_pipeline = _run_mot_lan
 bot.send = bot.tg = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("không gửi Telegram khi kiểm"))
 
 bang = []
+def _muc2(text: str) -> str:
+    """Mục 2 (vĩ mô) có tiêu đề và ít nhất một gạch nội dung không."""
+    ls = text.splitlines()
+    i = next((k for k, l in enumerate(ls) if "2⃣" in l), None)
+    if i is None:
+        return "mất tiêu đề"
+    return "có gạch" if i + 1 < len(ls) and ls[i + 1].lstrip().startswith("•") else "không có gạch"
+
+
 for sym in MA:
     code, d = api.analyze(sym)
     dong = {"ma": sym, "http": code}
@@ -77,11 +86,18 @@ for sym in MA:
         "agent_loi": {k: r.get("error") for k, r in (p.get("res") or {}).items() if not r.get("ok")},
         "pipeline_loi": p.get("loi"), "web_ok": rep.get("ok"), "usd": p.get("usd"),
         "co_dong_xay_dung": "🏗" in text and "Công ty chứng khoán" in text, "co_dong_bu_tru": "⚖️" in text,
+        "so_tu": len(text.split()), "muc2": _muc2(text), "co_dong_cfo": "⚙️" in text and "dòng tiền" in text,
+        "hien_no_vay": "Nợ vay/vốn chủ:" in text and "ngưỡng 1,5 đang N/A" in text,
     })
     bang.append(dong)
     print(f"===== {sym} =====\n{text}\n", flush=True)
     print("BANG " + json.dumps(dong, ensure_ascii=False, default=str), flush=True)
 
+ok = [x for x in bang if x.get("so_tu")]
+if ok:
+    dai = max(ok, key=lambda x: x["so_tu"])
+    print(f"DAI_NHAT {dai['ma']} {dai['so_tu']} từ; mục 2: {dai['muc2']}", flush=True)
+    print("KIEM_MUC2 " + json.dumps({x["ma"]: [x["so_tu"], x["muc2"]] for x in ok}, ensure_ascii=False), flush=True)
 json.dump(bang, open(f"{OUT}/bang_diem.json", "w"), ensure_ascii=False, indent=1, default=str)
 md = ["| Mã | BCTC | Điểm | Tắt bản vá | Nhóm còn chấm | N/A (điểm cũ) | Nhãn dài hạn | Chỉ code | Ngắn hạn | Bù trừ |",
       "|---|---|---|---|---|---|---|---|---|---|"]

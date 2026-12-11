@@ -288,5 +288,13 @@ check("dự phòng: công ty chứng khoán hiện nợ vay/vốn chủ kèm ng�
 _fb2 = bot.fallback_report("FPT", {"diem_bctc": 7, "dinh_gia": "Hợp lý"}, {"tac_dong": "Thuận lợi", "do_tin_cay": "Cao"}, {}, None, "x")
 check("dự phòng: doanh nghiệp thường không có dòng nợ vay/vốn chủ, vĩ mô như cũ",
       "Nợ vay/vốn chủ" not in _fb2 and "🌏 Vĩ mô: Thuận lợi" in _fb2, _fb2)
+# 11/12 (SHS): rút gọn sâu không bỏ dòng có cờ đỏ nặng thật, vẫn giữ gạch mục 2
+txt6 = "\n".join(["📊 SHS", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "• <b>Vì sao:</b> " + "a " * 20, "━━━━",
+                  "1⃣ <b>CƠ BẢN (4/10)</b>", "• <i>Cờ đỏ nặng:</i> LNST giảm trên 30% YoY 2 quý liền · <i>Điểm trừ chính:</i> x",
+                  "2⃣ <b>VĨ MÔ & NGÀNH</b>", "• Biến số ngành cần theo dõi " + "c " * 20,
+                  "3⃣ <b>KỸ THUẬT</b>", "• Mẫu VSA " + "d " * 15, "• ⏸ Chưa có điểm mua ngắn hạn. Vùng chờ: 11.65 | Mốc kỹ thuật: 11.48"])
+rg6 = bot.rut_gon(txt6, 85)
+check("rút gọn sâu: giữ dòng cờ đỏ nặng thật và gạch mục 2, trong giới hạn",
+      "LNST giảm trên 30%" in rg6 and "Biến số ngành" in rg6 and len(rg6.split()) <= 85, rg6)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

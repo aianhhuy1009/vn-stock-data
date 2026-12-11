@@ -40,7 +40,7 @@ def _muc2(text: str) -> str:
     ls = text.splitlines()
     i = next((k for k, l in enumerate(ls) if "2⃣" in l), None)
     if i is None:
-        return "mất tiêu đề"
+        return "dự phòng, có dòng 🌏" if any(l.startswith("🌏") for l in ls) else "mất mục vĩ mô"
     return "có gạch" if i + 1 < len(ls) and ls[i + 1].lstrip().startswith("•") else "không có gạch"
 
 
@@ -86,7 +86,7 @@ for sym in MA:
         "agent_loi": {k: r.get("error") for k, r in (p.get("res") or {}).items() if not r.get("ok")},
         "pipeline_loi": p.get("loi"), "web_ok": rep.get("ok"), "usd": p.get("usd"),
         "co_dong_xay_dung": "🏗" in text and "Công ty chứng khoán" in text, "co_dong_bu_tru": "⚖️" in text,
-        "so_tu": len(text.split()), "muc2": _muc2(text), "co_dong_cfo": "⚙️" in text and "dòng tiền" in text,
+        "so_tu": len(text.split()), "muc2": _muc2(text), "co_dong_cfo": any(l.startswith("⚙️") and "dòng tiền" in l for l in text.splitlines()),
         "hien_no_vay": "Nợ vay/vốn chủ:" in text and "ngưỡng 1,5 đang N/A" in text,
     })
     bang.append(dong)

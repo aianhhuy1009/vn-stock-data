@@ -150,7 +150,9 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
     # theo thứ tự dòng làm mất cả mục 1-3 lẫn dòng ⏸/Entry. Bỏ tiếp theo thứ tự ưu tiên thấp trước, luôn giữ
     # phần đầu (tiêu đề, kết luận, Vì sao) và dòng kế hoạch ⏸/🟢 Entry.
     while n() > limit:
-        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None and not _gach_cuoi_muc_vi_mo(lines, i)]
+        # 11/12: tiêu đề mục 1 giữ khi ngay dưới là dòng cờ đỏ được giữ (cờ đỏ nặng thật hoặc nợ vay/vốn chủ)
+        bo = [i for i, l in enumerate(lines) if _uu_tien(l) is not None and not _gach_cuoi_muc_vi_mo(lines, i)
+              and not ("1⃣" in l and i + 1 < len(lines) and "Cờ đỏ" in lines[i + 1] and _uu_tien(lines[i + 1]) is None)]
         if not bo:
             break
         lines.pop(min(bo, key=lambda i: (_uu_tien(lines[i]), -i)))
@@ -160,6 +162,15 @@ def rut_gon(text: str, limit: int = MAX_WORDS) -> str:
         if j is not None:
             w = lines[j].split()
             giu = max(12, len(w) - (n() - limit))
+            if giu < len(w):
+                lines[j] = " ".join(w[:giu]).rstrip(",;:") + "…"
+    # 11/12 (kiểm trường hợp xấu nhất): vẫn quá dài thì rút ngắn dòng Vì sao (giữ tối thiểu 20 từ) thay vì để clip
+    # cắt từ cuối làm mất dòng cờ đỏ, mục 2, mục 3
+    if n() > limit:
+        j = next((i for i, l in enumerate(lines) if "Vì sao" in l and l.lstrip().startswith("•")), None)
+        if j is not None:
+            w = lines[j].split()
+            giu = max(20, len(w) - (n() - limit))
             if giu < len(w):
                 lines[j] = " ".join(w[:giu]).rstrip(",;:") + "…"
     # gạch ━ thừa (hai gạch liền nhau hoặc gạch cuối) sau khi bỏ dòng
@@ -446,7 +457,9 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
     if qd:
         lines += agents.rules.dong_ket_luan(qd)  # chỉ chứa chữ do code viết, không cần escape
     if fa.get("diem_bctc") is not None:
-        lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}"
+        cd = agents.rules.cac_co_do_nang(fa, qd)  # 11/12: đủ mọi cờ đỏ nặng, kể cả tin đã xác minh
+        lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}."
+                     + (f" Cờ đỏ nặng: {e('; '.join(cd))}." if cd else "")
                      + agents.rules.dong_no_ctck(fa))
     if "loi" in mac:
         # Anh 11/12: mục vĩ mô phải còn trong mọi trường hợp, kể cả bản dự phòng khi agent Vĩ mô lỗi
@@ -484,9 +497,28 @@ def bao_cao(sym: str, p: dict) -> str:
         cuoi.insert(max(len(cuoi) - 1, 0), vm)
     # Anh 09/12: Telegram ghi chữ đầy đủ kèm viết tắt ở lần đầu; dòng dài thêm thì phần CIO rút ngắn để giữ MAX_WORDS
     so_tu = lambda t: len(t.split())  # noqa: E731
+    # 11/12 (kiểm trường hợp xấu nhất): thứ tự ưu tiên khi không đủ chỗ. Phần cốt lõi (kết luận, cờ đỏ nặng kèm
+    # nợ vay/vốn chủ, mục 2 vĩ mô, mục 3 với dòng ⏸/Entry, dòng 🚪) giữ trước; dòng tham khảo ở cuối bỏ theo thứ tự
+    # 🔎 dấu hiệu BCTC thử nghiệm (đã có trên webapp), rồi 🌐 số vĩ mô chính thức (mục 2 vẫn còn), cuối cùng 👤 lời
+    # cho người đang nắm giữ (mốc kỹ thuật đã có ở dòng ⏸).
+    bo_duoc = [k for k in ("🔎", "🌐", "👤") if any(x.startswith(k) for x in cuoi)]
+    dau = None
+    for m in range(len(bo_duoc) + 1):
+        cu = [x for x in cuoi if not x.startswith(tuple(bo_duoc[:m]))] if m else cuoi
+        text = _vua_gioi_han(sym, p, cu)
+        if m == 0:
+            dau = text
+        if text is not None and _du_cot_loi(text, p):
+            return text
+    if dau is not None:
+        return dau  # bỏ dòng cuối cũng không cứu được phần cốt lõi: giữ nguyên như trước
+    return _bao_cao_tho(sym, p, cuoi, MAX_WORDS - sum(so_tu(x) for x in cuoi))  # giữ giới hạn từ là trên hết
+
+
+def _vua_gioi_han(sym: str, p: dict, cuoi: list) -> str | None:
+    """11/12 (SHS): giảm từng bước nhỏ, lấy bản đầu tiên vừa giới hạn (giữ được nhiều nội dung nhất)."""
+    so_tu = lambda t: len(t.split())  # noqa: E731
     con = MAX_WORDS - sum(so_tu(x) for x in cuoi)
-    # 11/12 (SHS): trước đây trừ cả phần vượt mỗi lần nên rút gọn bỏ thừa cả một dòng (dòng Cờ đỏ) dù còn ~40 từ.
-    # Giờ giảm từng bước nhỏ, lấy bản đầu tiên vừa giới hạn: giữ được nhiều nội dung nhất.
     du = 0
     while du <= 150:
         text = viet_tat.mo_rong(_bao_cao_tho(sym, p, cuoi, con - du))
@@ -494,7 +526,35 @@ def bao_cao(sym: str, p: dict) -> str:
         if thua <= 0:
             return text
         du += max(1, min(thua, 3))
-    return _bao_cao_tho(sym, p, cuoi, con)  # không đủ chỗ ghi chữ đầy đủ: giữ giới hạn từ là trên hết
+    return None
+
+
+def _du_cot_loi(text: str, p: dict) -> bool:
+    """Phần cốt lõi còn đủ, không bị cắt dở: dòng cờ đỏ (nếu báo cáo có), gạch mục 2, tiêu đề mục 3 và dòng ⏸/Entry."""
+    L = text.splitlines()
+    if not p["cio"]["ok"]:
+        return any(l.startswith("🌏") for l in L) and not any(l.startswith("🏢") and l.endswith("…") for l in L)
+    # chỉ đòi những phần bản gốc (trước khi rút gọn) có
+    G = agents.rules.sua_cio(p["cio"]["text"], p["qd"], p.get("fa"), p.get("ta"), p.get("chk"), p.get("macro")).splitlines()
+    co = lambda X, f: [l for l in X if f(l)]  # noqa: E731
+    la_cd = lambda l: "Cờ đỏ nặng:" in l  # noqa: E731
+    la_kh = lambda l: "⏸" in l or "🟢 Entry" in l  # noqa: E731
+    if co(G, la_cd) and (agents.rules.cac_co_do_nang(p.get("fa"), p.get("qd")) or agents.rules.dong_no_ctck(p.get("fa"))):
+        cd = co(L, la_cd)
+        if not cd or cd[0].endswith("…"):
+            return False
+    g2 = next((i for i, l in enumerate(G) if "2⃣" in l), None)
+    if g2 is not None and g2 + 1 < len(G) and G[g2 + 1].lstrip().startswith("•"):
+        i2 = next((i for i, l in enumerate(L) if "2⃣" in l), None)
+        if i2 is None or i2 + 1 >= len(L) or not L[i2 + 1].lstrip().startswith("•"):
+            return False
+    if co(G, lambda l: "3⃣" in l) and not co(L, lambda l: "3⃣" in l):
+        return False
+    if co(G, la_kh):
+        kh = co(L, la_kh)
+        if not kh or kh[0].endswith("…"):
+            return False
+    return True
 
 
 def _bao_cao_tho(sym: str, p: dict, cuoi: list, con: int) -> str:

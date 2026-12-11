@@ -191,7 +191,8 @@ def gop_fa(fa: dict, fa_code: dict | None) -> dict:
     # Ý AI FA tự nêu chuyển sang luu_y, không gọi là cờ đỏ.
     if out.get("co_do"):
         out["luu_y"] = list(out["co_do"])
-    out["co_do"] = list(fa_code["co_do_nang_ly_do"])[:3]
+    # 11/12 (kiểm trường hợp xấu nhất): giữ đủ mọi cờ đỏ nặng, không cắt còn 3, để báo cáo không giấu rủi ro
+    out["co_do"] = list(fa_code["co_do_nang_ly_do"])
     out["tieu_chi_bi_tru"] = [f"{t['ten']}: {t['so_lieu']}" for t in fa_code["tieu_chi"] if (t.get("diem") or 0) < 0]
     out["luu_y_sat_nguong"] = [f"{x['chi_tieu']} {x['gia_tri']:g} / ngưỡng {x['nguong']:g}"
                                for x in fa_code.get("sat_nguong") or []]

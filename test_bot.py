@@ -296,5 +296,24 @@ txt6 = "\n".join(["📊 SHS", "⚡ <b>NGẮN HẠN: ĐỨNG NGOÀI (0%)</b>", "�
 rg6 = bot.rut_gon(txt6, 85)
 check("rút gọn sâu: giữ dòng cờ đỏ nặng thật và gạch mục 2, trong giới hạn",
       "LNST giảm trên 30%" in rg6 and "Biến số ngành" in rg6 and len(rg6.split()) <= 85, rg6)
+
+# 11/12 (kiểm trường hợp xấu nhất): nhiều cờ đỏ cùng lúc, dòng cuối dài (⚙️ dữ liệu, 🔎, 🌐). Bản cũ cắt mất dòng cờ đỏ,
+# mục 2, mục 3. Nay phần cốt lõi giữ trước; dòng tham khảo ở cuối bỏ theo thứ tự 🔎, 🌐, 👤.
+import importlib.util as _iu, pathlib as _pl
+_xn = _pl.Path(__file__).with_name("tools") / "kiem_do_dai_xau_nhat.py"
+_spec = _iu.spec_from_file_location("kiem_do_dai_xau_nhat", _xn)
+_X = _iu.module_from_spec(_spec); _spec.loader.exec_module(_X)
+for _ten, _kw in (("3 cờ đỏ", dict(so_co=3)), ("8 cờ đỏ gồm 3 tin đã xác minh", dict(so_co=5, tin=True))):
+    _n, _c, _k = _X.chay(**_kw)
+    check(f"xấu nhất ({_ten}): ≤ {bot.MAX_WORDS} từ, đủ cờ đỏ, nợ vay/vốn chủ, gạch mục 2, mục 3, ⏸, dòng cuối bắt buộc",
+          _n <= bot.MAX_WORDS and all(v for a, v in _k.items() if "còn" not in a), (_n, _k))
+    _n2, _c2, _k2 = _X.chay(them_cuoi=30, **_kw)
+    check(f"xấu nhất ({_ten}) dòng cuối dài thêm 30 từ: vẫn đủ phần cốt lõi",
+          all(v for a, v in _k2.items() if "còn" not in a), _k2)
+import agents.rules as _R2
+_dcd = _R2.dong_co_do({"co_do": ["quý gần nhất lỗ", "a", "b", "vốn chủ sở hữu âm"]},
+                      {"vi_mo_kiem_tra": {"rui_ro_dn_nang": ["Vi phạm pháp lý"]}})
+check("dòng cờ đỏ in đủ mọi cờ (trước đây 2 cờ đầu) và tin đã xác minh",
+      "vốn chủ sở hữu âm" in _dcd and "tin Vi phạm pháp lý đã xác minh văn bản gốc" in _dcd, _dcd)
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

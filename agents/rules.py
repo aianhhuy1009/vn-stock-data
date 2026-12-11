@@ -263,6 +263,23 @@ def dong_no_ctck(fa: dict | None) -> str:
     return f" · <i>Nợ vay/vốn chủ:</i> {x:.2f}".replace(".", ",") + " lần (ngưỡng 1,5 đang N/A)"
 
 
+def cac_co_do_nang(fa: dict | None, qd: dict | None = None) -> list[str]:
+    """Mọi cờ đỏ nặng định nghĩa sẵn: của bộ chấm (co_do) và tin doanh nghiệp nghiêm trọng đã xác minh văn bản gốc.
+    11/12 (kiểm trường hợp xấu nhất): trước đây chỉ in 2 cờ đầu và không in tin đã xác minh."""
+    cd = [str(x) for x in ((fa or {}).get("co_do") or [])]
+    tin = ((qd or {}).get("vi_mo_kiem_tra") or {}).get("rui_ro_dn_nang") or []
+    return cd + [f"tin {x} đã xác minh văn bản gốc" for x in tin]
+
+
+def dong_co_do(fa: dict | None, qd: dict | None = None) -> str:
+    import html
+    e = lambda x: html.escape(str(x), quote=False)  # noqa: E731
+    cd = [e(x) for x in cac_co_do_nang(fa, qd)]
+    tr = [e(x) for x in ((fa or {}).get("tieu_chi_bi_tru") or [])][:1]
+    return ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
+            + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có") + dong_no_ctck(fa))
+
+
 def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None,
             mac: dict | None = None) -> str:
     """Lớp sửa cuối do code, để báo cáo không phụ thuộc AI viết đúng:
@@ -290,10 +307,7 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
                 l = _re.sub(r"(?i)thoát dài hạn khi", "Rà soát luận điểm khi", l)
                 lines[i] = _re.sub(r"\b[Tt]hoát\b", "rà soát", l)
         if fa is not None and "Cờ đỏ" in l:
-            cd = [e(x) for x in (fa.get("co_do") or [])][:2]
-            tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
-            lines[i] = ("• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
-                        + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có") + dong_no_ctck(fa))
+            lines[i] = dong_co_do(fa, qd)
         if ("⏸" in l or "🟢 Entry" in l) and (ta.get("vung_cho") is not None or ta.get("entry")):
             kh = _dong_ke_hoach(ta, chk, mua)
             if kh:
@@ -303,10 +317,7 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
     if fa is not None and dong_no_ctck(fa) and not any("Cờ đỏ" in l for l in lines):
         h1 = next((i for i, l in enumerate(lines) if "1⃣" in l and not l.lstrip().startswith("•")), None)
         if h1 is not None:
-            cd = [e(x) for x in (fa.get("co_do") or [])][:2]
-            tr = [e(x) for x in (fa.get("tieu_chi_bi_tru") or [])][:1]
-            lines.insert(h1 + 1, "• <i>Cờ đỏ nặng:</i> " + ("; ".join(cd) if cd else "Không có")
-                         + " · <i>Điểm trừ chính:</i> " + (tr[0] if tr else "Không có") + dong_no_ctck(fa))
+            lines.insert(h1 + 1, dong_co_do(fa, qd))
     # VSA (08/12, ảnh HAH): AI hay viết tắt "SOS gần...". Viết tên kèm nghĩa; Python in 1 dòng có phiên, giá.
     for i, l in enumerate(lines):
         if l.lstrip().startswith("•") and not l.lstrip().startswith("• <i>"):

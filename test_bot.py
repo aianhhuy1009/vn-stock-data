@@ -315,5 +315,20 @@ _dcd = _R2.dong_co_do({"co_do": ["quý gần nhất lỗ", "a", "b", "vốn ch�
                       {"vi_mo_kiem_tra": {"rui_ro_dn_nang": ["Vi phạm pháp lý"]}})
 check("dòng cờ đỏ in đủ mọi cờ (trước đây 2 cờ đầu) và tin đã xác minh",
       "vốn chủ sở hữu âm" in _dcd and "tin Vi phạm pháp lý đã xác minh văn bản gốc" in _dcd, _dcd)
+# Anh 11/12: dòng ⚙️ agent lỗi và ⏱ thời gian tính trong giới hạn tổng, ưu tiên thấp nhất (không đẩy phần khác ra)
+_loi2 = [("Vĩ mô", "timeout"), ("Kỹ thuật", "timeout")]
+_t = bot.them_dong_phu("a " * 100, _loi2, "20.7s")
+check("còn chỗ: thêm ⚙️ đủ lý do và ⏱", "⚙️ Thiếu Vĩ mô: timeout; Kỹ thuật: timeout" in _t and "⏱ 20.7s" in _t, _t)
+_t = bot.them_dong_phu("a " * 353, _loi2, "20.7s")
+check("thiếu chỗ: ⚙️ rút còn tên agent, vẫn ≤ giới hạn",
+      "⚙️ Thiếu Vĩ mô, Kỹ thuật" in _t and len(_t.split()) <= bot.MAX_WORDS, (_t[-80:], len(_t.split())))
+_t = bot.them_dong_phu("a " * 360, _loi2, "20.7s")
+check("đã đủ giới hạn: không thêm ⚙️ hay ⏱, thân báo cáo giữ nguyên",
+      _t == "a " * 360, _t[-60:])
+for _ten, _kw in (("3 cờ đỏ", dict(so_co=3)), ("8 cờ đỏ gồm 3 tin đã xác minh", dict(so_co=5, tin=True))):
+    _n, _c, _k = _X.chay(**_kw)
+    check(f"xấu nhất ({_ten}) có ⚙️ agent lỗi và ⏱: CẢ TIN ≤ {bot.MAX_WORDS} từ, vẫn đủ cờ đỏ, vĩ mô, nợ vay/vốn chủ",
+          _n <= bot.MAX_WORDS and _k["cả tin ≤ giới hạn"] and _k["Cờ đỏ đủ mọi cờ"] and _k["mục 2 có gạch"]
+          and _k["nợ vay/vốn chủ"], (_n, _k))
 print("XONG," if not fails else f"{fails} LỖI,", "đã test", "bot.py")
 sys.exit(1 if fails else 0)

@@ -1,13 +1,16 @@
 """
-Xác minh tin doanh nghiệp nghiêm trọng bằng Python trước khi cho phép phủ quyết (v4.1, góp ý 08/12).
+Xác minh tin doanh nghiệp bằng Python trước khi cho phép bật cờ đỏ nặng (v4.1, góp ý 08/12; Anh chốt 11/12).
 
-Một tin chỉ được coi là ĐÃ XÁC MINH (xac_minh = True) khi đủ cả ba điều kiện:
-  1. URL nguồn xác nhận thuộc tên miền chính thức: HOSE, HNX, SSC, VSDC hoặc website của chính doanh nghiệp.
+Một tin chỉ thành CỜ ĐỎ NẶNG ĐÃ XÁC NHẬN khi đủ cả bốn điều kiện, tất cả do Python kiểm:
+  1. URL nguồn thuộc tên miền chính thức: HOSE, HNX, SSC, VSDC hoặc website của chính doanh nghiệp.
   2. Python tải được nội dung trang (HTML hoặc văn bản; PDF chưa đọc được thì coi là chưa xác minh).
-  3. Nội dung trang có đúng mã cổ phiếu, có từ khóa của sự kiện, và không có dấu hiệu sự kiện đã chấm dứt
-     (ra khỏi diện cảnh báo, hủy bỏ, thu hồi quyết định...).
-Thiếu bất kỳ điều kiện nào: xac_minh = False, ghi lý do; tin chỉ hiển thị "Đáng chú ý, chưa xác nhận văn bản gốc".
-Chỉ kiểm các tin có loại nặng và muc_do "Nghiêm trọng" (tin khác không thể phủ quyết nên không cần tải).
+  3. Nội dung trang có đúng mã cổ phiếu, có từ khóa của loại sự kiện, và không có dấu hiệu sự kiện đã chấm
+     dứt (ra khỏi diện cảnh báo, hủy bỏ, thu hồi quyết định...).
+  4. Python tự xếp CẤP NẶNG theo từ khóa trong văn bản gốc (TU_KHOA_NANG). Mức "Nghiêm trọng" do AI ghi
+     KHÔNG còn quyết định (Anh 11/12: không để AI tự quyết định một tin là nghiêm trọng rồi đổi nhãn).
+Văn bản chỉ có từ khóa cấp cảnh báo (TU_KHOA_CANH_BAO), hoặc thiếu bất kỳ điều kiện nào: không bật cờ, tin chỉ
+hiển thị là "tín hiệu cần kiểm tra", không đổi nhãn.
+Mọi tin thuộc ba loại nặng đều được kiểm, bất kể AI ghi mức nào (để AI ghi nhẹ không làm sót cờ).
 """
 from __future__ import annotations
 
@@ -18,11 +21,19 @@ from urllib.parse import urlparse
 
 MIEN_CHINH_THUC = ("hsx.vn", "hose.vn", "hnx.vn", "ssc.gov.vn", "vsd.vn", "vsdc.com.vn")
 LOAI_NANG = ("Kiểm toán ngoại trừ", "Vi phạm pháp lý", "Cảnh báo/kiểm soát")
-TU_KHOA = {
-    "Kiểm toán ngoại trừ": ("ngoại trừ", "từ chối đưa ra ý kiến", "không chấp nhận"),
-    "Vi phạm pháp lý": ("xử phạt", "vi phạm", "khởi tố", "truy tố", "điều tra"),
-    "Cảnh báo/kiểm soát": ("diện cảnh báo", "diện kiểm soát", "hạn chế giao dịch", "tạm ngừng giao dịch"),
+# Cấp nặng: bật cờ. Cấp cảnh báo: chỉ hiển thị, không bật cờ. Không còn từ khóa "vi phạm" đứng riêng (quá rộng).
+TU_KHOA_NANG = {
+    "Kiểm toán ngoại trừ": ("từ chối đưa ra ý kiến", "ý kiến trái ngược", "không chấp nhận"),
+    "Vi phạm pháp lý": ("khởi tố", "truy tố"),
+    "Cảnh báo/kiểm soát": ("diện kiểm soát", "tạm ngừng giao dịch", "hủy niêm yết"),
 }
+TU_KHOA_CANH_BAO = {
+    "Kiểm toán ngoại trừ": ("ngoại trừ",),
+    "Vi phạm pháp lý": ("xử phạt", "điều tra"),
+    "Cảnh báo/kiểm soát": ("diện cảnh báo", "hạn chế giao dịch"),
+}
+TU_KHOA = {k: TU_KHOA_NANG[k] + TU_KHOA_CANH_BAO[k] for k in TU_KHOA_NANG}  # mọi từ khóa đúng loại sự kiện
+CAP_NANG, CAP_CANH_BAO = "nặng", "cảnh báo"
 DA_CHAM_DUT = ("ra khỏi diện", "đưa ra khỏi", "hủy bỏ quyết định", "thu hồi quyết định", "chấm dứt hạn chế")
 TIMEOUT = 5
 MAX_BYTES = 400_000
@@ -80,14 +91,35 @@ def kiem_tin(x: dict, sym: str, website: str | None = None, fetch=tai) -> tuple[
     return True, "đã đối chiếu văn bản gốc"
 
 
+def xep_cap(x: dict, text: str) -> str:
+    """Cấp do Python xếp theo từ khóa trong văn bản gốc: "nặng" hoặc "cảnh báo"."""
+    t = text.lower()
+    return CAP_NANG if any(k in t for k in TU_KHOA_NANG.get(x.get("loai"), ())) else CAP_CANH_BAO
+
+
+def kiem_tin_cap(x: dict, sym: str, website: str | None = None, fetch=tai) -> tuple[bool, str, str | None]:
+    """(đã xác minh nguồn, lý do, cấp do Python xếp). Tải trang một lần."""
+    nho: dict = {}
+
+    def f(url):
+        nho["t"] = fetch(url)
+        return nho["t"]
+    ok, ly = kiem_tin(x, sym, website, f)
+    if not ok:
+        return False, ly, None
+    cap = xep_cap(x, nho["t"][0] or "")
+    return True, ly if cap == CAP_NANG else "văn bản gốc chỉ có nội dung cấp cảnh báo", cap
+
+
 def xac_minh(mac: dict, sym: str, website: str | None = None, fetch=tai) -> dict:
-    """Trả bản sao mac, mỗi tin nặng-nghiêm trọng có thêm xac_minh, xac_minh_ly_do. Không sửa mac gốc."""
+    """Trả bản sao mac, mỗi tin thuộc loại nặng (bất kể AI ghi mức nào) có thêm xac_minh, xac_minh_ly_do, cap.
+    Không sửa mac gốc."""
     if not isinstance(mac, dict) or "loi" in mac or not mac.get("tin_dn"):
         return mac
     out = []
     for x in mac.get("tin_dn") or []:
-        if isinstance(x, dict) and x.get("loai") in LOAI_NANG and x.get("muc_do") == "Nghiêm trọng":
-            ok, ly = kiem_tin(x, sym, website, fetch)
-            x = {**x, "xac_minh": ok, "xac_minh_ly_do": ly}
+        if isinstance(x, dict) and x.get("loai") in LOAI_NANG:
+            ok, ly, cap = kiem_tin_cap(x, sym, website, fetch)
+            x = {**x, "xac_minh": ok, "xac_minh_ly_do": ly, "cap": cap}
         out.append(x)
     return {**mac, "tin_dn": out}

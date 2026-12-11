@@ -313,11 +313,18 @@ def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None,
             if kh:
                 lines[i] = kh
     # Anh 11/12: công ty chứng khoán phải hiện nợ vay/vốn chủ kèm ngưỡng 1,5 N/A; AI không viết dòng Cờ đỏ (ví dụ agent
-    # FA lỗi) thì Python chèn dòng đó ngay dưới tiêu đề mục 1
-    if fa is not None and dong_no_ctck(fa) and not any("Cờ đỏ" in l for l in lines):
+    # FA lỗi) thì Python chèn dòng đó ngay dưới tiêu đề mục 1. Anh 11/12 (phương án a): mọi ngành, có cờ đỏ nặng do
+    # code xác định mà AI bỏ sót thì Python cũng chèn; AI thiếu cả tiêu đề mục 1 thì chèn trước mục 2/3 hoặc sau vạch
+    # kẻ đầu tiên, để cờ đỏ không bao giờ vắng khỏi báo cáo.
+    if fa is not None and (dong_no_ctck(fa) or cac_co_do_nang(fa, qd)) and not any("Cờ đỏ" in l for l in lines):
         h1 = next((i for i, l in enumerate(lines) if "1⃣" in l and not l.lstrip().startswith("•")), None)
         if h1 is not None:
-            lines.insert(h1 + 1, dong_co_do(fa, qd))
+            vt = h1 + 1
+        else:
+            vt = next((i for i, l in enumerate(lines) if "2⃣" in l or "3⃣" in l), None)
+            if vt is None:
+                vt = next((i + 1 for i, l in enumerate(lines) if l.startswith("━")), min(len(lines), 4))
+        lines.insert(vt, dong_co_do(fa, qd))
     # VSA (08/12, ảnh HAH): AI hay viết tắt "SOS gần...". Viết tên kèm nghĩa; Python in 1 dòng có phiên, giá.
     for i, l in enumerate(lines):
         if l.lstrip().startswith("•") and not l.lstrip().startswith("• <i>"):
@@ -437,14 +444,13 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
     if ok < TIN_TOI_THIEU:
         tin_cay = "Thấp"
     dn = [x for x in (mac.get("tin_dn") or []) if isinstance(x, dict)]
-    # Chỉ tin NGHIÊM TRỌNG, loại nặng, đã được Python xác minh văn bản gốc mới được phủ quyết.
-    # Tin nặng chưa xác nhận chỉ cảnh báo, không phủ quyết.
+    # Anh 11/12: chỉ tin loại nặng mà Python đã đối chiếu văn bản gốc VÀ tự xếp cấp nặng theo từ khóa mới là cờ đỏ
+    # nặng đã xác nhận. Mức "Nghiêm trọng" do AI ghi không quyết định. Còn lại là tín hiệu cần kiểm tra, không ép nhãn.
     nang, chua_xn = [], []
     for x in dn:
         if x.get("loai") not in RUI_RO_NANG:
             continue
-        # Chỉ phủ quyết khi Python đã tải và đối chiếu văn bản gốc (agents/xac_minh.py), không dựa nhãn AI
-        if x.get("muc_do") == "Nghiêm trọng" and x.get("xac_minh") is True:
+        if x.get("xac_minh") is True and x.get("cap") == "nặng":
             nang.append(x)
         else:
             chua_xn.append(x)
@@ -453,7 +459,7 @@ def kiem_vi_mo(mac: dict, today: str | date | None = None) -> dict:
             "hien_thi": "Chưa đủ bằng chứng" if tin_cay == "Thấp" or not mac.get("tac_dong") else mac["tac_dong"],
             "rui_ro_dn": [f"{x.get('ngay', '')} {x.get('loai', '')}: {x.get('tieu_de', '')}".strip() for x in dn],
             "rui_ro_dn_nang": [x.get("loai") for x in nang],
-            "rui_ro_dn_chua_xac_nhan": [f"Đáng chú ý, chưa xác nhận văn bản gốc: {x.get('loai')}: {x.get('tieu_de', '')}"
+            "rui_ro_dn_chua_xac_nhan": [f"Tín hiệu cần kiểm tra, chưa đủ điều kiện cờ đỏ: {x.get('loai')}: {x.get('tieu_de', '')}"
                                         + (f" ({x['xac_minh_ly_do']})" if x.get("xac_minh_ly_do") else "")
                                         for x in chua_xn]}
 
@@ -555,17 +561,21 @@ def bu_tru_ctck(fa_c: dict) -> dict | None:
 
 def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) -> dict:
     """Có đáng sở hữu 6-24 tháng không. Xếp nhãn theo MỘT thứ tự ưu tiên (đi từ trên xuống, gặp là dừng):
-      1. Dữ liệu không đủ                                  -> CHƯA ĐỦ DỮ LIỆU
-      2. FA dưới 6                                          -> CHƯA PHÙ HỢP
-         Công ty chứng khoán (bản vá chuyển tiếp, Anh chốt 11/12): xét cờ đỏ nặng trước. Điểm 5 có cờ đỏ nặng
-         -> CHƯA PHÙ HỢP; điểm 5 không cờ đỏ nặng, các nhóm đang chấm đều 0 (trung tính) hoặc +1/−1 bù trừ
-         -> THEO DÕI; điểm từ 4 trở xuống -> CHƯA PHÙ HỢP
-      3. FA 6 đến dưới 7                                    -> THEO DÕI
-      4. FA từ 7 nhưng: cờ đỏ nặng, lợi nhuận Yếu/chưa đủ, vĩ mô Bất lợi (có bằng chứng),
+      1. BCTC không hợp lệ                                  -> CHƯA ĐỦ DỮ LIỆU
+      2. Có ít nhất một cờ đỏ nặng ĐÃ XÁC NHẬN, bất kể điểm, mọi ngành -> CHƯA PHÙ HỢP
+         (Anh chốt 11/12, phương án (a): cờ đỏ nặng ưu tiên toàn hệ thống). Đã xác nhận = co_do_nang do Python
+         tính từ BCTC, hoặc tin doanh nghiệp mà Python đã đối chiếu văn bản gốc và tự xếp cấp nặng theo từ khóa
+         (agents/xac_minh.py). Tin AI nghi ngờ nhưng chưa đủ điều kiện chỉ là "tín hiệu cần kiểm tra", không ép nhãn.
+      3. Thiếu nhóm tiêu chí cốt lõi                         -> CHƯA ĐỦ DỮ LIỆU
+      4. FA dưới 6                                          -> CHƯA PHÙ HỢP
+         Công ty chứng khoán (bản vá chuyển tiếp, Anh chốt 11/12): điểm 5 (không cờ đỏ nặng), các nhóm đang
+         chấm đều 0 (trung tính) hoặc +1/−1 bù trừ -> THEO DÕI; điểm từ 4 trở xuống -> CHƯA PHÙ HỢP
+      5. FA 6 đến dưới 7                                    -> THEO DÕI
+      6. FA từ 7 nhưng: lợi nhuận Yếu/chưa đủ, vĩ mô Bất lợi (có bằng chứng),
          hoặc luận điểm tăng trưởng bị phá vỡ (LNST quý giảm 2 quý liền) -> THEO DÕI
-      5. FA từ 7, định giá Đắt                              -> CHỜ GIÁ HẤP DẪN
-      6. FA từ 7, định giá chưa đủ dữ liệu                  -> THEO DÕI
-      7. FA từ 7, Rẻ/Hợp lý, lợi nhuận Tốt/Trung bình       -> TÍCH LŨY
+      7. FA từ 7, định giá Đắt                              -> CHỜ GIÁ HẤP DẪN
+      8. FA từ 7, định giá chưa đủ dữ liệu                  -> THEO DÕI
+      9. FA từ 7, Rẻ/Hợp lý, lợi nhuận Tốt/Trung bình       -> TÍCH LŨY
     Điều kiện rà soát luận điểm không ép nhãn: FA dưới 6, cờ đỏ, LNST quý giảm là đầu vào của các bước trên;
     thủng hỗ trợ (kỹ thuật) chỉ là cảnh báo hoặc "rủi ro kỹ thuật tăng", không tự đổi nhãn.
     Vĩ mô "Chưa đủ bằng chứng" không cộng, không loại; chỉ Bất lợi có bằng chứng mới đưa về THEO DÕI."""
@@ -574,13 +584,13 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     base = {"dieu_kien_thoat": [], "ky_han": "6-24 tháng", "ghi_chu": ghi_chu}
     if not fa_c or not (kq or {}).get("bctc_valid", True):
         return {"hanh_dong": THIEU_DL, "ly_do": ["BCTC chưa đủ để đánh giá sở hữu dài hạn"], **base}
-    if fa_c.get("du_du_lieu") is False:
+    nang_ly_do = list(fa_c.get("co_do_nang_ly_do") or []) + [f"tin {x} đã xác minh văn bản gốc" for x in rui_ro_dn_nang]
+    nang = bool(fa_c.get("co_do_nang")) or bool(rui_ro_dn_nang)
+    if fa_c.get("du_du_lieu") is False and not nang:
         return {"hanh_dong": THIEU_DL,
                 "ly_do": ["thiếu nhóm tiêu chí cốt lõi: " + ", ".join(fa_c.get("nhom_thieu") or [])
                           + "; điểm gốc 5 không đủ căn cứ để kết luận"], **base}
     diem, dg, cl = fa_c["diem_bctc"], fa_c["dinh_gia"], fa_c["chat_luong_loi_nhuan"]
-    nang_ly_do = list(fa_c["co_do_nang_ly_do"]) + list(rui_ro_dn_nang)
-    nang = fa_c["co_do_nang"] or bool(rui_ro_dn_nang)
 
     # Điều kiện thoát theo luận điểm, bằng số. da_xay_ra = đã đúng ngay lúc này.
     kt = kt or {}
@@ -593,7 +603,7 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     thoat = [
         {"dieu_kien": "Điểm FA dưới 6", "da_xay_ra": diem < 6, "so_lieu": f"FA {diem:g}/10"},
         {"dieu_kien": "Xuất hiện cờ đỏ nặng (lỗ, LNST giảm trên 30% 2 quý, nợ vay tăng trên 50%, "
-                      "kiểm toán ngoại trừ đã xác minh)", "da_xay_ra": nang},
+                      "tin doanh nghiệp cấp nặng đã xác minh văn bản gốc)", "da_xay_ra": nang},
         _thoat_quy(q2),
     ]
     if ht:
@@ -602,12 +612,13 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     # Thủng hỗ trợ là điều kiện rà soát: tự nó không đổi nhãn dài hạn.
     pha_vo = [x for x in thoat[2:3] if x["da_xay_ra"]]
 
-    # Thứ tự (Anh chốt 11/12): cờ đỏ nặng xét TRƯỚC. Có cờ đỏ nặng (chỉ các điều kiện định nghĩa sẵn: co_do_nang
-    # của bộ chấm, rui_ro_dn_nang đã xác minh) thì điểm 5 giữ CHƯA PHÙ HỢP; không có mới xét điểm và thành phần.
+    # Thứ tự (Anh chốt 11/12, phương án (a)): cờ đỏ nặng đã xác nhận xét TRƯỚC, bất kể điểm, mọi ngành.
+    # Chỉ các điều kiện định nghĩa sẵn: co_do_nang của bộ chấm (Python), rui_ro_dn_nang đã xác minh văn bản gốc.
     bt = None if nang else bu_tru_ctck(fa_c)
-    if diem < 6 and nang and fa_c.get("diem_tam"):
+    if nang:
         act = CHUA_PHU_HOP
-        ly_do.append(f"FA {diem:g} dưới 6 và có cờ đỏ nặng: " + "; ".join(nang_ly_do))
+        ly_do.append(f"có cờ đỏ nặng đã xác nhận (FA {diem:g}): " + "; ".join(nang_ly_do)
+                     + ". Cờ đỏ nặng ưu tiên hơn điểm tổng")
     elif bt and bt["loai"] == "bu_tru":
         act = THEO_DOI
         ly_do.append(f"FA 5 do bù trừ giữa các nhóm ({bt['thanh_phan']}): điểm tổng không phản ánh đúng; "
@@ -624,9 +635,6 @@ def trung_dai_han(fa_c: dict | None, vm, tin_cay, kt, ta, kq, rui_ro_dn_nang) ->
     elif diem < 7:
         act = THEO_DOI
         ly_do.append(f"FA {diem:g} trung bình: chờ thêm quý tăng trưởng")
-    elif nang:
-        act = THEO_DOI
-        ly_do.append("có cờ đỏ nặng: " + "; ".join(nang_ly_do))
     elif cl in ("Yếu", "Chưa đủ dữ liệu"):
         act = THEO_DOI
         ly_do.append(f"FA {diem:g} nhưng chất lượng lợi nhuận {cl}")
@@ -734,7 +742,7 @@ def quyet_dinh(fa: dict, mac: dict, ta: dict, chk: dict | None, kt: dict | None 
         act = "QUAN SÁT"
         ly_do.append(f"giá cũ hơn {5} phiên: không đưa tín hiệu mua")
     if vmk.get("rui_ro_dn_chua_xac_nhan"):
-        ly_do.append("tin doanh nghiệp chưa xác nhận (chỉ cảnh báo): " + "; ".join(vmk["rui_ro_dn_chua_xac_nhan"][:2]))
+        ly_do.append("; ".join(vmk["rui_ro_dn_chua_xac_nhan"][:2]) + " (không đổi nhãn)")
     nh = {"hanh_dong": act, "ty_trong": TY_TRONG[act], "ly_do": ly_do, "ky_han": "vài tuần đến 3 tháng"}
     if act in MUA and chk:
         lo = TY_TRONG_MAX[act] * chk["sl_pct"] / 100

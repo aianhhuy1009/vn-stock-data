@@ -693,11 +693,26 @@ def analyze_symbol(sym: str, data_fn) -> str:
     res, fa, mac, ta, chk, qd, cio = (p[k] for k in ("res", "fa", "macro", "ta", "chk", "qd", "cio"))
     text = bao_cao(sym, p)
     names = {"fa": "FA", "macro": "Vĩ mô", "ta": "Kỹ thuật"}
-    failed = [f"{names[k]}: {r['error']}" for k, r in res.items() if not r["ok"]]
-    if failed:  # để biết vì sao thiếu phần nào mà không cần đọc log Render
-        text += "\n⚙️ Thiếu " + html.escape("; ".join(failed), quote=False)[:200]
-    if SHOW_TIMING:
-        text += f"\n⏱ {time.time() - t0:.1f}s"
+    loi = [(names[k], r["error"]) for k, r in res.items() if not r["ok"]]
+    return them_dong_phu(text, loi, f"{time.time() - t0:.1f}s" if SHOW_TIMING else None)
+
+
+def them_dong_phu(text: str, loi: list, tg: str | None, limit: int = MAX_WORDS) -> str:
+    """Anh 11/12: dòng ⚙️ agent lỗi và dòng ⏱ thời gian cũng là nội dung người dùng nhận, nên nằm TRONG giới hạn
+    tổng. Hai dòng này ưu tiên thấp nhất: chỉ thêm khi còn chỗ, không bao giờ làm mất cờ đỏ, vĩ mô hay nợ vay/vốn
+    chủ. ⚙️ thử bản đủ lý do, rồi bản chỉ tên agent; ⏱ thêm sau cùng."""
+    con = limit - len(text.split())
+    if loi:  # để biết vì sao thiếu phần nào mà không cần đọc log Render
+        for d in ("⚙️ Thiếu " + html.escape("; ".join(f"{a}: {e}" for a, e in loi), quote=False)[:200],
+                  "⚙️ Thiếu " + ", ".join(a for a, _ in loi)):
+            if len(d.split()) <= con:
+                text += "\n" + d
+                con -= len(d.split())
+                break
+    if tg:
+        d = f"⏱ {tg}"
+        if len(d.split()) <= con:
+            text += "\n" + d
     return text
 
 

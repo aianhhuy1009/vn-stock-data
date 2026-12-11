@@ -57,7 +57,7 @@ DONG_VM = ("🌐 <i>Vĩ mô chính thức: tỷ giá trung tâm 25.689 đồng/U
            "(CPI) 11/2026 +3,14% so với cùng kỳ (Cục Thống kê, công bố 03/12); lãi suất tái cấp vốn 4,5% (từ 19/06/2023); "
            "lãi suất liên ngân hàng qua đêm 4,08% (ngày 08/12)</i>")
 
-def chay(them_cuoi=0, so_co=3, dai_than=True, in_ra=False, tin=False, canh_bao=True, dh=True, vm=True):
+def chay(them_cuoi=0, so_co=3, dai_than=True, in_ra=False, tin=False, canh_bao=True, dh=True, vm=True, phu=True):
     p, _ = lam_p(them_cuoi, so_co, dai_than, tin, canh_bao)
     o_dh, o_vm, o_dc = DH.dong_telegram, vi_mo.dong_telegram, R.dong_cuoi
     DH.dong_telegram = lambda tt: DONG_DH if dh else None
@@ -67,6 +67,8 @@ def chay(them_cuoi=0, so_co=3, dai_than=True, in_ra=False, tin=False, canh_bao=T
         t = bot.bao_cao("ABCDE", p)
     finally:
         DH.dong_telegram, vi_mo.dong_telegram, R.dong_cuoi = o_dh, o_vm, o_dc
+    if phu:  # Anh 11/12: dòng ⚙️ agent lỗi và ⏱ thời gian tính trong 360 từ, ưu tiên thấp nhất
+        t = bot.them_dong_phu(t, [("Vĩ mô", "timeout"), ("Kỹ thuật", "timeout")], "20.7s")
     L = t.splitlines()
     i2 = next((i for i, l in enumerate(L) if "2⃣" in l), None)
     kiem = {
@@ -79,11 +81,13 @@ def chay(them_cuoi=0, so_co=3, dai_than=True, in_ra=False, tin=False, canh_bao=T
         "mục 3": any("3⃣" in l for l in L),
         "⏸ đủ câu": any("⏸" in l and not l.endswith("…") for l in L),
         "🚪": any(l.startswith("🚪") for l in L),
-        "dòng cuối bắt buộc đủ": all(any(l.startswith(k) for l in L) for k in (("⚙️",) if canh_bao else ()) + ("🏗", "🗓", "<i>Tham")),
+        "dòng cuối bắt buộc đủ": all(any(l.startswith(k) and not l.startswith("⚙️ Thiếu") for l in L) for k in (("⚙️",) if canh_bao else ()) + ("🏗", "🗓", "<i>Tham")),
+        "cả tin ≤ giới hạn": W(t) <= bot.MAX_WORDS,
         "👤 còn": any(l.startswith("👤") for l in L),
+        "⚙️ agent lỗi còn": any(l.startswith("⚙️ Thiếu") for l in L) or not phu, "⏱ còn": any(l.startswith("⏱") for l in L) or not phu,
         "🔎 còn": any(l.startswith("🔎") for l in L) or not dh, "🌐 còn": any(l.startswith("🌐") for l in L),
     }
-    cuoi = sum(W(l) for l in L if l.startswith(("⚙️", "👤", "🏗", "🗓", "🔎", "🌐", "➕", "<i>Tham")))
+    cuoi = sum(W(l) for l in L if l.startswith(("⚙️", "👤", "🏗", "🗓", "🔎", "🌐", "➕", "<i>Tham", "⏱")))
     if in_ra:
         print(t)
     return W(t), cuoi, kiem

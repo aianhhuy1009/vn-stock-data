@@ -800,6 +800,18 @@ check("CTCK: CFO vẫn hiển thị để phân tích, không chấm",
 check("CTCK: ghi chú bộ chấm riêng đang kiểm định, báo cáo có dòng 🏗",
       "đang kiểm định" in fck["pham_vi_chua_gom"]
       and any(x.startswith("🏗") and "chứng khoán" in x for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}})))
+_dck = rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}},
+                       {"data_quality": "Cảnh báo", "canh_bao": ["bctc.cfo: thiếu dòng tiền kinh doanh 4 quý, không chấm dòng tiền"]})
+check("Anh 11/12: dòng 🏗 đúng câu đã duyệt, bỏ dòng ⚙️ thiếu dòng tiền cho công ty chứng khoán",
+      "🏗 <i>Công ty chứng khoán: điểm FA tạm (2/5 nhóm); bộ chấm riêng đang kiểm định, chưa phát tín hiệu TÍCH LŨY.</i>" in _dck
+      and not any(x.startswith("⚙️") for x in _dck), _dck)
+_dck2 = rules.dong_cuoi({"trung_dai_han": {"ghi_chu": [fck["pham_vi_chua_gom"]]}},
+                        {"data_quality": "Cảnh báo", "canh_bao": ["bctc.cfo: thiếu dòng tiền kinh doanh 4 quý",
+                                                                  "gia: giá cũ 3 phiên"]})
+check("CTCK: cảnh báo dữ liệu khác vẫn hiện", any(x.startswith("⚙️") and "giá cũ" in x for x in _dck2), _dck2)
+check("Doanh nghiệp thường: vẫn hiện ⚙️ thiếu dòng tiền",
+      any(x.startswith("⚙️") and "dòng tiền" in x for x in rules.dong_cuoi({"trung_dai_han": {"ghi_chu": []}},
+          {"data_quality": "Cảnh báo", "canh_bao": ["bctc.cfo: thiếu dòng tiền kinh doanh 4 quý, không chấm dòng tiền"]})))
 check("CTCK: ngưỡng nợ vay/vốn chủ 1,5 thành N/A, không trừ, vẫn hiện tỷ lệ",
       "don_bay" not in fck["diem_nhom"] and "don_bay" in fck["na_nganh"]
       and "chưa được chuẩn hóa" in fck["na_nganh"]["don_bay"]["trang_thai"]
@@ -811,7 +823,7 @@ check("CTCK: FA 7 nhưng bộ chấm đang kiểm định -> THEO DÕI, ghi rõ 
 check("Không phải CTCK: FA 7 vẫn TÍCH LŨY như cũ",
       rules.trung_dai_han(_fc(7), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "TÍCH LŨY")
 check("Doanh nghiệp thường không bị ảnh hưởng", "phien_ban_fa" not in fcx and "bien_gop" in cham_fa.NHOM_COT_LOI["khac"], fcx)
-# ================================================================ luật nhãn điểm 5 do bù trừ (CTCK, Anh duyệt 09/12)
+# ================================================================ luật nhãn điểm 5 CTCK (Anh chốt 11/12)
 print("--- test điểm 5 do bù trừ (công ty chứng khoán)")
 def _fck5(nhom, nang=False, tam=True, diem=5):
     return {**_fc(diem, nang=nang), **({"diem_tam": True} if tam else {}), "diem_nhom": nhom}
@@ -825,8 +837,28 @@ check("CTCK điểm 5 do bù trừ: Telegram có dòng ⚖️ cảnh báo kèm �
       any(x.startswith("⚖️") and "tăng trưởng +1, hiệu quả −1" in x for x in _dc), _dc)
 check("CTCK điểm 5 do bù trừ: rà soát vẫn ghi điểm dưới 6 là đang có (không giấu)",
       _b1["dieu_kien_ra_soat"][0]["da_xay_ra"], _b1["dieu_kien_ra_soat"])
-check("CTCK điểm 5 nhưng mọi nhóm 0 (không bù trừ) -> CHƯA PHÙ HỢP như cũ",
-      rules.trung_dai_han(_fck5({"tang_truong": 0, "hieu_qua": 0}), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+# Anh chốt 11/12: điểm 5 trung tính (HCM: N/A đã loại, tăng trưởng 0, hiệu quả 0) -> THEO DÕI
+_b0 = rules.trung_dai_han(_fck5({"tang_truong": 0, "hieu_qua": 0}), "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK điểm 5 trung tính (các nhóm đang chấm đều 0) -> THEO DÕI, lý do ghi điểm từng nhóm và không xác nhận nợ an toàn",
+      _b0["hanh_dong"] == "THEO DÕI" and "trung tính" in _b0["ly_do"][0] and "tăng trưởng 0, hiệu quả 0" in _b0["ly_do"][0]
+      and "không có nghĩa nợ vay đã được xác nhận an toàn" in _b0["ly_do"][0] and _b0["bu_tru"]["loai"] == "trung_tinh", _b0)
+_b0e = rules.trung_dai_han(_fck5({}), "Trung tính", "Cao", KTd, {}, {}, [])
+check("CTCK điểm 5, diem_nhom rỗng sau khi loại N/A (như HCM, VND) -> THEO DÕI",
+      _b0e["hanh_dong"] == "THEO DÕI" and "trung tính" in _b0e["ly_do"][0], _b0e)
+check("CTCK điểm 5 trung tính: không in dòng ⚖️ bù trừ, rà soát vẫn ghi điểm dưới 6",
+      not any(x.startswith("⚖️") for x in rules.dong_cuoi({"trung_dai_han": _b0})) and _b0["dieu_kien_ra_soat"][0]["da_xay_ra"])
+check("CTCK điểm 5 trung tính nhưng có cờ đỏ nặng -> CHƯA PHÙ HỢP (cờ đỏ xét trước)",
+      rules.trung_dai_han(_fck5({}, nang=True), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("CTCK điểm 5 trung tính nhưng có tin rủi ro nặng đã xác minh -> CHƯA PHÙ HỢP",
+      rules.trung_dai_han(_fck5({}), "Trung tính", "Cao", KTd, {}, {}, ["Vi phạm pháp lý"])["hanh_dong"] == "CHƯA PHÙ HỢP")
+check("Doanh nghiệp thường điểm 5 trung tính -> vẫn CHƯA PHÙ HỢP (luật chỉ cho công ty chứng khoán)",
+      rules.trung_dai_han(_fck5({}, tam=False), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
+_hcm = {"diem_tam": True, "na_nganh": {"don_bay": {"so_lieu": ["nợ vay/VCSH 1.55"]}}, "co_do": [], "tieu_chi_bi_tru": []}
+_shcm = rules.sua_cio("📊 HCM\n1⃣ <b>CƠ BẢN</b>\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, _hcm)
+check("CTCK: Telegram vẫn hiện nợ vay/vốn chủ 1,55 lần kèm ngưỡng 1,5 đang N/A",
+      "Nợ vay/vốn chủ:</i> 1,55 lần (ngưỡng 1,5 đang N/A)" in _shcm, _shcm)
+check("Doanh nghiệp thường: dòng Cờ đỏ không thêm nợ vay/vốn chủ",
+      "Nợ vay/vốn chủ" not in rules.sua_cio("📊 FPT\n• Cờ đỏ: x", {"hanh_dong": "QUAN SÁT", "ty_trong": "0%"}, {"co_do": []}))
 check("CTCK điểm 5 do bù trừ nhưng có cờ đỏ nặng -> CHƯA PHÙ HỢP (không nới)",
       rules.trung_dai_han(_fck5({"tang_truong": 1, "hieu_qua": -1}, nang=True), "Trung tính", "Cao", KTd, {}, {}, [])["hanh_dong"] == "CHƯA PHÙ HỢP")
 check("CTCK điểm 5 do bù trừ nhưng có rủi ro doanh nghiệp nặng (tin) -> CHƯA PHÙ HỢP",

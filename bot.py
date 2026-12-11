@@ -198,6 +198,8 @@ def _uu_tien(l: str) -> int | None:
     t = l.lstrip()
     if "⏸" in t or "🟢" in t or "Vì sao" in t or t.startswith("━"):
         return None
+    if "Cờ đỏ nặng:" in t and "Cờ đỏ nặng:</i> Không có" not in t:
+        return None  # Anh 11/12: đừng để điểm tổng che lấp rủi ro: dòng có cờ đỏ nặng thật không bị bỏ
     # Anh 11/12: tiêu đề mục 2 (vĩ mô) không bao giờ bị bỏ; tiêu đề mục 3 cũng giữ để dòng ⏸ không bị treo
     # dưới mục 2. Vẫn quá dài thì clip cắt từ cuối.
     for k, v in (("Biến số ngành", 0), ("Mẫu VSA", 1), ("Cờ đỏ", 3), ("1⃣", 4)):
@@ -481,13 +483,15 @@ def bao_cao(sym: str, p: dict) -> str:
     # Anh 09/12: Telegram ghi chữ đầy đủ kèm viết tắt ở lần đầu; dòng dài thêm thì phần CIO rút ngắn để giữ MAX_WORDS
     so_tu = lambda t: len(t.split())  # noqa: E731
     con = MAX_WORDS - sum(so_tu(x) for x in cuoi)
+    # 11/12 (SHS): trước đây trừ cả phần vượt mỗi lần nên rút gọn bỏ thừa cả một dòng (dòng Cờ đỏ) dù còn ~40 từ.
+    # Giờ giảm từng bước nhỏ, lấy bản đầu tiên vừa giới hạn: giữ được nhiều nội dung nhất.
     du = 0
-    for _ in range(6):
+    while du <= 150:
         text = viet_tat.mo_rong(_bao_cao_tho(sym, p, cuoi, con - du))
         thua = so_tu(text) - MAX_WORDS
         if thua <= 0:
             return text
-        du += thua
+        du += max(1, min(thua, 3))
     return _bao_cao_tho(sym, p, cuoi, con)  # không đủ chỗ ghi chữ đầy đủ: giữ giới hạn từ là trên hết
 
 

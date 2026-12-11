@@ -41,6 +41,8 @@ jobs:
         run: python test_v41.py
       - name: Test sổ khuyến nghị bất biến (giả lập GitHub, mặc định tắt)
         run: python test_so_khuyen_nghi.py
+      - name: Test đo độ đầy đủ dữ liệu, Data Confidence đề xuất (shadow, chưa nối vào bot)
+        run: python test_tin_cay_du_lieu.py
       - name: Lấy dữ liệu thật
         env:
           SYMBOLS: ${{ github.event.inputs.symbols || 'FPT VCB HPG' }}

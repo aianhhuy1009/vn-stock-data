@@ -1,0 +1,34 @@
+name: Đo độ đầy đủ dữ liệu (bước 3 v5.0.1, chỉ đọc)
+
+# Chỉ đọc VCI và in kết quả ra log. Không dùng secret, không gửi Telegram, không gọi AI, không ghi sổ khuyến nghị.
+on:
+  push:
+    branches: [claude/do-du-lieu]
+    paths: [tools/do_du_lieu.py, tools/mau_do_du_lieu_*.txt, tin_cay_du_lieu.py, .github/workflows/do-du-lieu.yml]
+  workflow_dispatch:
+    inputs:
+      mau:
+        description: "Tệp mẫu mã"
+        default: "tools/mau_do_du_lieu_11_12_2026.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  do:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cài thư viện
+        run: pip install -q -r requirements.txt
+      - name: Test module đo (offline)
+        run: python test_tin_cay_du_lieu.py
+      - name: Đo dữ liệu thật
+        env:
+          CACHE_OFF: "1"
+          DAU_HIEU_BAO_TRUOC: "0"
+        run: python tools/do_du_lieu.py "${{ github.event.inputs.mau || 'tools/mau_do_du_lieu_11_12_2026.txt' }}" --ngay 2026-12-11

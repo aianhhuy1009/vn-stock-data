@@ -442,8 +442,12 @@ def fallback_report(sym: str, fa: dict, mac: dict, ta: dict, chk: dict | None, r
     if qd:
         lines += agents.rules.dong_ket_luan(qd)  # chỉ chứa chữ do code viết, không cần escape
     if fa.get("diem_bctc") is not None:
-        lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}")
-    if "loi" not in mac:
+        lines.append(f"🏢 FA: điểm {e(fa.get('diem_bctc'))}/10, định giá {e(fa.get('dinh_gia'))}. {e(lst(fa.get('co_do')))}"
+                     + agents.rules.dong_no_ctck(fa))
+    if "loi" in mac:
+        # Anh 11/12: mục vĩ mô phải còn trong mọi trường hợp, kể cả bản dự phòng khi agent Vĩ mô lỗi
+        lines.append("🌏 Vĩ mô: chưa đánh giá được lần này do lỗi phân tích vĩ mô.")
+    else:
         tac = mac.get("tac_dong")
         if mac.get("do_tin_cay") == "Thấp" or tac not in ("Thuận lợi", "Trung tính", "Bất lợi"):
             tac = "Chưa đủ bằng chứng"

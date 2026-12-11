@@ -181,7 +181,7 @@ def gop_fa(fa: dict, fa_code: dict | None) -> dict:
     out["nganh"] = out.get("nganh") or fa_code["nhom"]
     out["tieu_chi"] = fa_code["tieu_chi"]
     out["dinh_gia_so_lieu"] = fa_code.get("dinh_gia_so_lieu")
-    for k in ("phien_ban_fa", "diem_tam", "so_nhom_cham", "diem_bctc_cu", "na_nganh"):   # bản vá chuyển tiếp CTCK
+    for k in ("phien_ban_fa", "diem_tam", "so_nhom_cham", "diem_bctc_cu", "na_nganh", "no_vay_vcsh"):  # bản vá CTCK
         if k in fa_code:
             out[k] = fa_code[k]
     # Vòng 5: tách 3 khái niệm (Python), báo cáo in riêng:

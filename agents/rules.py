@@ -253,11 +253,14 @@ def dong_no_ctck(fa: dict | None) -> str:
     import re as _re
     if not (fa or {}).get("diem_tam"):
         return ""
-    sl = (((fa.get("na_nganh") or {}).get("don_bay") or {}).get("so_lieu") or [])
-    m = _re.search(r"(-?\d+(?:\.\d+)?)\s*$", str(sl[0])) if sl else None
-    if not m:
+    x = fa.get("no_vay_vcsh")
+    if not isinstance(x, (int, float)):
+        sl = (((fa.get("na_nganh") or {}).get("don_bay") or {}).get("so_lieu") or [])
+        m = _re.search(r"(-?\d+(?:\.\d+)?)\s*$", str(sl[0])) if sl else None
+        x = float(m.group(1)) if m else None
+    if x is None:
         return ""
-    return f" · <i>Nợ vay/vốn chủ:</i> {float(m.group(1)):.2f}".replace(".", ",") + " lần (ngưỡng 1,5 đang N/A)"
+    return f" · <i>Nợ vay/vốn chủ:</i> {x:.2f}".replace(".", ",") + " lần (ngưỡng 1,5 đang N/A)"
 
 
 def sua_cio(text: str, qd: dict, fa: dict | None = None, ta: dict | None = None, chk: dict | None = None,

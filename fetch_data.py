@@ -342,6 +342,16 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
                      ("du phong rui ro tin dung",), ("chi phi du phong",), ("provision",),
                      exclude=("truoc khi", "before")) if bank else None
     nii = _to_bn(inc[nii_c]) if bank and nii_c else None
+    # CIR 4 quý (PR 35): chỉ đúng dòng tổng thu nhập hoạt động (không lấy thu nhập lãi thuần thay) và dòng
+    # lợi nhuận thuần hoạt động trước dự phòng; chi phí hoạt động = hiệu hai dòng, không gồm dự phòng.
+    toi_c = _find_col(inc, ("tong thu nhap hoat dong",)) if bank else None
+    ppop_c = _find_col(inc, ("truoc khi trich lap du phong",), ("truoc chi phi du phong",),
+                       ("truoc du phong",), exclude=("thue",)) if bank else None
+    toi = ppop = None
+    if toi_c and ppop_c:  # cùng một hệ số quy đổi cho cả hai dòng, để tỷ lệ không lệch đơn vị
+        toi, ppop = pd.to_numeric(inc[toi_c], errors="coerce"), pd.to_numeric(inc[ppop_c], errors="coerce")
+        if toi.abs().median(skipna=True) > 1e7:
+            toi, ppop = toi / 1e9, ppop / 1e9
 
     rev = _to_bn(inc[rev_c]) if rev_c else None
     npat = _to_bn(inc[np_c]) if np_c else None
@@ -371,7 +381,8 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
     hist = []  # toàn bộ quý (tối đa N_STORE + 4), mới nhất trước: để Python tính chỉ số
     for i, p in enumerate(inc["_p"]):
         h = {"p": p, "k": int(keys[i])}
-        for name, ser in (("rev", rev), ("npat", npat), ("gp", gp), ("provision", pv), ("nii", nii)):
+        for name, ser in (("rev", rev), ("npat", npat), ("gp", gp), ("provision", pv), ("nii", nii),
+                          ("toi", toi), ("ppop", ppop)):
             if ser is not None and pd.notna(ser.iloc[i]):
                 h[name] = float(ser.iloc[i])
         if p in cfo:
@@ -413,6 +424,8 @@ def financials(inc: pd.DataFrame | None, bal: pd.DataFrame | None, bank: bool,
     out["so_quy_nguon"] = so_quy_nguon
     out["chi_so"]["so_quy_nguon"] = so_quy_nguon
     out["bat_thuong"] = fm.bat_thuong(store, bank)
+    if bank:  # CIR 4 quý: chỉ là dữ liệu; vào hợp đồng chấm FA hay không do cờ CIR_HOP_DONG ở api.py
+        out["cir"] = fm.cir_ttm(store, str(inc["_loai_so"].iloc[0]) if "_loai_so" in inc.columns else None)
     # Tương thích hợp đồng cũ
     for k in ("npat_ttm", "cfo_ttm", "cfo_to_npat"):
         if out["chi_so"].get(k) is not None:

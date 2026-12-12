@@ -35,8 +35,50 @@ _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
 
-def to_contract(s: dict) -> tuple[int, dict]:
-    """Đổi output của fetch_data sang đúng hợp đồng n8n."""
+# ---------------------------------------------------------------- CIR ngân hàng (PR riêng, 12-12-2026)
+# Bảng chỉ số VCI có CIR (fetch_data.valuation trả cir_pct) nhưng hợp đồng cũ không đưa sang fa.ratios, nên chấm FA
+# và webapp luôn thấy CIR thiếu. Đây CHỈ sửa bước chuyển dữ liệu: không đổi ngưỡng hay công thức chấm FA.
+# Đưa CIR vào hợp đồng có thể đổi điểm FA ngân hàng (nhóm hiệu quả), nên theo D12 v5.0.1 để sau cờ, mặc định TẮT:
+# CIR_HOP_DONG=1 mới đưa CIR sang. Tắt cờ là quay về đúng hợp đồng cũ (rollback).
+CIR_KHOANG_HOP_LY = (5.0, 200.0)   # %: ngoài khoảng này coi là sai đơn vị hoặc số lỗi, không dùng
+
+
+def cir_hop_dong_bat() -> bool:
+    return os.environ.get("CIR_HOP_DONG", "0") == "1"
+
+
+def chuan_hoa_cir(s: dict) -> dict:
+    """Kiểm và chuẩn hóa CIR (%) từ valuation trước khi đưa vào hợp đồng. Trả
+    {trang_thai, gia_tri, gia_tri_nguon, ly_do}; chỉ trang_thai VALID mới được đưa sang fa.ratios.
+    - KHONG_AP_DUNG: không phải ngân hàng (CIR chỉ là chỉ tiêu ngân hàng), kể cả khi nguồn có cột CIR.
+    - MISSING: nguồn không có CIR hoặc không đọc được số.
+    - INVALID: CIR bằng 0 (vô nghĩa với ngân hàng đang hoạt động) hoặc ngoài khoảng hợp lý sau khi quy đổi
+      (nghi sai đơn vị, ví dụ 3157 vì đã nhân 100 hai lần). Không đoán lại số.
+    - VALID: dạng thập phân (|x| <= 1,5, ví dụ 0,3157) quy ra % (31,57); số âm lấy trị tuyệt đối (quy ước dấu chi phí)."""
+    raw = (s.get("valuation") or {}).get("cir_pct")
+    out = {"gia_tri_nguon": raw, "gia_tri": None, "ly_do": None}
+    if s.get("sector_type") != "bank":
+        return {**out, "trang_thai": "KHONG_AP_DUNG", "ly_do": "không phải ngân hàng"}
+    try:
+        x = None if raw is None or isinstance(raw, bool) else float(raw)
+    except (TypeError, ValueError):
+        x = None
+    if x is None or x != x:  # thiếu hoặc NaN
+        return {**out, "trang_thai": "MISSING", "ly_do": "bảng chỉ số VCI không có CIR"}
+    x = abs(x)
+    if x == 0:
+        return {**out, "trang_thai": "INVALID", "ly_do": "CIR bằng 0"}
+    if x <= 1.5:
+        x *= 100
+    lo, hi = CIR_KHOANG_HOP_LY
+    if not lo <= x <= hi:
+        return {**out, "trang_thai": "INVALID",
+                "ly_do": f"CIR {x:g}% ngoài khoảng {lo:g}-{hi:g}%, nghi sai đơn vị"}
+    return {**out, "trang_thai": "VALID", "gia_tri": round(x, 2)}
+
+
+def to_contract(s: dict, cir: bool | None = None) -> tuple[int, dict]:
+    """Đổi output của fetch_data sang đúng hợp đồng n8n. cir=None: theo cờ CIR_HOP_DONG (mặc định tắt)."""
     ta, fin, val = s.get("ta", {}), s.get("fin", {}), s.get("valuation", {})
     has_price = "close" in ta
     if not has_price and not fin.get("quarters"):
@@ -59,6 +101,13 @@ def to_contract(s: dict) -> tuple[int, dict]:
                   "llr_pct", "car_pct", "period")
     ratios = {("roe" if k == "roe_pct" else "roa" if k == "roa_pct" else k): val[k]
               for k in ratio_keys if k in val}
+    meta = s.get("meta", {})
+    if cir if cir is not None else cir_hop_dong_bat():
+        kq_cir = chuan_hoa_cir(s)
+        if kq_cir["trang_thai"] == "VALID":
+            ratios["cir_pct"] = kq_cir["gia_tri"]
+        if kq_cir["trang_thai"] != "KHONG_AP_DUNG":
+            meta = {**meta, "cir_chuyen_doi": kq_cir}   # truy vết, không sửa dict meta của snapshot
     body = {
         "ok": True,
         "symbol": s["symbol"],
@@ -104,7 +153,7 @@ def to_contract(s: dict) -> tuple[int, dict]:
         "chart": ta.get("chart"),  # chỉ webapp dùng; agents.build_inputs không gửi cho AI
         # dấu hiệu báo trước (thử nghiệm, chưa kiểm chứng): chỉ hiển thị; không gửi AI, không vào điểm FA
         "dau_hieu_bao_truoc": s.get("dau_hieu"),
-        "meta": s.get("meta", {}),
+        "meta": meta,
     }
     return 200, body
 

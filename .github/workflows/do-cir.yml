@@ -1,0 +1,40 @@
+name: Đo tác động sửa CIR (chỉ đọc, không mở PR)
+
+# Chỉ đọc VCI và in kết quả ra log. Không dùng secret, không gửi Telegram, không gọi AI, không ghi sổ khuyến nghị.
+on:
+  push:
+    branches: [claude/do-cir]
+    paths: [tools/do_cir.py, tools/doi_chieu_cir.py, api.py, .github/workflows/do-cir.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  doi_chieu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Số gốc VCI để đối chiếu tay CIR
+        run: python tools/doi_chieu_cir.py VCB ACB TCB MBB CTG BAB EIB SGB
+  do:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Test offline (CIR, module đo)
+        run: python test_cir.py && python test_tin_cay_du_lieu.py
+      - name: Chạy 143 mã, trước/sau trên cùng một lần lấy dữ liệu
+        env:
+          CACHE_OFF: "1"
+          DAU_HIEU_BAO_TRUOC: "0"
+        run: python tools/do_cir.py tools/mau_do_du_lieu_11_12_2026.txt --ngay 2026-12-11

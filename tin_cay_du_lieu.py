@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-PHIEN_BAN = "tin-cay-du-lieu-de-xuat-1 (2026-12-11)"
+PHIEN_BAN = "tin-cay-du-lieu-de-xuat-2 (2026-12-12, CAR gộp một chỉ tiêu bậc B)"
 
 # ---------------------------------------------------------------- ngưỡng ĐỀ XUẤT (chờ Anh duyệt)
 NGAY_SAU_QUY = 45      # kỳ BCTC "kỳ vọng" = quý gần nhất đã qua ngày cuối quý + 45 ngày
@@ -27,6 +27,17 @@ QUY_5_NAM = 20         # đủ 5 năm lịch sử
 TRE_THIEU = 2          # BCTC trễ từ 2 quý so với kỳ kỳ vọng: coi như thiếu (v5.0 mục ngân hàng: "cũ hơn 2 quý")
 
 MUC = ("Cao", "Trung bình", "Thấp", "Không đủ")
+
+# Trần khuyến nghị trung-dài hạn ĐỀ XUẤT theo mức (chỉ ghi ra để đối chiếu, shadow, KHÔNG áp vào nhãn thật).
+# Anh chốt 12-12: thiếu CAR từ nguồn không được tự hạ trần xuống THEO DÕI. CAR là bậc B nên thiếu CAR
+# chỉ đưa mã xuống "Trung bình", mức này không có trần.
+TRAN_DE_XUAT = {"Cao": None, "Trung bình": None, "Thấp": "THEO DÕI", "Không đủ": "dừng như Agent 0"}
+
+# CAR ngân hàng (Anh chốt 12-12): một chỉ tiêu logic, gộp hai nguồn, bậc B trong Data Confidence.
+# Thiếu CAR là thiếu bằng chứng về an toàn vốn, không phải bằng chứng ngân hàng yếu, nên luôn kèm cảnh báo riêng.
+CANH_BAO_THIEU_CAR = ("Chưa xác minh được hệ số an toàn vốn CAR từ dữ liệu hiện có. "
+                      "Chưa đủ cơ sở kết luận đầy đủ về mức độ an toàn vốn của ngân hàng.")
+CAR_NGUON = (("chi_so_vci", "VCI statistics-financial (car_pct)"), ("thuyet_minh", "VCI thuyết minh BCTC (nob151)"))
 
 
 def _n(x):
@@ -69,7 +80,6 @@ def nhom_do(d: dict) -> str:
 RAW = {
     "ngan_hang": [
         ("no_nhom_1_5", ["nob40", "nob41", "nob42", "nob43", "nob44"], "du", "A", "nợ nhóm 1-5 (thuyết minh)"),
-        ("car_thuyet_minh", ["nob151"], "mot", "A", "CAR trong thuyết minh"),
         ("cho_vay_kh", ["bsb104"], "mot", "B", "cho vay khách hàng"),
         ("tien_gui_kh", ["bsb113"], "mot", "B", "tiền gửi khách hàng"),
         ("tien_gui_khong_ky_han", ["nob66"], "mot", "B", "tiền gửi không kỳ hạn (tính CASA)"),
@@ -101,7 +111,7 @@ RAW = {
 
 # Chỉ số pipeline đọc từ bảng chỉ số VCI (statistics-financial), theo nhóm: (tên, khóa ratios, bậc)
 CHI_SO = {
-    "ngan_hang": [("npl", "npl_pct", "A"), ("roe", "roe", "A"), ("car", "car_pct", "A"),
+    "ngan_hang": [("npl", "npl_pct", "A"), ("roe", "roe", "A"),
                   ("bao_phu_no_xau", "llr_pct", "B"), ("nim", "nim_pct", "B"), ("casa", "casa_pct", "B"),
                   ("cir", "cir_pct", "B")],
     "ctck": [("roe", "roe", "A")],
@@ -120,7 +130,7 @@ def _gop(bs, fields, cach, p):
 
 
 # Trường không thể bằng 0 khi doanh nghiệp đang hoạt động: số 0 ở đây là lỗi nguồn (INVALID), không phải số thật.
-KHONG_THE_BANG_0 = {"car_thuyet_minh", "cho_vay_kh", "tien_gui_kh", "von_chu", "no_nhom_1_5", "thu_chi_lai"}
+KHONG_THE_BANG_0 = {"cho_vay_kh", "tien_gui_kh", "von_chu", "no_nhom_1_5", "thu_chi_lai"}
 CO_THE_BANG_0 = "ZERO"
 KHONG_AP_DUNG = "KHONG_AP_DUNG"  # có số nhưng chỉ tiêu không có nghĩa (P/E âm, LNST năm trước âm): không phải thiếu  # số 0 thật (không có trái phiếu, không có tồn kho...): là dữ liệu, không phải thiếu
 
@@ -148,6 +158,39 @@ def do_raw(bs, p: str, fields, cach, ten: str = "") -> dict:
     co = [_gop(bs, fields, cach, lui(p, i)) is not None for i in range(QUY_5_NAM)]
     return {"trang_thai": tt, "ky": p, "co_8q": sum(co[:8]), "co_20q": sum(co), "nguon": "VCI financial-statement",
             "truong": fields, **({"ly_do": ly} if ly else {})}
+
+
+def _car_mot_nguon(v) -> str:
+    """Trạng thái CAR của một nguồn: không có số -> MISSING; 0 hoặc âm -> INVALID (CAR không thể bằng 0 khi
+    ngân hàng đang hoạt động, số 0 là lỗi nguồn, không phải dữ liệu); dương -> VALID."""
+    v = _n(v)
+    return "MISSING" if v is None else "INVALID" if v <= 0 else "VALID"
+
+
+def do_car(r: dict, bs, p: str | None, stale_bctc: bool) -> dict:
+    """CAR gộp hai nguồn thành MỘT chỉ tiêu (không tính thiếu hai lần):
+    - có ít nhất một nguồn hợp lệ -> VALID, ghi nguồn nào cung cấp;
+    - không nguồn nào hợp lệ, có nguồn trả 0/âm -> INVALID;
+    - cả hai không có -> MISSING.
+    Số thuyết minh lấy ở kỳ BCTC mới nhất; nếu BCTC cũ (STALE) mà chỉ thuyết minh có CAR thì CAR là STALE."""
+    gia_tri = {"chi_so_vci": _n(r.get("car_pct")),
+               "thuyet_minh": _n(bs.get("nob151", p)) if bs is not None and p else None}
+    tt_nguon = {k: _car_mot_nguon(v) for k, v in gia_tri.items()}
+    hop_le = [k for k, _ in CAR_NGUON if tt_nguon[k] == "VALID"]
+    if hop_le:
+        tt = "VALID"
+        if hop_le == ["thuyet_minh"] and stale_bctc:
+            tt = "STALE"
+        ly = None
+    elif "INVALID" in tt_nguon.values():
+        tt, ly = "INVALID", "nguồn ghi 0 hoặc âm cho CAR (không thể bằng 0)"
+    else:
+        tt, ly = "MISSING", "cả bảng chỉ số VCI và thuyết minh đều không có CAR"
+    mo_ta = dict(CAR_NGUON)
+    return {"trang_thai": tt, "gia_tri": gia_tri[hop_le[0]] if hop_le else None,
+            "nguon": mo_ta[hop_le[0]] if hop_le else None, "nguon_hop_le": hop_le,
+            "trang_thai_nguon": tt_nguon, "gia_tri_nguon": gia_tri, "ky": p,
+            **({"ly_do": ly} if ly else {})}
 
 
 def _tt(ok, missing_if_none=None, ly=None):
@@ -251,7 +294,23 @@ def danh_gia(d: dict, kq: dict, fa: dict | None, bs, today) -> dict:
                 x["trang_thai"] = "STALE"
             dat(ten, bac, x.pop("trang_thai"), ghi_chu=gc, **x)
 
-    return {"phien_ban": PHIEN_BAN, "nhom_do": nhom, "ky_ky_vong": kv, "truong": T, **muc_tin_cay(T, kq),
+    # --- CAR ngân hàng: một chỉ tiêu logic gộp hai nguồn, bậc B (Anh chốt 12-12, phương án 1 có điều kiện)
+    canh_bao: list[str] = []
+    an_toan_von = None
+    if nhom == "ngan_hang":
+        x = do_car(r, bs, bs.ky_list[-1] if bs is not None else None, stale_bctc)
+        dat("car", "B", x.pop("trang_thai"), **x)
+        if T["car"]["trang_thai"] == "VALID":
+            an_toan_von = {"trang_thai": "co_so_lieu", "car": T["car"]["gia_tri"], "nguon": T["car"]["nguon"]}
+        else:
+            # Không có CAR dùng được: cảnh báo riêng, và cấm suy diễn ngân hàng có an toàn vốn tốt.
+            canh_bao.append(CANH_BAO_THIEU_CAR)
+            an_toan_von = {"trang_thai": "chua_xac_minh", "car": None, "duoc_suy_dien_tot": False,
+                           "ly_do": T["car"].get("ly_do")}
+
+    m = muc_tin_cay(T, kq)
+    return {"phien_ban": PHIEN_BAN, "nhom_do": nhom, "ky_ky_vong": kv, "truong": T, **m,
+            "tran_de_xuat": TRAN_DE_XUAT[m["muc"]], "canh_bao": canh_bao, "an_toan_von": an_toan_von,
             "fa_khong_cham": (fa or {}).get("khong_cham"), "fa_diem": (fa or {}).get("diem_bctc"),
             "data_quality": kq.get("data_quality")}
 
@@ -262,6 +321,8 @@ def muc_tin_cay(T: dict, kq: dict) -> dict:
     Thấp: ít nhất 1 trường bậc A thiếu (MISSING), sai (INVALID) hoặc cũ (STALE). Số 0 thật (ZERO) tính là có.
     Trung bình: đủ bậc A, thiếu ít nhất 1 trường bậc B.
     Cao: đủ cả A và B.
+    CAR ngân hàng là MỘT trường bậc B gộp hai nguồn (do_car): thiếu CAR không đưa mã xuống Thấp, nhưng luôn
+    kèm cảnh báo an toàn vốn ở danh_gia()["canh_bao"].
     Kèm tỷ lệ đầy đủ A, B (chỉ để báo cáo, KHÔNG dùng làm điểm)."""
     a = {k: v for k, v in T.items() if v["bac"] == "A"}
     b = {k: v for k, v in T.items() if v["bac"] == "B"}

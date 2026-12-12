@@ -114,19 +114,66 @@ D3 = contract(H[:3])
 dg3q = tc.danh_gia(D3, kiem_soat.kiem_tra(D3, HOM_NAY), None, None, HOM_NAY)
 check("3 quý -> Agent 0 Không đạt -> mức Không đủ", dg3q["muc"] == "Không đủ", dg3q["ly_do"])
 
-# ---- ngân hàng: thiếu CAR -> Thấp; CIR không có trong hợp đồng -> thiếu bậc B
+# ---- ngân hàng: CAR là MỘT chỉ tiêu bậc B gộp hai nguồn (Anh chốt 12-12)
 Hb = hist()
 for i, h in enumerate(Hb):
     h["provision"] = -50.0
-Db = contract(Hb, icb="Ngân hàng", sector="bank", ratios={"roe": 18, "pb": 1.5, "npl_pct": 1.2, "llr_pct": 150,
-                                                              "nim_pct": 3.5, "casa_pct": 30})
-bsb = bo_so(lambda k: {"NOTE": {"nob40": 1, "nob41": 1, "nob42": 1, "nob43": 1, "nob44": 1, "nob151": 12,
-                                "nob66": 3},
-                       "BALANCE_SHEET": {"bsb104": 10, "bsb113": 12}, "INCOME_STATEMENT": {"isb25": 2, "isb26": -1}})
-dgb = tc.danh_gia(Db, kiem_soat.kiem_tra(Db, HOM_NAY), None, bsb, HOM_NAY)
-check("ngân hàng: thiếu car_pct trong chỉ số -> Thấp (dù thuyết minh có CAR)",
-      dgb["nhom_do"] == "ngan_hang" and "car" in dgb["thieu_a"] and dgb["muc"] == "Thấp", dgb["ly_do"])
+RB = {"roe": 18, "pb": 1.5, "npl_pct": 1.2, "llr_pct": 150, "nim_pct": 3.5, "casa_pct": 30}
+
+
+def bs_nh(car_tm):
+    note = {"nob40": 1, "nob41": 1, "nob42": 1, "nob43": 1, "nob44": 1, "nob66": 3}
+    if car_tm is not None:
+        note["nob151"] = car_tm
+    return bo_so(lambda k: {"NOTE": note, "BALANCE_SHEET": {"bsb104": 10, "bsb113": 12},
+                            "INCOME_STATEMENT": {"isb25": 2, "isb26": -1}})
+
+
+def dg_nh(car_cs, car_tm, cir=None):
+    r = dict(RB, **({"car_pct": car_cs} if car_cs is not None else {}), **({"cir_pct": cir} if cir is not None else {}))
+    Db_ = contract(Hb, icb="Ngân hàng", sector="bank", ratios=r)
+    return tc.danh_gia(Db_, kiem_soat.kiem_tra(Db_, HOM_NAY), None, bs_nh(car_tm), HOM_NAY)
+
+
+dgb = dg_nh(None, 12)
+car = dgb["truong"]["car"]
+check("ngân hàng: chỉ thuyết minh có CAR -> car VALID, nguồn thuyết minh, không cảnh báo",
+      dgb["nhom_do"] == "ngan_hang" and car["trang_thai"] == "VALID" and car["nguon_hop_le"] == ["thuyet_minh"]
+      and car["gia_tri"] == 12 and not dgb["canh_bao"] and dgb["an_toan_von"]["trang_thai"] == "co_so_lieu", car)
+check("ngân hàng: CAR là một trường duy nhất, bậc B (không còn car_thuyet_minh)",
+      car["bac"] == "B" and "car_thuyet_minh" not in dgb["truong"]
+      and sum(1 for k in dgb["truong"] if "car" in k) == 1, sorted(dgb["truong"]))
 check("ngân hàng: thiếu cir_pct -> ghi thiếu bậc B", "cir" in dgb["thieu_b"], dgb["thieu_b"])
+
+dgm = dg_nh(None, None)
+check("ngân hàng: cả hai nguồn không có CAR -> car MISSING, ghi một lần, mức Trung bình (không xuống Thấp)",
+      dgm["truong"]["car"]["trang_thai"] == "MISSING" and dgm["thieu_b"].count("car") == 1
+      and "car" not in dgm["thieu_a"] and dgm["muc"] == "Trung bình", (dgm["muc"], dgm["thieu_a"], dgm["thieu_b"]))
+check("ngân hàng: thiếu CAR không tự hạ trần xuống THEO DÕI", dgm["tran_de_xuat"] is None, dgm["tran_de_xuat"])
+check("ngân hàng: thiếu CAR -> cảnh báo an toàn vốn đúng câu chữ, cấm suy diễn tốt",
+      dgm["canh_bao"] == [tc.CANH_BAO_THIEU_CAR] and dgm["an_toan_von"]["trang_thai"] == "chua_xac_minh"
+      and dgm["an_toan_von"]["duoc_suy_dien_tot"] is False
+      and tc.CANH_BAO_THIEU_CAR.startswith("Chưa xác minh được hệ số an toàn vốn CAR"), dgm["an_toan_von"])
+
+dgb0 = dg_nh(None, 0)
+check("ngân hàng: thuyết minh CAR = 0, chỉ số không có -> INVALID, vẫn cảnh báo, không tính là có dữ liệu",
+      dgb0["truong"]["car"]["trang_thai"] == "INVALID" and "car" in dgb0["thieu_b"]
+      and dgb0["canh_bao"] == [tc.CANH_BAO_THIEU_CAR] and dgb0["muc"] == "Trung bình", dgb0["truong"]["car"])
+dgz = dg_nh(0, None)
+check("ngân hàng: chỉ số CAR = 0 -> INVALID", dgz["truong"]["car"]["trang_thai"] == "INVALID", dgz["truong"]["car"])
+dgh = dg_nh(11.5, 0)
+check("ngân hàng: chỉ số có CAR 11,5, thuyết minh 0 -> VALID từ chỉ số VCI, ghi rõ nguồn",
+      dgh["truong"]["car"]["trang_thai"] == "VALID" and dgh["truong"]["car"]["nguon_hop_le"] == ["chi_so_vci"]
+      and dgh["truong"]["car"]["trang_thai_nguon"] == {"chi_so_vci": "VALID", "thuyet_minh": "INVALID"},
+      dgh["truong"]["car"])
+dgf = dg_nh(11.5, 12, cir=31.5)
+check("ngân hàng: đủ CAR và CIR -> Cao, không cảnh báo", dgf["muc"] == "Cao" and not dgf["canh_bao"],
+      (dgf["muc"], dgf["thieu_a"], dgf["thieu_b"]))
+dgc2 = dg_nh(None, None, cir=31.5)
+check("ngân hàng: chỉ thiếu CAR -> Trung bình, lý do chỉ có car",
+      dgc2["muc"] == "Trung bình" and dgc2["thieu_b"] == ["car"], dgc2["ly_do"])
+check("ngoài ngân hàng: không có trường CAR, không có cảnh báo an toàn vốn",
+      "car" not in dg["truong"] and dg["canh_bao"] == [] and dg["an_toan_von"] is None)
 
 # ---- CTCK, BĐS: nhóm theo đúng cách pipeline xếp
 Ds = contract(H, icb="Tài chính", ratios={"roe": 12, "pb": 1.4})
@@ -143,11 +190,6 @@ check("BĐS: trái phiếu bằng 0 -> ZERO (số thật, không hạ mức), c�
       dgd["truong"])
 
 check("BĐS: số 0 thật không hạ mức", dgd["muc"] == "Cao", dgd["ly_do"])
-bsb0 = bo_so(lambda k: {"NOTE": {"nob40": 1, "nob41": 1, "nob42": 1, "nob43": 1, "nob44": 1, "nob151": 0, "nob66": 3},
-                        "BALANCE_SHEET": {"bsb104": 10, "bsb113": 12}, "INCOME_STATEMENT": {"isb25": 2, "isb26": -1}})
-dgb0 = tc.danh_gia(Db, kiem_soat.kiem_tra(Db, HOM_NAY), None, bsb0, HOM_NAY)
-check("ngân hàng: CAR thuyết minh = 0 -> INVALID (không thể bằng 0)",
-      dgb0["truong"]["car_thuyet_minh"]["trang_thai"] == "INVALID", dgb0["truong"]["car_thuyet_minh"])
 bsk = bo_so(lambda k: {"BALANCE_SHEET": {"bsa16": 5, "bsa9": 3, "bsa56": 0, "bsa71": 0}, "CASH_FLOW": {"cfa18": 2},
                        "NOTE": {}})
 dgk = tc.danh_gia(D, kq, None, bsk, HOM_NAY)

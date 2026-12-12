@@ -90,6 +90,7 @@ def do_mot_ma(sym: str, nhom_ky_vong: str, today: date) -> dict:
         "lech_nhom": dg["nhom_do"] != nhom_ky_vong,
         "icb": [x for x in (d.get("icb") or {}).values() if x],
         "muc": dg["muc"], "thieu_a": dg["thieu_a"], "thieu_b": dg["thieu_b"],
+        "tran_de_xuat": dg["tran_de_xuat"], "canh_bao_tin_cay": dg["canh_bao"], "an_toan_von": dg["an_toan_von"],
         "day_du_a_pct": dg["day_du_a_pct"], "day_du_b_pct": dg["day_du_b_pct"],
         "data_quality": kq.get("data_quality"), "loi_du_lieu": kq.get("loi_du_lieu"),
         "canh_bao": kq.get("canh_bao"), "khong_cham_agent0": kq.get("khong_cham"),
@@ -106,7 +107,8 @@ def do_mot_ma(sym: str, nhom_ky_vong: str, today: date) -> dict:
         "san": d.get("exchange"), "car_trong_snapshot": val.get("car_pct"),
         "cir_trong_snapshot": val.get("cir_pct"), "cir_trong_hop_dong": (d.get("fa") or {}).get("ratios", {}).get("cir_pct"),
         "truong": {k: {kk: vv for kk, vv in v.items() if kk in ("bac", "trang_thai", "co_8q", "co_20q", "ky", "tre_quy",
-                                                                  "gia_tri", "so_quy_lich_su", "ly_do", "chi_so")}
+                                                                  "gia_tri", "so_quy_lich_su", "ly_do", "chi_so",
+                                                                  "nguon_hop_le", "trang_thai_nguon", "gia_tri_nguon")}
                    for k, v in dg["truong"].items()},
         "giay": round(time.time() - t0, 1),
     })

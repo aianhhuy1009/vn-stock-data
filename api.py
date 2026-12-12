@@ -36,9 +36,11 @@ _locks_guard = threading.Lock()
 
 
 # ---------------------------------------------------------------- CIR ngân hàng (PR riêng, 12-12-2026)
-# Bảng chỉ số VCI có CIR (fetch_data.valuation trả cir_pct) nhưng hợp đồng cũ không đưa sang fa.ratios, nên chấm FA
-# và webapp luôn thấy CIR thiếu. Đây CHỈ sửa bước chuyển dữ liệu: không đổi ngưỡng hay công thức chấm FA.
-# Đưa CIR vào hợp đồng có thể đổi điểm FA ngân hàng (nhóm hiệu quả), nên theo D12 v5.0.1 để sau cờ, mặc định TẮT:
+# Hợp đồng cũ không đưa CIR sang fa.ratios, nên chấm FA và webapp luôn thấy CIR thiếu. Đây CHỈ sửa bước chuyển
+# dữ liệu: không đổi ngưỡng hay công thức chấm FA. Anh chốt 12-12-2026: CIR dùng chấm là CIR 4 quý (TTM) =
+# tổng chi phí hoạt động 4 quý / tổng thu nhập hoạt động 4 quý, không gồm dự phòng (fin_metrics.cir_ttm).
+# CIR của bảng chỉ số VCI (nhãn TTM nhưng thực chất là số MỘT quý) chỉ để hiển thị xu hướng, không chấm.
+# Có thể đổi điểm FA ngân hàng (nhóm hiệu quả), nên theo D12 v5.0.1 để sau cờ, mặc định TẮT:
 # CIR_HOP_DONG=1 mới đưa CIR sang. Tắt cờ là quay về đúng hợp đồng cũ (rollback).
 CIR_KHOANG_HOP_LY = (5.0, 200.0)   # %: ngoài khoảng này coi là sai đơn vị hoặc số lỗi, không dùng
 
@@ -47,34 +49,48 @@ def cir_hop_dong_bat() -> bool:
     return os.environ.get("CIR_HOP_DONG", "0") == "1"
 
 
-def chuan_hoa_cir(s: dict) -> dict:
-    """Kiểm và chuẩn hóa CIR (%) từ valuation trước khi đưa vào hợp đồng. Trả
-    {trang_thai, gia_tri, gia_tri_nguon, ly_do}; chỉ trang_thai VALID mới được đưa sang fa.ratios.
-    - KHONG_AP_DUNG: không phải ngân hàng (CIR chỉ là chỉ tiêu ngân hàng), kể cả khi nguồn có cột CIR.
-    - MISSING: nguồn không có CIR hoặc không đọc được số.
-    - INVALID: CIR bằng 0 (vô nghĩa với ngân hàng đang hoạt động) hoặc ngoài khoảng hợp lý sau khi quy đổi
-      (nghi sai đơn vị, ví dụ 3157 vì đã nhân 100 hai lần). Không đoán lại số.
-    - VALID: dạng thập phân (|x| <= 1,5, ví dụ 0,3157) quy ra % (31,57); số âm lấy trị tuyệt đối (quy ước dấu chi phí)."""
-    raw = (s.get("valuation") or {}).get("cir_pct")
-    out = {"gia_tri_nguon": raw, "gia_tri": None, "ly_do": None}
-    if s.get("sector_type") != "bank":
-        return {**out, "trang_thai": "KHONG_AP_DUNG", "ly_do": "không phải ngân hàng"}
+def cir_mot_quy(raw) -> dict:
+    """Kiểm và quy đổi CIR một quý của bảng chỉ số VCI (CHỈ để hiển thị). Trả {trang_thai, gia_tri, ly_do}.
+    - MISSING: thiếu hoặc không đọc được số.  - INVALID: bằng 0, hoặc ngoài 5-200% sau quy đổi (nghi sai đơn vị,
+      ví dụ 3157 vì đã nhân 100 hai lần); không đoán lại số.
+    - VALID: dạng thập phân (|x| <= 1,5, ví dụ 0,3157) quy ra % (31,57); số âm lấy trị tuyệt đối (quy ước dấu)."""
     try:
         x = None if raw is None or isinstance(raw, bool) else float(raw)
     except (TypeError, ValueError):
         x = None
-    if x is None or x != x:  # thiếu hoặc NaN
-        return {**out, "trang_thai": "MISSING", "ly_do": "bảng chỉ số VCI không có CIR"}
+    if x is None or x != x:
+        return {"trang_thai": "MISSING", "gia_tri": None, "ly_do": "bảng chỉ số VCI không có CIR"}
     x = abs(x)
     if x == 0:
-        return {**out, "trang_thai": "INVALID", "ly_do": "CIR bằng 0"}
+        return {"trang_thai": "INVALID", "gia_tri": None, "ly_do": "CIR bằng 0"}
     if x <= 1.5:
         x *= 100
     lo, hi = CIR_KHOANG_HOP_LY
     if not lo <= x <= hi:
-        return {**out, "trang_thai": "INVALID",
+        return {"trang_thai": "INVALID", "gia_tri": None,
                 "ly_do": f"CIR {x:g}% ngoài khoảng {lo:g}-{hi:g}%, nghi sai đơn vị"}
-    return {**out, "trang_thai": "VALID", "gia_tri": round(x, 2)}
+    return {"trang_thai": "VALID", "gia_tri": round(x, 2), "ly_do": None}
+
+
+def chuan_hoa_cir(s: dict) -> dict:
+    """CIR đưa vào hợp đồng. Trả {trang_thai, gia_tri, ky, chi_phi_4q, thu_nhap_4q, ly_do, cir_quy_pct, ...};
+    chỉ trang_thai VALID mới được đưa sang fa.ratios.cir_pct (là CIR 4 quý).
+    - KHONG_AP_DUNG: không phải ngân hàng, kể cả khi nguồn có cột CIR.
+    - MISSING: chưa tính được CIR 4 quý (thiếu quý, thiếu dòng BCTC). Không thay bằng CIR một quý hay 3 quý.
+    - INVALID: số 4 quý lỗi (xem fin_metrics.cir_ttm).
+    cir_quy_pct: CIR một quý của VCI, chỉ hiển thị xu hướng, không bao giờ dùng chấm."""
+    raw = (s.get("valuation") or {}).get("cir_pct")
+    if s.get("sector_type") != "bank":
+        return {"trang_thai": "KHONG_AP_DUNG", "gia_tri": None, "ly_do": "không phải ngân hàng",
+                "gia_tri_nguon": raw}
+    q = cir_mot_quy(raw)
+    t = (s.get("fin") or {}).get("cir") or {"trang_thai": "MISSING", "ly_do": "chưa tính được CIR 4 quý"}
+    out = {k: t.get(k) for k in ("trang_thai", "gia_tri", "ky", "chi_phi_4q", "thu_nhap_4q", "ly_do",
+                                 "cach_tinh")}
+    if out["trang_thai"] != "VALID":
+        out["gia_tri"] = None
+    out.update(cir_quy_pct=q["gia_tri"], cir_quy_trang_thai=q["trang_thai"], gia_tri_nguon=raw)
+    return out
 
 
 def to_contract(s: dict, cir: bool | None = None) -> tuple[int, dict]:

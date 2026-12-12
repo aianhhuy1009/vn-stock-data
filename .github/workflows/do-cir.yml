@@ -21,8 +21,9 @@ jobs:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
       - name: Số gốc VCI để đối chiếu tay CIR
-        run: python tools/doi_chieu_cir.py VCB ACB TCB MBB CTG BAB EIB SGB
+        run: python tools/doi_chieu_cir.py OCB NVB STB VCB ACB TCB MBB CTG BAB EIB SGB
   do:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 170
     steps:

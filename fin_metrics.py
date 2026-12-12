@@ -200,6 +200,53 @@ def tong_hop(hist: list[dict], bank: bool = False) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
+# ---------------------------------------------------------------- CIR ngân hàng 4 quý (PR 35, Anh chốt 12-12-2026)
+CIR_KHOANG_HOP_LY = (5.0, 200.0)   # %: ngoài khoảng này coi là số lỗi, không dùng
+
+
+def cir_ttm(hist: list[dict], loai_so: str | None = None) -> dict:
+    """CIR ngân hàng 4 quý gần nhất (TTM) từ báo cáo kết quả kinh doanh, để chấm FA.
+
+    CIR TTM = tổng chi phí hoạt động 4 quý / tổng thu nhập hoạt động 4 quý (KHÔNG lấy trung bình 4 tỷ lệ quý).
+    Chi phí hoạt động từng quý = tổng thu nhập hoạt động (toi) - lợi nhuận thuần hoạt động trước dự phòng (ppop),
+    nên không gồm dự phòng (khớp định nghĩa VCI đã đối chiếu tay 11 ngân hàng).
+    Cần đủ 4 quý LIỀN NHAU tính từ quý mới nhất, mỗi quý có cả toi và ppop. Thiếu hay hở một quý thì MISSING,
+    không tính bằng 3 quý. Số quý nguồn chưa xác nhận là số riêng từng quý (có thể là lũy kế) thì INVALID.
+    Trả {trang_thai, gia_tri, ky, chi_phi_4q, thu_nhap_4q, cir_quy_tinh, ly_do}; chỉ VALID mới được dùng chấm."""
+    out = {"trang_thai": None, "gia_tri": None, "ky": [], "chi_phi_4q": None, "thu_nhap_4q": None,
+           "cir_quy_tinh": None, "ly_do": None, "loai_so": loai_so,
+           "cach_tinh": "tổng chi phí hoạt động 4 quý / tổng thu nhập hoạt động 4 quý, không gồm dự phòng"}
+    if not hist:
+        return {**out, "trang_thai": "MISSING", "ly_do": "không có số quý"}
+    m, top = _map(hist), _idx(hist[0]["k"])
+    out["ky"] = [_ky(top - j) for j in range(4)]
+    toi, cp = [], []
+    for j in range(4):
+        h = m.get(top - j)
+        if h is None:
+            return {**out, "trang_thai": "MISSING", "ly_do": f"thiếu quý {_ky(top - j)}"}
+        a, b = _n(h.get("toi")), _n(h.get("ppop"))
+        if a is None or b is None or a != a or b != b:
+            ten = "tổng thu nhập hoạt động" if a is None or a != a else "lợi nhuận trước dự phòng"
+            return {**out, "trang_thai": "MISSING", "ly_do": f"quý {_ky(top - j)} thiếu {ten}"}
+        toi.append(a)
+        cp.append(a - b)
+    if toi[0] > 0:
+        out["cir_quy_tinh"] = _r(cp[0] / toi[0] * 100)
+    out["thu_nhap_4q"], out["chi_phi_4q"] = _r(sum(toi), 0), _r(sum(cp), 0)
+    if loai_so == "chua_xac_nhan":
+        return {**out, "trang_thai": "INVALID", "ly_do": "chưa xác nhận số quý là số riêng từng quý"}
+    if sum(toi) <= 0:
+        return {**out, "trang_thai": "INVALID", "ly_do": "tổng thu nhập hoạt động 4 quý không dương"}
+    if sum(cp) <= 0:
+        return {**out, "trang_thai": "INVALID", "ly_do": "chi phí hoạt động 4 quý không dương"}
+    x = sum(cp) / sum(toi) * 100
+    lo, hi = CIR_KHOANG_HOP_LY
+    if not lo <= x <= hi:
+        return {**out, "trang_thai": "INVALID", "ly_do": f"CIR 4 quý {x:.2f}% ngoài khoảng {lo:g}-{hi:g}%"}
+    return {**out, "trang_thai": "VALID", "gia_tri": _r(x)}
+
+
 QUY_CAN = {"ttm": 4, "ttm_yoy": 8, "cfo_to_npat_8q": 8, "cagr_3y": 16, "cagr_5y": 24}
 
 

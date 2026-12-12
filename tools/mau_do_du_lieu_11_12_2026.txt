@@ -1,0 +1,12 @@
+# Mẫu đo độ đầy đủ dữ liệu (bước 3 Multi v5.0.1), chốt TRƯỚC khi chạy, 11/12/2026.
+# Dòng: <nhóm kỳ vọng> <mã ...>. Nhóm kỳ vọng dùng để dò lệch với cách pipeline tự xếp ngành.
+# ctck: 39 mã của bản khóa FA CTCK v2.5.1 (10 mã chính + 29 mã mở rộng, đã loại HBS VPX LPS KAI vì dưới 20 quý).
+# ngan_hang: VCB + 27 mã cùng ngành cấp 4 với VCB theo SSI (11/12/2026).
+# bds: VHM + các mã sàn HOSE cùng ngành cấp 4 với VHM theo SSI (11/12/2026).
+# thuong: mẫu thuận tiện 20 mã lớn nhiều ngành (không đại diện thống kê cho toàn thị trường).
+ctck SSI VND HCM VCI MBS SHS VIX FTS BSI ORS
+ctck PSI APS BVS EVS VIG VFS IVS WSS TVS VCK VDS AGR APG DSC DSE CTS TCI TCX TVB UPS HAC VUA ABW ART AAS BMS PHS CSI SBS
+ngan_hang VCB BAB NVB BID LPB STB TCB VAB VBB SHB SSB ACB BVB TPB VIB VPB CTG EIB HDB KLB MBB MSB NAB OCB ABB PCB PGB SGB
+bds VHM BCM DIG HAR KOS LDG LGL LHG SZC SZL TAL PDR PTL QCG SCR SGR SIP SJS TCH AGG TDH TEG TIP TIX TN1 CCL CKG VIC CRE CRV
+bds VPH VPI VRC VRE D2D DRH DTA DXG FDC FIR HDC HPX HQC HTN IJC ITC KBC KDH KHG NBB NLG NTC NTL NVL NVT OGC
+thuong FPT HPG MWG VNM MSN GAS PLX SAB VJC GVR POW DGC DCM DPM REE PNJ HAH GMD VHC BWE

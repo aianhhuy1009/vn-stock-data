@@ -31,4 +31,4 @@ jobs:
         env:
           CACHE_OFF: "1"
           DAU_HIEU_BAO_TRUOC: "0"
-        run: python tools/do_du_lieu.py "${{ github.event.inputs.mau || 'tools/mau_do_du_lieu_11_12_2026_phan2.txt' }}" --ngay 2026-12-11
+        run: python tools/do_du_lieu.py "${{ github.event.inputs.mau || 'tools/mau_do_du_lieu_11_12_2026.txt' }}" --ngay 2026-12-11

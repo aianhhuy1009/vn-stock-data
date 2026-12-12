@@ -162,6 +162,14 @@ Dv = contract(H); Dv["valuation"]["pe_5y_n"] = 4
 dgv = tc.danh_gia(Dv, kiem_soat.kiem_tra(Dv, HOM_NAY), None, bs, HOM_NAY)
 check("chỉ 4 quý P/E lịch sử -> định giá MISSING", dgv["truong"]["dinh_gia"]["trang_thai"] == "MISSING")
 
+Hn = hist()
+for h in Hn[4:8]:
+    h["npat"] = -50.0
+Dn = contract(Hn)
+dgn = tc.danh_gia(Dn, kiem_soat.kiem_tra(Dn, HOM_NAY), None, bs, HOM_NAY)
+check("LNST 4 quý trước âm -> tăng trưởng TTM KHONG_AP_DUNG, không tính là thiếu",
+      dgn["truong"]["tang_truong_ttm"]["trang_thai"] == "KHONG_AP_DUNG", dgn["truong"]["tang_truong_ttm"])
+
 # ---- module không được nối vào bot, webapp, sổ khuyến nghị
 here = os.path.dirname(os.path.abspath(__file__))
 dung = [f for f in ("bot.py", "web.py", "api.py", "so_khuyen_nghi.py", "agents/rules.py", "agents/cham_fa.py",

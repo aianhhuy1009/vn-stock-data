@@ -106,7 +106,7 @@ def do_mot_ma(sym: str, nhom_ky_vong: str, today: date) -> dict:
         "san": d.get("exchange"), "car_trong_snapshot": val.get("car_pct"),
         "cir_trong_snapshot": val.get("cir_pct"), "cir_trong_hop_dong": (d.get("fa") or {}).get("ratios", {}).get("cir_pct"),
         "truong": {k: {kk: vv for kk, vv in v.items() if kk in ("bac", "trang_thai", "co_8q", "co_20q", "ky", "tre_quy",
-                                                                  "gia_tri", "so_quy_lich_su")}
+                                                                  "gia_tri", "so_quy_lich_su", "ly_do", "chi_so")}
                    for k, v in dg["truong"].items()},
         "giay": round(time.time() - t0, 1),
     })

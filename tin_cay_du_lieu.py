@@ -223,8 +223,10 @@ def danh_gia(d: dict, kq: dict, fa: dict | None, bs, today) -> dict:
                 gia_tri=cs.get("no_vay_vcsh"))
         kc_tt = "tang_truong_ttm" in (kq.get("khong_cham") or [])
         prev = _n(cs.get("npat_ttm_prev"))
+        # Agent 0 bỏ chấm tăng trưởng cả khi % không tính được vì LNST 4 quý trước không dương: số vẫn đủ.
+        du_so = hl >= QUY_TTM and loai in ("rieng_quy", "luy_ke")
         dat("tang_truong_ttm", "A", "VALID" if not kc_tt and cs.get("npat_ttm_yoy_pct") is not None else
-            KHONG_AP_DUNG if not kc_tt and prev is not None and prev <= 0 else "MISSING",
+            KHONG_AP_DUNG if du_so and prev is not None and prev <= 0 else "MISSING",
             ly_do="LNST 4 quý trước không dương, % tăng trưởng không có nghĩa" if prev is not None and prev <= 0 else None)
     else:
         ny = [x for x in (cs.get("npat_yoy_q") or [])[:2] if x is not None]

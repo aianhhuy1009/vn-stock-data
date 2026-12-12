@@ -4,7 +4,7 @@ name: Đo tác động sửa CIR (chỉ đọc, không mở PR)
 on:
   push:
     branches: [claude/do-cir]
-    paths: [tools/do_cir.py, tools/doi_chieu_cir.py, api.py, .github/workflows/do-cir.yml]
+    paths: [tools/do_cir.py, tools/doi_chieu_cir.py, .github/workflows/do-cir.yml]
   workflow_dispatch:
 
 permissions:

@@ -3,7 +3,8 @@ không ghi sổ khuyến nghị.
 
 Mỗi mã lấy dữ liệu VCI MỘT lần, rồi chạy hai hợp đồng trên cùng dữ liệu đó:
   truoc = api.to_contract(s, cir=False)  (đúng hợp đồng đang chạy: CIR bị bỏ)
-  sau   = api.to_contract(s, cir=True)   (CIR đã chuẩn hóa đưa vào fa.ratios)
+  sau   = api.to_contract(s, cir=True)   (CIR 4 quý đưa vào fa.ratios)
+  mot_quy = như sau nhưng chấm bằng CIR một quý của VCI (bản PR 35 lần 1), chỉ để so
 và chấm Agent 0, FA, Data Confidence (module shadow PR 34), nhãn khuyến nghị bằng rules.quyet_dinh với vĩ mô
 Trung tính và kỹ thuật Đi ngang giữ cố định (để mọi khác biệt nhãn chỉ đến từ FA). Vì cùng một lần lấy dữ liệu nên
 lỗi nguồn chập chờn không tạo khác biệt giả giữa trước và sau.
@@ -13,6 +14,7 @@ In mỗi mã một dòng "CIR|{json}", cuối cùng các dòng "TONG|...".
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import sys
@@ -110,12 +112,20 @@ def do_mot_ma(sym: str, nhom: str, today: date) -> dict:
     bs, loi_raw = lay_raw(sym)
     rec["loi_raw"] = loi_raw
     ban = {}
-    for ten, co in (("truoc", False), ("sau", True)):
-        code, d = api.to_contract(s, cir=co)
+    # bản "mot_quy": như PR 35 lần 1 (chấm bằng CIR một quý của VCI), cùng snapshot, chỉ để so với bản 4 quý
+    s1 = copy.deepcopy(s)
+    if s1.get("sector_type") == "bank":
+        q1 = api.cir_mot_quy((s1.get("valuation") or {}).get("cir_pct"))
+        s1.setdefault("fin", {})["cir"] = {"trang_thai": q1["trang_thai"], "gia_tri": q1["gia_tri"]}
+    for ten, co, snap in (("truoc", False, s), ("sau", True, s), ("mot_quy", True, s1)):
+        code, d = api.to_contract(copy.deepcopy(snap), cir=co)
         if code != 200:
             return {**rec, "loi": f"to_contract {code}"}
         ban[ten] = mot_ban(d, bs, today)
-        if co:
+        if ten == "mot_quy":
+            rec["cir_mot_quy_hop_dong"] = (d.get("fa") or {}).get("ratios", {}).get("cir_pct")
+        if ten == "sau":
+            rec["cir_ttm"] = (s.get("fin") or {}).get("cir")
             rec["cir_chuyen_doi"] = (d.get("meta") or {}).get("cir_chuyen_doi")
             rec["cir_hop_dong"] = (d.get("fa") or {}).get("ratios", {}).get("cir_pct")
             rec["roe"] = (d.get("fa") or {}).get("ratios", {}).get("roe")
@@ -123,7 +133,10 @@ def do_mot_ma(sym: str, nhom: str, today: date) -> dict:
             rec["nhom_pipeline"] = tc.nhom_do(d)
             rec["san"] = d.get("exchange")
     rec.update(cir_nguon=(s.get("valuation") or {}).get("cir_pct"), truoc=ban["truoc"], sau=ban["sau"],
+               mot_quy=ban["mot_quy"],
                doi={k: [ban["truoc"][k], ban["sau"][k]] for k in ban["sau"] if ban["truoc"].get(k) != ban["sau"].get(k)},
+               doi_mot_quy={k: [ban["truoc"][k], ban["mot_quy"][k]] for k in ban["mot_quy"]
+                            if ban["truoc"].get(k) != ban["mot_quy"].get(k)},
                giay=round(time.time() - t0, 1))
     return rec
 
@@ -136,6 +149,9 @@ def tong_hop(recs: list[dict]) -> list[str]:
     for k in ("muc", "fa_diem", "fa_du", "nhan_dai", "nhan_ngan", "dc_cir", "thieu_b", "fa_dinh_gia", "fa_chat_luong"):
         doi = [r["ma"] for r in recs if k in (r.get("doi") or {})]
         out.append(f"TONG|doi|{k}|{len(doi)} mã|{' '.join(doi)}")
+    for k in ("fa_diem", "nhan_dai", "nhan_ngan"):
+        doi = [r["ma"] for r in recs if k in (r.get("doi_mot_quy") or {})]
+        out.append(f"TONG|doi_neu_mot_quy|{k}|{len(doi)} mã|{' '.join(doi)}")
     khac_nh = [r["ma"] for r in recs if r.get("doi") and r.get("nhom_pipeline") != "ngan_hang"]
     out.append("TONG|doi_ngoai_ngan_hang|" + (" ".join(khac_nh) or "không có"))
     return out

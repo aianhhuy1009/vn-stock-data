@@ -121,7 +121,8 @@ def _gop(bs, fields, cach, p):
 
 # Trường không thể bằng 0 khi doanh nghiệp đang hoạt động: số 0 ở đây là lỗi nguồn (INVALID), không phải số thật.
 KHONG_THE_BANG_0 = {"car_thuyet_minh", "cho_vay_kh", "tien_gui_kh", "von_chu", "no_nhom_1_5", "thu_chi_lai"}
-CO_THE_BANG_0 = "ZERO"  # số 0 thật (không có trái phiếu, không có tồn kho...): là dữ liệu, không phải thiếu
+CO_THE_BANG_0 = "ZERO"
+KHONG_AP_DUNG = "KHONG_AP_DUNG"  # có số nhưng chỉ tiêu không có nghĩa (P/E âm, LNST năm trước âm): không phải thiếu  # số 0 thật (không có trái phiếu, không có tồn kho...): là dữ liệu, không phải thiếu
 
 
 def _khong_no_vay(bs, p) -> bool:
@@ -201,9 +202,14 @@ def danh_gia(d: dict, kq: dict, fa: dict | None, bs, today) -> dict:
     vc = _n(cs.get("vcsh") if cs.get("vcsh") is not None else q0.get("equity"))
     dat("vcsh", "A", "MISSING" if vc is None else "INVALID" if vc <= 0 or "tổng tài sản nhỏ hơn vốn chủ" in cb
         else "VALID", gia_tri=vc)
-    dat("dinh_gia", "A", "VALID" if kq.get("valuation_valid") else "MISSING",
-        so_quy_lich_su=(d.get("valuation") or {}).get("pb_5y_n" if nhom in ("ngan_hang", "bds") else "pe_5y_n"),
-        nguon="VCI statistics-financial")
+    # Định giá: thiếu lịch sử là thiếu dữ liệu; P/E hoặc P/B âm (đang lỗ, vốn âm) là có số nhưng không dùng được
+    # để định giá -> KHONG_AP_DUNG, ghi riêng, không hạ mức tin cậy dữ liệu (luật kinh doanh xử lý ở chỗ khác).
+    k_dg = "pb" if nhom in ("ngan_hang", "bds") else "pe"
+    cur = _n(r.get(k_dg))
+    n_ls = int(_n((d.get("valuation") or {}).get(k_dg + "_5y_n")) or 0)
+    dat("dinh_gia", "A", "VALID" if kq.get("valuation_valid") else
+        KHONG_AP_DUNG if cur is not None and cur <= 0 and n_ls >= 12 else "MISSING",
+        chi_so=k_dg, gia_tri=cur, so_quy_lich_su=n_ls, nguon="VCI statistics-financial")
     dat("icb", "B", "VALID" if (d.get("icb") or {}).get("level1") else "MISSING")
 
     # --- chung: chỉ số pipeline dùng để chấm (ngoài ngân hàng)
@@ -215,8 +221,11 @@ def danh_gia(d: dict, kq: dict, fa: dict | None, bs, today) -> dict:
             dat("cfo_ttm", "A" if nhom == "thuong" else "B", "VALID" if cs.get("cfo_ttm") is not None else "MISSING")
             dat("no_vay_vcsh", "A", "VALID" if cs.get("no_vay_vcsh") is not None else "MISSING",
                 gia_tri=cs.get("no_vay_vcsh"))
-        dat("tang_truong_ttm", "A", "VALID" if "tang_truong_ttm" not in (kq.get("khong_cham") or [])
-            and cs.get("npat_ttm_yoy_pct") is not None else "MISSING")
+        kc_tt = "tang_truong_ttm" in (kq.get("khong_cham") or [])
+        prev = _n(cs.get("npat_ttm_prev"))
+        dat("tang_truong_ttm", "A", "VALID" if not kc_tt and cs.get("npat_ttm_yoy_pct") is not None else
+            KHONG_AP_DUNG if not kc_tt and prev is not None and prev <= 0 else "MISSING",
+            ly_do="LNST 4 quý trước không dương, % tăng trưởng không có nghĩa" if prev is not None and prev <= 0 else None)
     else:
         ny = [x for x in (cs.get("npat_yoy_q") or [])[:2] if x is not None]
         dat("tang_truong_2q", "A", "VALID" if len(ny) == 2 else "MISSING")
@@ -254,7 +263,7 @@ def muc_tin_cay(T: dict, kq: dict) -> dict:
     Kèm tỷ lệ đầy đủ A, B (chỉ để báo cáo, KHÔNG dùng làm điểm)."""
     a = {k: v for k, v in T.items() if v["bac"] == "A"}
     b = {k: v for k, v in T.items() if v["bac"] == "B"}
-    co = ("VALID", CO_THE_BANG_0)  # số 0 thật là có dữ liệu (thiếu khác 0)
+    co = ("VALID", CO_THE_BANG_0, KHONG_AP_DUNG)  # số 0 thật, chỉ tiêu không có nghĩa: vẫn là có dữ liệu
     thieu_a = sorted(k for k, v in a.items() if v["trang_thai"] not in co)
     thieu_b = sorted(k for k, v in b.items() if v["trang_thai"] not in co)
     if kq.get("data_quality") == "Không đạt":

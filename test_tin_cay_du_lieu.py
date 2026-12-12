@@ -154,6 +154,14 @@ dgk = tc.danh_gia(D, kq, None, bsk, HOM_NAY)
 check("không có nợ vay trên bảng cân đối -> thuyết minh nợ ZERO, không phải thiếu",
       dgk["truong"]["thuyet_minh_no_vay"]["trang_thai"] == "ZERO" and dgk["muc"] == "Cao", dgk["truong"]["thuyet_minh_no_vay"])
 
+Dl = contract(H, ratios={"roe": -5, "pe": -8, "pb": 1.0})
+dgl = tc.danh_gia(Dl, kiem_soat.kiem_tra(Dl, HOM_NAY), None, bs, HOM_NAY)
+check("P/E âm, đủ 20 quý lịch sử -> định giá KHONG_AP_DUNG, không hạ mức",
+      dgl["truong"]["dinh_gia"]["trang_thai"] == "KHONG_AP_DUNG" and "dinh_gia" not in dgl["thieu_a"], dgl["truong"]["dinh_gia"])
+Dv = contract(H); Dv["valuation"]["pe_5y_n"] = 4
+dgv = tc.danh_gia(Dv, kiem_soat.kiem_tra(Dv, HOM_NAY), None, bs, HOM_NAY)
+check("chỉ 4 quý P/E lịch sử -> định giá MISSING", dgv["truong"]["dinh_gia"]["trang_thai"] == "MISSING")
+
 # ---- module không được nối vào bot, webapp, sổ khuyến nghị
 here = os.path.dirname(os.path.abspath(__file__))
 dung = [f for f in ("bot.py", "web.py", "api.py", "so_khuyen_nghi.py", "agents/rules.py", "agents/cham_fa.py",
